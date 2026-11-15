@@ -297,6 +297,53 @@ body {
     letter-spacing: 0.06em;
   }
 
+  .locamad-dossier-tramite {
+    margin-top: 4mm;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .locamad-dossier-tramite-resumen {
+    color: #31382f;
+    font-size: 9pt;
+    font-weight: 700;
+  }
+
+  .locamad-dossier-tramite-item {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 4mm;
+    margin-top: 2mm;
+    padding: 2mm 3mm;
+    border: 1px solid #b88b43;
+    border-left-width: 3px;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .locamad-dossier-tramite-item strong {
+    color: #183d32;
+    font-size: 9pt;
+  }
+
+  .locamad-dossier-tramite-item p {
+    margin-top: 0.5mm;
+    color: #596158;
+    font-size: 8pt;
+    line-height: 1.4;
+  }
+
+  .locamad-dossier-tramite-plazo {
+    flex-shrink: 0;
+    padding: 1mm 2mm;
+    border: 1px solid #183d32;
+    color: #183d32;
+    font-size: 8pt;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
   .locamad-dossier-tech {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));

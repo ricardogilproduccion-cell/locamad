@@ -1382,6 +1382,13 @@ export default function ExploradorLocalizaciones({
               </section>
 
               <section className="border-t border-[#e1e4dd] pt-5">
+                <h3 className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#71806f]">
+                  Tramitación y Permisos Municipales (Madrid)
+                </h3>
+                <TramitacionMunicipal localizacion={localizacionActiva} />
+              </section>
+
+              <section className="border-t border-[#e1e4dd] pt-5">
                 <h3 className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#71806f]">Logística y accesos</h3>
                 <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3">
                   <Detail icon={<Zap size={14} />} label="Potencia eléctrica" value={localizacionActiva.potenciaElectricaKw != null ? `${localizacionActiva.potenciaElectricaKw} kW` : null} />
@@ -1969,6 +1976,113 @@ function CarruselFotos({ fotos, nombre }: { fotos: string[]; nombre: string }) {
   );
 }
 
+interface RequisitoTramitacion {
+  clave: string;
+  plazo: string;
+  titulo: string;
+  detalle: string;
+  tono: "alto" | "medio" | "info";
+}
+
+const ESPACIO_VIA_PUBLICA = /exterior|v[ií]a|plaza|calle|parque|paseo|avenida/i;
+
+const GALIBO_MINIMO_TRAMITACION_M = 3.5;
+const AFECCION_CORTE_EMT = /corte|emt|autob[uú]s/i;
+
+// Antelación en días hábiles según el tipo de espacio y la zona ZBEDEP.
+function calcularTramitacionMunicipal(
+  localizacion: Pick<
+    Localizacion,
+    "tipoEspacio" | "esZbedepCentro" | "espacioBaseProd" | "galiboCamionesM" | "afeccionTrafico"
+  >,
+): { requisitos: RequisitoTramitacion[]; antelacionDias: number } {
+  const requisitos: RequisitoTramitacion[] = [];
+  let antelacionDias = 0;
+
+  if (localizacion.esZbedepCentro) {
+    requisitos.push({
+      clave: "zbedep",
+      plazo: "5-7 días hábiles",
+      titulo: "ZBEDEP Distrito Centro",
+      detalle:
+        "Tramitación obligatoria de matrículas (mín. 5-7 días hábiles). Restricción de acceso sin autorización previa del Ayuntamiento de Madrid.",
+      tono: "alto",
+    });
+    antelacionDias = Math.max(antelacionDias, 7);
+  }
+
+  if (ESPACIO_VIA_PUBLICA.test(localizacion.tipoEspacio)) {
+    const requiereCorte = AFECCION_CORTE_EMT.test(localizacion.afeccionTrafico ?? "");
+    requisitos.push({
+      clave: "via",
+      plazo: requiereCorte ? "20 días hábiles" : "10-15 días hábiles",
+      titulo: "Ocupación de vía pública",
+      detalle:
+        "Solicitud de ocupación de vía pública / reserva de estacionamiento (mín. 10-15 días hábiles). 20 días hábiles si requiere corte de tráfico o afección a EMT.",
+      tono: "alto",
+    });
+    antelacionDias = Math.max(antelacionDias, requiereCorte ? 20 : 15);
+  } else {
+    requisitos.push({
+      clave: "privado",
+      plazo: "7-10 días hábiles (si hay reserva)",
+      titulo: "Espacio privado / interior",
+      detalle:
+        "Sin permiso municipal de ocupación en interior; si requiere reserva de aparcamiento técnico en calle, tramitar con mín. 7-10 días hábiles.",
+      tono: "info",
+    });
+  }
+
+  const galiboBajo =
+    localizacion.galiboCamionesM != null && localizacion.galiboCamionesM < GALIBO_MINIMO_TRAMITACION_M;
+  if (!localizacion.espacioBaseProd || galiboBajo) {
+    const motivos = [
+      !localizacion.espacioBaseProd ? "no tiene base de producción" : null,
+      galiboBajo ? `el gálibo es inferior a ${GALIBO_MINIMO_TRAMITACION_M} m` : null,
+    ].filter(Boolean);
+    requisitos.push({
+      clave: "descarga",
+      plazo: "Nota preventiva",
+      titulo: "Descarga y vehículo lanzadera",
+      detalle: `La localización ${motivos.join(" y ")}: contemplar zona de descarga rápida o vehículo lanzadera en la solicitud.`,
+      tono: "medio",
+    });
+  }
+
+  return { requisitos, antelacionDias };
+}
+
+const clasesTonoTramitacion: Record<RequisitoTramitacion["tono"], string> = {
+  alto: "border-[#c9a15a] bg-[#faf5e8] text-[#6b4d12]",
+  medio: "border-[#c9a15a] bg-[#faf5e8] text-[#6b4d12]",
+  info: "border-[#cfd8cd] bg-white text-[#465344]",
+};
+
+function TramitacionMunicipal({ localizacion }: { localizacion: Localizacion }) {
+  const { requisitos, antelacionDias } = calcularTramitacionMunicipal(localizacion);
+  return (
+    <div className="mt-3 space-y-2">
+      <p className="text-[11px] text-[#596158]">
+        {antelacionDias > 0
+          ? `Antelación mínima recomendada: ${antelacionDias} días hábiles antes del rodaje.`
+          : "Sin plazo obligatorio de tramitación municipal."}
+      </p>
+      {requisitos.map((requisito) => (
+        <div
+          className={`border px-2.5 py-2 text-[11px] leading-4 ${clasesTonoTramitacion[requisito.tono]}`}
+          key={requisito.clave}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-1">
+            <strong>{requisito.titulo}</strong>
+            <span className="border border-current px-1.5 py-0.5 text-[10px] font-bold">{requisito.plazo}</span>
+          </div>
+          <p className="mt-1">{requisito.detalle}</p>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function DossierScouting({
   localizaciones,
   proyectoId,
@@ -2015,6 +2129,7 @@ function DossierScouting({
         const metrosLineales =
           localizacion.metrosLineales ??
           (desglose ? calcularMetrosLineales(desglose) : null);
+        const tramitacion = calcularTramitacionMunicipal(localizacion);
         const asignacionProyecto = proyectoId
           ? localizacion.asignaciones.find((asignacion) => asignacion.proyectoId === proyectoId)
           : undefined;
@@ -2136,6 +2251,24 @@ function DossierScouting({
               <strong>Requerimientos y observaciones para la solicitud municipal:</strong>{" "}
               {logistica.notasPermisos || "Sin requerimientos especiales indicados."}
             </p>
+
+            <h3>Tramitación y Permisos Municipales (Madrid)</h3>
+            <div className="locamad-dossier-tramite">
+              <p className="locamad-dossier-tramite-resumen">
+                {tramitacion.antelacionDias > 0
+                  ? `Antelación mínima recomendada: ${tramitacion.antelacionDias} días hábiles antes del rodaje.`
+                  : "Sin plazo obligatorio de tramitación municipal."}
+              </p>
+              {tramitacion.requisitos.map((requisito) => (
+                <div className="locamad-dossier-tramite-item" key={requisito.clave}>
+                  <div>
+                    <strong>{requisito.titulo}</strong>
+                    <p>{requisito.detalle}</p>
+                  </div>
+                  <span className="locamad-dossier-tramite-plazo">{requisito.plazo}</span>
+                </div>
+              ))}
+            </div>
 
             <h3>Permisos y notas de producción</h3>
             {localizacion.permisos.length > 0 ? (
