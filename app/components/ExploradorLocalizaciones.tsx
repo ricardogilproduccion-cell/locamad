@@ -15,11 +15,23 @@ import { createPortal } from "react-dom";
 import { signOut } from "next-auth/react";
 import * as SunCalc from "suncalc";
 import { URL_VISOR_CATASTRO, urlGoogleMaps, urlStreetView } from "@/lib/direccion";
+import {
+  OPCIONES_EPOCA,
+  OPCIONES_SONIDO,
+  SEGUROS_RC,
+  clasesTonoSemaforo,
+  esMapaDeObjetos,
+  formatoEuros,
+  parseImporte,
+  type GestionLocalizacion,
+  type TonoSemaforo,
+} from "@/lib/gestion-localizacion";
 import { nombreRol, puedeGestionarLocalizaciones } from "@/lib/roles";
 import {
   ArrowUpRight,
   Building2,
   Camera,
+  Pencil,
   Check,
   CircleCheck,
   CircleHelp,
@@ -49,7 +61,8 @@ import {
   X,
   Zap,
 } from "lucide-react";
-import NuevaLocalizacionModal from "./NuevaLocalizacionModal";
+import ModalFormularioLocalizacion, { type ResultadoFormularioLocalizacion } from "./ModalFormularioLocalizacion";
+import { guardarAsignacionProyecto } from "../actions/proyectos";
 import GaleriaFotosLocalizacion from "./GaleriaFotosLocalizacion";
 import AsignarProyectoLocalizacion from "./AsignarProyectoLocalizacion";
 import MapaLocalizacionesCliente from "./MapaLocalizacionesCliente";
@@ -73,7 +86,7 @@ interface ContactoLocalizacion {
   notasTrato: string | null;
 }
 
-interface ProyectoCatalogo {
+export interface ProyectoCatalogo {
   id: string;
   nombre: string;
   tipo: string;
@@ -103,7 +116,7 @@ interface PermisoLocalizacion {
   fechaRodajeFin: Date | string;
 }
 
-interface Localizacion {
+export interface Localizacion {
   id: string;
   nombre: string;
   tipoEspacio: string;
@@ -194,55 +207,8 @@ const estadoLabel: Record<string, string> = {
 
 const CLAVE_ALMACEN = "locamad-explorador-v1";
 
-type NivelSonido = "optimo" | "medio" | "complejo";
-type NivelEpoca = "limpio" | "leve" | "dificil";
-
-interface GestionLocalizacion {
-  contacto: string;
-  tarifaRodaje: string;
-  tarifaMontaje: string;
-  seguro: string;
-  horario: string;
-  sonido: NivelSonido | "";
-  epoca: NivelEpoca | "";
-}
-
-type TonoSemaforo = "verde" | "ambar" | "rojo";
-const clasesTonoSemaforo: Record<TonoSemaforo, string> = {
-  verde: "bg-[#e1f0e5] text-[#2c6b44]",
-  ambar: "bg-[#fbf0d2] text-[#8a6410]",
-  rojo: "bg-[#f1e3e0] text-[#9a4338]",
-};
-
-const OPCIONES_SONIDO: ReadonlyArray<{ id: NivelSonido; etiqueta: string; corta: string; tono: TonoSemaforo }> = [
-  { id: "optimo", etiqueta: "Óptimo (silencioso)", corta: "Sonido óptimo", tono: "verde" },
-  { id: "medio", etiqueta: "Medio (tráfico moderado)", corta: "Sonido medio", tono: "ambar" },
-  { id: "complejo", etiqueta: "Complejo (arteria principal, terrazas o ruta aérea)", corta: "Sonido complejo", tono: "rojo" },
-];
-
-const OPCIONES_EPOCA: ReadonlyArray<{ id: NivelEpoca; etiqueta: string; corta: string; tono: TonoSemaforo }> = [
-  { id: "limpio", etiqueta: "Limpio (sin elementos modernos)", corta: "Época limpia", tono: "verde" },
-  { id: "leve", etiqueta: "Requiere intervención leve (retirada de señales, bolardos o contenedores)", corta: "Época: intervención leve", tono: "ambar" },
-  { id: "dificil", etiqueta: "Difícil (mobiliario moderno fijo)", corta: "Época difícil", tono: "rojo" },
-];
-
-const SEGUROS_RC = ["600.000 €", "1.200.000 €"] as const;
-
-const formatoEuros = new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR" });
-
-function parseImporte(valor: string | undefined) {
-  if (!valor?.trim()) return null;
-  const numero = Number(valor);
-  return Number.isFinite(numero) && numero >= 0 ? numero : null;
-}
-
-const esMapaDeGestion = (valor: unknown): valor is Record<string, Partial<GestionLocalizacion>> =>
-  typeof valor === "object" &&
-  valor !== null &&
-  !Array.isArray(valor) &&
-  Object.values(valor).every((item) => typeof item === "object" && item !== null && !Array.isArray(item));
-
 interface AlmacenLocal {
+  ediciones: Record<string, Partial<Localizacion>>;
   gestion: Record<string, Partial<GestionLocalizacion>>;
   estados: Record<string, string>;
   notas: Record<string, string>;
@@ -358,14 +324,19 @@ export default function ExploradorLocalizaciones({
   const [guardandoReserva, setGuardandoReserva] = useState(false);
   const [mensajeReserva, setMensajeReserva] = useState("");
   const [localizacionesNuevas, setLocalizacionesNuevas] = useState<Localizacion[]>([]);
+  // Cambios hechos con "Editar localización" (y fotos/datos locales de las altas), guardados en el navegador.
+  const [edicionesLocales, setEdicionesLocales] = useState<Record<string, Partial<Localizacion>>>({});
   const localizacionesCatalogo = useMemo(
-    () => [
-      ...localizaciones,
-      ...localizacionesNuevas.filter(
-        (nueva) => !localizaciones.some((localizacion) => localizacion.id === nueva.id),
+    () =>
+      [
+        ...localizaciones,
+        ...localizacionesNuevas.filter(
+          (nueva) => !localizaciones.some((localizacion) => localizacion.id === nueva.id),
+        ),
+      ].map((localizacion) =>
+        edicionesLocales[localizacion.id] ? { ...localizacion, ...edicionesLocales[localizacion.id] } : localizacion,
       ),
-    ],
-    [localizaciones, localizacionesNuevas],
+    [edicionesLocales, localizaciones, localizacionesNuevas],
   );
   const basesCercanas = useMemo(() => {
     const mapa = new Map<string, { nombre: string; km: number } | null>();
@@ -394,6 +365,8 @@ export default function ExploradorLocalizaciones({
   const [estadosLocales, setEstadosLocales] = useState<Record<string, string>>({});
   const [menuEstadoId, setMenuEstadoId] = useState<string | null>(null);
   const [modalComparar, setModalComparar] = useState(false);
+  const [localizacionEditando, setLocalizacionEditando] = useState<Localizacion | null>(null);
+  const [guardandoFormulario, setGuardandoFormulario] = useState(false);
   const [gestionLocal, setGestionLocal] = useState<Record<string, Partial<GestionLocalizacion>>>({});
   const [ocultarImportes, setOcultarImportes] = useState(false);
   const [notasJefatura, setNotasJefatura] = useState<Record<string, string>>({});
@@ -421,7 +394,8 @@ export default function ExploradorLocalizaciones({
       if (bruto) {
         const datos = JSON.parse(bruto) as Partial<AlmacenLocal>;
         if (esMapaDeTexto(datos.estados)) setEstadosLocales(datos.estados);
-        if (esMapaDeGestion(datos.gestion)) setGestionLocal(datos.gestion);
+        if (esMapaDeObjetos<GestionLocalizacion>(datos.gestion)) setGestionLocal(datos.gestion);
+        if (esMapaDeObjetos<Localizacion>(datos.ediciones)) setEdicionesLocales(datos.ediciones);
         if (esMapaDeTexto(datos.notas)) setNotasJefatura(datos.notas);
         if (
           Array.isArray(datos.nuevas) &&
@@ -443,6 +417,7 @@ export default function ExploradorLocalizaciones({
     if (!almacenCargado) return;
     try {
       const datos: AlmacenLocal = {
+        ediciones: edicionesLocales,
         gestion: gestionLocal,
         estados: estadosLocales,
         notas: notasJefatura,
@@ -451,9 +426,9 @@ export default function ExploradorLocalizaciones({
       };
       window.localStorage.setItem(CLAVE_ALMACEN, JSON.stringify(datos));
     } catch {
-      // Cuota llena o almacenamiento bloqueado: se ignora.
+      setNotificacion("No se pudo guardar en este navegador: el almacenamiento está lleno. Reduce el número de fotos.");
     }
-  }, [almacenCargado, estadosLocales, gestionLocal, notasJefatura, localizacionesNuevas, localizacionesSeleccionadas]);
+  }, [almacenCargado, edicionesLocales, estadosLocales, gestionLocal, notasJefatura, localizacionesNuevas, localizacionesSeleccionadas]);
 
   // Descarta de la selección restaurada las localizaciones que ya no existen en el catálogo.
   useEffect(() => {
@@ -487,6 +462,7 @@ export default function ExploradorLocalizaciones({
       // Se ignora.
     }
     setEstadosLocales({});
+    setEdicionesLocales({});
     setGestionLocal({});
     setNotasJefatura({});
     setLocalizacionesNuevas([]);
@@ -805,6 +781,7 @@ export default function ExploradorLocalizaciones({
 
   useEffect(() => {
     if (!localizacionActiva && !modalNuevaLocalizacion && !modalNuevoProyecto) return;
+    if (localizacionEditando || modalNuevaLocalizacion) return;
     const cerrarConEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setLocalizacionActivaId(null);
@@ -814,7 +791,7 @@ export default function ExploradorLocalizaciones({
     };
     window.addEventListener("keydown", cerrarConEscape);
     return () => window.removeEventListener("keydown", cerrarConEscape);
-  }, [localizacionActiva, modalNuevaLocalizacion, modalNuevoProyecto]);
+  }, [localizacionActiva, localizacionEditando, modalNuevaLocalizacion, modalNuevoProyecto]);
 
   useEffect(() => {
     if (!notificacion) return;
@@ -822,16 +799,139 @@ export default function ExploradorLocalizaciones({
     return () => window.clearTimeout(timer);
   }, [notificacion]);
 
-  const confirmarCreacion = (mensaje: string) => {
-    setModalNuevaLocalizacion(false);
-    setBusqueda("");
-    setSoloZbedep(false);
-    setLogSinZbedep(false);
-    setSoloBase(false);
-    setPotenciaMinima("");
-    setLocalizacionActivaId(null);
-    setNotificacion(mensaje);
-    router.refresh();
+  const asignarProyectoEnServidor = async (localizacionId: string, proyectoId: string) => {
+    const formulario = new FormData();
+    formulario.set("proyectoId", proyectoId);
+    formulario.set("estadoScouting", "EN_VALORACION");
+    const resultado = await guardarAsignacionProyecto(localizacionId, { status: "idle", message: "" }, formulario);
+    return resultado.status === "success";
+  };
+
+  const asignacionLocal = (localizacionId: string, proyectoId: string): ProyectoAsignacion | null => {
+    const proyecto = proyectos.find((item) => item.id === proyectoId);
+    if (!proyecto) return null;
+    return {
+      id: `local-asig-${localizacionId}-${proyectoId}`,
+      proyectoId,
+      localizacionId,
+      estadoScouting: "EN_VALORACION",
+      diasRodajeEstimados: null,
+      notasProduccion: null,
+      proyecto: { id: proyecto.id, nombre: proyecto.nombre, tipo: proyecto.tipo },
+    };
+  };
+
+  const guardarFormulario = async (resultado: ResultadoFormularioLocalizacion) => {
+    if (guardandoFormulario) return;
+    setGuardandoFormulario(true);
+    try {
+      const { datos, gestion, estado, proyectoId, notasJefatura: notas } = resultado;
+
+      if (localizacionEditando) {
+        const id = localizacionEditando.id;
+        const esLocal = id.startsWith("local-");
+        setEdicionesLocales((actuales) => ({ ...actuales, [id]: datos }));
+        setGestionLocal((actuales) => ({ ...actuales, [id]: { ...actuales[id], ...gestion } }));
+        setEstadosLocales((actuales) => ({ ...actuales, [id]: estado }));
+        setNotasJefatura((actuales) => ({ ...actuales, [id]: notas }));
+        let aviso = "Cambios guardados en este navegador.";
+        if (proyectoId && !localizacionEditando.asignaciones.some((asignacion) => asignacion.proyectoId === proyectoId)) {
+          if (esLocal) {
+            const asignacion = asignacionLocal(id, proyectoId);
+            if (asignacion) {
+              setLocalizacionesNuevas((actuales) =>
+                actuales.map((item) => (item.id === id ? { ...item, asignaciones: [...item.asignaciones, asignacion] } : item)),
+              );
+            }
+          } else if (await asignarProyectoEnServidor(id, proyectoId)) {
+            router.refresh();
+          } else {
+            aviso = "Cambios guardados, pero no se pudo asignar el proyecto.";
+          }
+        }
+        setLocalizacionEditando(null);
+        setNotificacion(aviso);
+        return;
+      }
+
+      // Alta: se intenta guardar en la base de datos; si no es posible, queda solo en este navegador.
+      let creada: Localizacion | null = null;
+      try {
+        const respuesta = await fetch("/api/localizaciones", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            nombre: datos.nombre,
+            direccion: datos.direccion,
+            municipio: datos.municipio,
+            distritoBarrio: datos.distritoBarrio,
+            tipoEspacio: datos.tipoEspacio,
+            estilo: datos.estilo,
+            latitud: datos.latitud,
+            longitud: datos.longitud,
+            potenciaElectricaKw: datos.potenciaElectricaKw,
+            galiboCamionesM: datos.galiboCamionesM,
+            espacioBaseProd: datos.espacioBaseProd,
+            tomaAgua: datos.tomaAgua,
+            esZbedepCentro: datos.esZbedepCentro,
+            estado,
+          }),
+        });
+        const cuerpo = (await respuesta.json()) as { localizacion?: Localizacion };
+        if (respuesta.ok && cuerpo.localizacion) creada = cuerpo.localizacion;
+      } catch {
+        creada = null;
+      }
+
+      const enServidor = creada !== null;
+      const id = creada?.id ?? `local-${Date.now().toString(36)}`;
+      const asignacion = !enServidor && proyectoId ? asignacionLocal(id, proyectoId) : null;
+      const localizacion: Localizacion = creada ?? {
+        id,
+        ...datos,
+        titularidad: "Por confirmar",
+        aseosDisponibles: false,
+        metrosLineales: null,
+        desgloseVehiculos: null,
+        tipoEstacionamiento: null,
+        afeccionTrafico: null,
+        notasPermisos: null,
+        nivelRuidoDb: null,
+        orientacionLuz: null,
+        esZbe: datos.esZbedepCentro,
+        aparcamientoSer: "LIBRE",
+        asignaciones: asignacion ? [asignacion] : [],
+        valoracion: 0,
+        estado,
+        contactos: [],
+        permisos: [],
+      };
+
+      setLocalizacionesNuevas((actuales) => [localizacion, ...actuales.filter((item) => item.id !== id)]);
+      setEdicionesLocales((actuales) => ({ ...actuales, [id]: datos }));
+      setGestionLocal((actuales) => ({ ...actuales, [id]: gestion }));
+      if (notas.trim()) setNotasJefatura((actuales) => ({ ...actuales, [id]: notas }));
+      if (!enServidor) setEstadosLocales((actuales) => ({ ...actuales, [id]: estado }));
+
+      let aviso = enServidor
+        ? "Localización creada y guardada en el catálogo."
+        : "Localización guardada solo en este navegador (no se pudo guardar en el servidor).";
+      if (enServidor && proyectoId && !(await asignarProyectoEnServidor(id, proyectoId))) {
+        aviso = "Localización creada, pero no se pudo asignar el proyecto.";
+      }
+
+      setModalNuevaLocalizacion(false);
+      setBusqueda("");
+      setSoloZbedep(false);
+      setLogSinZbedep(false);
+      setSoloBase(false);
+      setPotenciaMinima("");
+      setLocalizacionActivaId(id);
+      setNotificacion(aviso);
+      if (enServidor) router.refresh();
+    } finally {
+      setGuardandoFormulario(false);
+    }
   };
 
   const confirmarProyectoCreado = (proyectoId: string, mensaje: string) => {
@@ -1739,6 +1839,17 @@ export default function ExploradorLocalizaciones({
                   </p>
                 </div>
                 <div className="locamad-no-print flex shrink-0 items-center gap-2">
+                  {puedeGestionar && (
+                    <button
+                      aria-label="Editar localización"
+                      className="flex h-9 items-center gap-1.5 border border-[#315d48] bg-white px-2.5 text-xs font-semibold text-[#315d48] hover:bg-[#edf5ee]"
+                      onClick={() => setLocalizacionEditando(localizacionActiva)}
+                      title="Editar localización"
+                      type="button"
+                    >
+                      <Pencil size={14} /> <span className="hidden sm:inline">Editar localización</span>
+                    </button>
+                  )}
                   <button
                     aria-label="Disparar foto con cámara"
                     className="grid size-9 place-items-center border border-[#dfe2db] bg-[#f8f9f6] text-[#315d48] hover:bg-[#edf5ee]"
@@ -2205,10 +2316,29 @@ export default function ExploradorLocalizaciones({
         </button>
       </nav>
 
-      {modalNuevaLocalizacion && puedeGestionar && (
-        <NuevaLocalizacionModal
-          onCancel={() => setModalNuevaLocalizacion(false)}
-          onCreated={confirmarCreacion}
+      {(modalNuevaLocalizacion || localizacionEditando) && puedeGestionar && (
+        <ModalFormularioLocalizacion
+          guardando={guardandoFormulario}
+          inicial={
+            localizacionEditando
+              ? {
+                  localizacion: localizacionEditando,
+                  gestion: gestionLocal[localizacionEditando.id],
+                  estado: estadoActual(localizacionEditando),
+                  notasJefatura: notasJefatura[localizacionEditando.id],
+                  proyectoId: localizacionEditando.asignaciones[0]?.proyectoId ?? null,
+                }
+              : undefined
+          }
+          key={localizacionEditando?.id ?? "nueva"}
+          modo={localizacionEditando ? "editar" : "crear"}
+          onCancel={() => {
+            setModalNuevaLocalizacion(false);
+            setLocalizacionEditando(null);
+          }}
+          onSave={(resultado) => void guardarFormulario(resultado)}
+          proyectoPorDefecto={proyectoActivoId === "todos" ? null : proyectoActivoId}
+          proyectos={proyectos}
         />
       )}
 

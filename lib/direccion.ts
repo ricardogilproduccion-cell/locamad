@@ -39,11 +39,63 @@ export function direccionDesdeNominatim(
 
   return {
     direccion,
+    calle,
+    numero,
+    codigoPostal: address?.postcode?.trim() || null,
     distritoBarrio: distrito,
     municipio,
     sinCalle: calle === null,
   };
 }
+
+function dmsADecimal(grados: string, minutos: string, segundos: string, hemisferio: string) {
+  const valor = Number(grados) + Number(minutos) / 60 + Number(segundos.replace(",", ".")) / 3600;
+  return /[SWO]/i.test(hemisferio) ? -valor : valor;
+}
+
+const coordenadasValidas = (latitud: number, longitud: number) =>
+  Number.isFinite(latitud) && Number.isFinite(longitud) && Math.abs(latitud) <= 90 && Math.abs(longitud) <= 180;
+
+// Extrae coordenadas de un enlace de Google Maps, de "lat, lng" o de grados/minutos/segundos.
+export function extraerCoordenadas(texto: string): { latitud: number; longitud: number; nombre: string | null } | null {
+  const valor = texto.trim();
+  let nombre: string | null = null;
+  const lugar = valor.match(/\/maps\/place\/([^/@?]+)/);
+  if (lugar) {
+    try {
+      nombre = decodeURIComponent(lugar[1].replace(/\+/g, " ")).trim() || null;
+    } catch {
+      nombre = null;
+    }
+  }
+
+  const patrones = [
+    /!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/, // punto exacto del lugar
+    /[?&](?:q|query|ll|center|viewpoint|destination)=(-?\d+(?:\.\d+)?)(?:,|%2C)\s*(-?\d+(?:\.\d+)?)/i,
+    /@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/,
+    /^(-?\d{1,2}(?:[.,]\d+)?)\s*[,;\s]\s*(-?\d{1,3}(?:[.,]\d+)?)$/,
+  ];
+  for (const patron of patrones) {
+    const encontrado = valor.match(patron);
+    if (encontrado) {
+      const latitud = Number(encontrado[1].replace(",", "."));
+      const longitud = Number(encontrado[2].replace(",", "."));
+      if (coordenadasValidas(latitud, longitud)) return { latitud, longitud, nombre };
+    }
+  }
+
+  const dms = valor.match(
+    /(\d{1,2})\s*°\s*(\d{1,2})\s*['’′]\s*(\d{1,2}(?:[.,]\d+)?)\s*(?:"|”|″|'')?\s*([NS])\s*,?\s*(\d{1,3})\s*°\s*(\d{1,2})\s*['’′]\s*(\d{1,2}(?:[.,]\d+)?)\s*(?:"|”|″|'')?\s*([EWO])/i,
+  );
+  if (dms) {
+    const latitud = dmsADecimal(dms[1], dms[2], dms[3], dms[4]);
+    const longitud = dmsADecimal(dms[5], dms[6], dms[7], dms[8]);
+    if (coordenadasValidas(latitud, longitud)) return { latitud, longitud, nombre };
+  }
+  return null;
+}
+
+export const esEnlaceCortoMaps = (texto: string) => /maps\.app\.goo\.gl|goo\.gl\/maps/i.test(texto);
 
 // Detecta textos que son coordenadas crudas (40.41, -3.70 / 40°22'49"N 3°42'33"W).
 export function esDireccionDeCoordenadas(texto: string | null | undefined) {

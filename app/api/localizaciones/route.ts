@@ -199,6 +199,22 @@ export async function POST(request: Request) {
     return Response.json({ error: "Nombre, dirección, zona y coordenadas deben ser válidos." }, { status: 400 });
   }
 
+  // Campos técnicos opcionales (asistente de alta).
+  const numeroOpcional = (valor: unknown) =>
+    valor === undefined || valor === null || valor === ""
+      ? null
+      : typeof valor === "number" && Number.isFinite(valor) && valor >= 0 && valor < 100000
+        ? valor
+        : Number.NaN;
+  const potenciaElectricaKw = numeroOpcional(data.potenciaElectricaKw);
+  const galiboCamionesM = numeroOpcional(data.galiboCamionesM);
+  if (Number.isNaN(potenciaElectricaKw) || Number.isNaN(galiboCamionesM)) {
+    return Response.json({ error: "La potencia y el gálibo deben ser números iguales o mayores que cero." }, { status: 400 });
+  }
+  const estilo = typeof data.estilo === "string" ? data.estilo.trim().slice(0, 200) || null : null;
+  const estadosValidos = ["PROPUESTA", "PENDIENTE", "APROBADA", "DESCARTADA"] as const;
+  const estado = estadosValidos.find((valor) => valor === data.estado) ?? "PROPUESTA";
+
   // Sin calle en la respuesta inicial (o dirección con coordenadas crudas): se completa con reverse geocoding.
   if (data.sinCalle === true || esDireccionDeCoordenadas(direccion)) {
     const inversa = await geocodificacionInversa(latitud, longitud);
@@ -220,15 +236,22 @@ export async function POST(request: Request) {
       data: {
         nombre,
         tipoEspacio,
-        estilo: null,
+        estilo,
         direccion,
         municipio,
         distritoBarrio,
         latitud,
         longitud,
         titularidad: "Por confirmar",
-        estado: "PROPUESTA",
-        esZbedepCentro: detectarZbedepCentro({ direccion, distritoBarrio, municipio, latitud, longitud }),
+        estado,
+        potenciaElectricaKw,
+        galiboCamionesM,
+        espacioBaseProd: data.espacioBaseProd === true,
+        tomaAgua: data.tomaAgua === true,
+        esZbedepCentro:
+          typeof data.esZbedepCentro === "boolean"
+            ? data.esZbedepCentro
+            : detectarZbedepCentro({ direccion, distritoBarrio, municipio, latitud, longitud }),
       },
       select: localizacionSelect,
     });

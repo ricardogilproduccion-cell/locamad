@@ -9,27 +9,50 @@ export interface CoordenadasPunto {
   longitud: number;
 }
 
+const iconoPin = () =>
+  L.divIcon({
+    className: "locamad-marker-icon",
+    html: '<span style="position:absolute;left:7px;top:3px;width:19px;height:19px;background:#1769aa;border:2px solid white;border-radius:50% 50% 50% 0;transform:rotate(-45deg);box-shadow:0 2px 5px #17201b66"></span>',
+    iconSize: [32, 38],
+    iconAnchor: [16, 36],
+  });
+
 export default function MapaPuntoLocalizacion({
   coordenadas,
+  onChange,
+  className = "h-40 w-full",
 }: {
   coordenadas: CoordenadasPunto | null;
+  // Si se indica, el pin se puede arrastrar y un clic en el mapa lo recoloca.
+  onChange?: (coordenadas: CoordenadasPunto) => void;
+  className?: string;
 }) {
   const contenedorRef = useRef<HTMLDivElement>(null);
   const mapaRef = useRef<L.Map | null>(null);
   const marcadorRef = useRef<L.Marker | null>(null);
+  const onChangeRef = useRef(onChange);
+  // Evita re-centrar el mapa cuando el cambio viene del propio pin.
+  const cambioDesdeMapaRef = useRef(false);
+
+  useEffect(() => {
+    onChangeRef.current = onChange;
+  }, [onChange]);
 
   useEffect(() => {
     if (!contenedorRef.current || mapaRef.current) return;
 
-    const mapa = L.map(contenedorRef.current, { scrollWheelZoom: false }).setView(
-      [40.4168, -3.7038],
-      11,
-    );
+    const mapa = L.map(contenedorRef.current, { scrollWheelZoom: false }).setView([40.4168, -3.7038], 11);
     mapaRef.current = mapa;
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
       attribution: "&copy; OpenStreetMap contributors",
       maxZoom: 19,
     }).addTo(mapa);
+
+    mapa.on("click", (evento: L.LeafletMouseEvent) => {
+      if (!onChangeRef.current) return;
+      cambioDesdeMapaRef.current = true;
+      onChangeRef.current({ latitud: evento.latlng.lat, longitud: evento.latlng.lng });
+    });
 
     return () => {
       mapa.remove();
@@ -54,18 +77,28 @@ export default function MapaPuntoLocalizacion({
     if (marcadorRef.current) {
       marcadorRef.current.setLatLng(punto);
     } else {
-      marcadorRef.current = L.marker(punto, {
-        icon: L.divIcon({
-          className: "locamad-marker-icon",
-          html: '<span style="position:absolute;left:7px;top:3px;width:19px;height:19px;background:#1769aa;border:2px solid white;border-radius:50% 50% 50% 0;transform:rotate(-45deg);box-shadow:0 2px 5px #17201b66"></span>',
-          iconSize: [32, 38],
-          iconAnchor: [16, 36],
-        }),
-      }).addTo(mapa);
+      const marcador = L.marker(punto, { draggable: Boolean(onChangeRef.current), icon: iconoPin() }).addTo(mapa);
+      marcador.on("dragend", () => {
+        const posicion = marcador.getLatLng();
+        cambioDesdeMapaRef.current = true;
+        onChangeRef.current?.({ latitud: posicion.lat, longitud: posicion.lng });
+      });
+      marcadorRef.current = marcador;
     }
 
-    mapa.flyTo(punto, 16, { animate: true, duration: 0.6 });
+    if (cambioDesdeMapaRef.current) {
+      cambioDesdeMapaRef.current = false;
+      return;
+    }
+    mapa.flyTo(punto, 17, { animate: true, duration: 0.6 });
   }, [coordenadas]);
 
-  return <div aria-label="Previsualización de la ubicación" className="h-40 w-full" ref={contenedorRef} role="img" />;
+  return (
+    <div
+      aria-label={onChange ? "Mapa: arrastra el pin o haz clic para ajustar la ubicación" : "Previsualización de la ubicación"}
+      className={className}
+      ref={contenedorRef}
+      role="img"
+    />
+  );
 }
