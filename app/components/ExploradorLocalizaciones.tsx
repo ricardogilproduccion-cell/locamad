@@ -590,24 +590,21 @@ export default function ExploradorLocalizaciones({
     return () => window.clearTimeout(timer);
   }, [localizacionResaltadaId]);
 
-  useEffect(() => {
-    if (!dossierLocalizaciones) return;
-    let cancelado = false;
-    const cerrarDossier = () => setDossierLocalizaciones(null);
-    window.addEventListener("afterprint", cerrarDossier);
-
+  const exportarDossierPdf = () => {
     void Promise.all(
       Array.from(
         document.querySelectorAll<HTMLImageElement>(".locamad-dossier-print img"),
       ).map((imagen) => imagen.decode().catch(() => undefined)),
-    ).then(() => {
-      if (!cancelado) window.print();
-    });
+    ).then(() => window.print());
+  };
 
-    return () => {
-      cancelado = true;
-      window.removeEventListener("afterprint", cerrarDossier);
+  useEffect(() => {
+    if (!dossierLocalizaciones) return;
+    const cerrarConEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setDossierLocalizaciones(null);
     };
+    window.addEventListener("keydown", cerrarConEscape);
+    return () => window.removeEventListener("keydown", cerrarConEscape);
   }, [dossierLocalizaciones]);
 
   useEffect(() => {
@@ -781,13 +778,18 @@ export default function ExploradorLocalizaciones({
           </button>
           <button
             className="hidden sm:flex h-9 max-w-[260px] shrink-0 items-center gap-1.5 bg-[#315d48] px-3 text-left text-[10px] font-semibold leading-tight text-white transition-colors hover:bg-[#244b39] disabled:cursor-not-allowed disabled:opacity-50 sm:gap-2 sm:text-xs"
-            disabled={localizacionesSeleccionadas.length === 0}
             onClick={() => {
               const seleccionadas = localizacionesCatalogo.filter((localizacion) =>
                 localizacionesSeleccionadas.includes(localizacion.id),
               );
-              if (seleccionadas.length > 0) setDossierLocalizaciones(seleccionadas);
+              if (seleccionadas.length === 0) {
+                setNotificacion("Marca al menos una localización en el listado para generar el dossier.");
+                return;
+              }
+              setModalCalculadora(false);
+              setDossierLocalizaciones(seleccionadas);
             }}
+            title="Vista previa del dossier de scouting"
             type="button"
           >
             <Printer size={14} />
@@ -1683,9 +1685,56 @@ export default function ExploradorLocalizaciones({
         </div>
       )}
 
-      {dossierLocalizaciones && (
-        <DossierScouting localizaciones={dossierLocalizaciones} />
-      )}
+      {dossierLocalizaciones &&
+        createPortal(
+          <div
+            aria-label="Vista previa del dossier de scouting"
+            aria-modal="true"
+            className="locamad-dossier-modal fixed inset-0 z-[3000] flex items-center justify-center bg-black/60 p-2 sm:p-4"
+            onClick={() => setDossierLocalizaciones(null)}
+            role="dialog"
+          >
+            <div
+              className="locamad-dossier-frame flex max-h-[95dvh] w-full max-w-[900px] flex-col overflow-hidden bg-[#eef0ec] shadow-xl"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <div className="locamad-dossier-toolbar flex shrink-0 items-center justify-between gap-2 border-b border-[#dfe3db] bg-white px-3 py-2">
+                <p className="min-w-0 truncate text-xs font-semibold text-[#31382f] sm:text-sm">
+                  Vista previa · Dossier de scouting ({dossierLocalizaciones.length})
+                </p>
+                <div className="flex shrink-0 items-center gap-2">
+                  <button
+                    className="flex h-9 items-center gap-1.5 bg-[#315d48] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#244b39]"
+                    onClick={exportarDossierPdf}
+                    type="button"
+                  >
+                    <Printer size={14} /> Exportar Dossier PDF
+                  </button>
+                  <button
+                    aria-label="Cerrar vista previa"
+                    className="flex h-9 w-9 items-center justify-center text-[#465344] transition-colors hover:bg-[#f5f6f3]"
+                    onClick={() => setDossierLocalizaciones(null)}
+                    type="button"
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+              </div>
+              <div className="locamad-dossier-scroll min-h-0 flex-1 overflow-y-auto p-2 sm:p-6">
+                <DossierScouting
+                  localizaciones={dossierLocalizaciones}
+                  proyectoId={proyectoActivoId === "todos" ? null : proyectoActivoId}
+                  proyectoNombre={
+                    proyectoActivoId === "todos"
+                      ? null
+                      : proyectos.find((proyecto) => proyecto.id === proyectoActivoId)?.nombre ?? null
+                  }
+                />
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }
@@ -1920,22 +1969,42 @@ function CarruselFotos({ fotos, nombre }: { fotos: string[]; nombre: string }) {
   );
 }
 
-function DossierScouting({ localizaciones }: { localizaciones: Localizacion[] }) {
+function DossierScouting({
+  localizaciones,
+  proyectoId,
+  proyectoNombre,
+}: {
+  localizaciones: Localizacion[];
+  proyectoId: string | null;
+  proyectoNombre: string | null;
+}) {
   const generado = new Date().toLocaleDateString("es-ES", {
     day: "numeric",
     month: "long",
     year: "numeric",
   });
+  const totalZbedep = localizaciones.filter((localizacion) => localizacion.esZbedepCentro).length;
 
   return (
-    <main aria-hidden="true" className="locamad-dossier-print">
+    <main className="locamad-dossier-print">
       <section className="locamad-dossier-cover">
         <div className="locamad-dossier-brand">LOCAMAD</div>
         <p className="locamad-dossier-kicker">Producción audiovisual · Madrid</p>
         <h1>Dossier de scouting</h1>
-        <p className="locamad-dossier-subtitle">Selección de localizaciones para dirección y producción</p>
+        <p className="locamad-dossier-subtitle">
+          {proyectoNombre ? `Proyecto: ${proyectoNombre}` : "Selección de localizaciones para dirección y producción"}
+        </p>
         <div className="locamad-dossier-cover-rule" />
-        <p><strong>{localizaciones.length}</strong> {localizaciones.length === 1 ? "localización seleccionada" : "localizaciones seleccionadas"}</p>
+        <div className="locamad-dossier-summary">
+          <div>
+            <strong>{localizaciones.length}</strong>
+            <span>{localizaciones.length === 1 ? "Localización incluida" : "Localizaciones incluidas"}</span>
+          </div>
+          <div>
+            <strong>{totalZbedep}</strong>
+            <span>En ZBEDEP Centro</span>
+          </div>
+        </div>
         <p>Generado el {generado}</p>
         <footer>LocaMad · Fichas técnicas y datos para scouting</footer>
       </section>
@@ -1946,6 +2015,12 @@ function DossierScouting({ localizaciones }: { localizaciones: Localizacion[] })
         const metrosLineales =
           localizacion.metrosLineales ??
           (desglose ? calcularMetrosLineales(desglose) : null);
+        const asignacionProyecto = proyectoId
+          ? localizacion.asignaciones.find((asignacion) => asignacion.proyectoId === proyectoId)
+          : undefined;
+        const estado = asignacionProyecto
+          ? estadoProyectoLabel[asignacionProyecto.estadoScouting] ?? asignacionProyecto.estadoScouting
+          : estadoLabel[localizacion.estado] ?? localizacion.estado;
         const vehiculos: Array<[keyof DesgloseVehiculos, string]> = [
           ["camionesPesados", "Camiones pesados / grupos electrógenos en camión"],
           ["camionesMedios", "Camiones medios / tráileres de vestuario y maquillaje"],
@@ -1958,13 +2033,30 @@ function DossierScouting({ localizaciones }: { localizaciones: Localizacion[] })
               <strong>LOCAMAD</strong>
               <span>FICHA DE SCOUTING · {String(indice + 1).padStart(2, "0")}</span>
             </header>
-            <h2>{localizacion.nombre}</h2>
+            <div className="locamad-dossier-title-row">
+              <h2>{localizacion.nombre}</h2>
+              <span className="locamad-dossier-status">{estado}</span>
+            </div>
             <p className="locamad-dossier-address">
-              {localizacion.direccion}, {localizacion.distritoBarrio || localizacion.municipio}
+              {localizacion.direccion}
+              {localizacion.distritoBarrio ? `, ${localizacion.distritoBarrio}` : ""} · {localizacion.municipio}
             </p>
             <p className="locamad-dossier-type">
               {localizacion.tipoEspacio}{localizacion.estilo ? ` · ${localizacion.estilo}` : ""}
             </p>
+
+            <dl className="locamad-dossier-tech">
+              <div><dt>Potencia eléctrica</dt><dd>{localizacion.potenciaElectricaKw != null ? `${localizacion.potenciaElectricaKw} kW` : "—"}</dd></div>
+              <div><dt>Gálibo máximo</dt><dd>{localizacion.galiboCamionesM != null ? `${localizacion.galiboCamionesM} m` : "—"}</dd></div>
+              <div><dt>Base de producción</dt><dd>{localizacion.espacioBaseProd ? "Disponible" : "Sin base"}</dd></div>
+              <div><dt>Toma de agua</dt><dd>{localizacion.tomaAgua ? "Sí" : "No"}</dd></div>
+            </dl>
+            {localizacion.esZbedepCentro && (
+              <p className="locamad-dossier-note">
+                <strong>ZBEDEP Centro:</strong> acceso restringido a vehículos. Tramitar previamente las matrículas
+                ante el Ayuntamiento de Madrid.
+              </p>
+            )}
 
             {localizacion.fotos.length > 0 ? (
               <div className="locamad-dossier-photo-layout">
@@ -1981,7 +2073,7 @@ function DossierScouting({ localizaciones }: { localizaciones: Localizacion[] })
                 </figure>
                 {localizacion.fotos.length > 1 && (
                   <div className="locamad-dossier-photos">
-                    {localizacion.fotos.slice(1).map((foto, fotoIndice) => (
+                    {localizacion.fotos.slice(1, 7).map((foto, fotoIndice) => (
                       <Image
                         alt={`${localizacion.nombre}, fotografía ${fotoIndice + 2}`}
                         height={600}

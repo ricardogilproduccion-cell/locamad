@@ -56,13 +56,26 @@ body {
 }
 
 .locamad-dossier-print {
-  position: fixed;
-  top: 0;
-  left: -10000px;
-  width: 210mm;
-  background: #fff;
+  width: 100%;
+  max-width: 210mm;
+  margin: 0 auto;
   color: #20251f;
   font-family: Arial, Helvetica, sans-serif;
+}
+
+/* Vista previa en pantalla: cada sección se ve como una hoja */
+@media screen {
+  .locamad-dossier-print .locamad-dossier-cover,
+  .locamad-dossier-print .locamad-dossier-location {
+    margin-bottom: 16px;
+    padding: 28px 24px;
+    background: #fff;
+    box-shadow: 0 1px 4px rgb(0 0 0 / 0.12);
+  }
+
+  .locamad-dossier-print .locamad-dossier-cover {
+    min-height: 0;
+  }
 }
 
 @media print {
@@ -112,12 +125,11 @@ body {
   }
 
   .locamad-dossier-print {
-    position: absolute !important;
-    top: 0 !important;
-    left: 0 !important;
+    position: static !important;
     display: block !important;
     width: 100% !important;
-    color: #20251f !important;
+    max-width: none !important;
+    color: #000 !important;
     background: #fff !important;
     visibility: visible !important;
   }
@@ -128,6 +140,30 @@ body {
   }
 
   body:has(.locamad-dossier-print) .locamad-detail-overlay {
+    display: none !important;
+  }
+
+  /* Dossier de scouting: solo se imprime el documento del modal */
+  body:has(.locamad-dossier-modal) > *:not(.locamad-dossier-modal) {
+    display: none !important;
+  }
+
+  .locamad-dossier-modal,
+  .locamad-dossier-frame,
+  .locamad-dossier-scroll {
+    position: static !important;
+    display: block !important;
+    width: auto !important;
+    max-width: none !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    background: #fff !important;
+    box-shadow: none !important;
+  }
+
+  .locamad-dossier-toolbar {
     display: none !important;
   }
 
@@ -150,8 +186,10 @@ body {
     visibility: visible !important;
     color: #000 !important;
   }
+}
 
-  .locamad-dossier-cover {
+/* Estilos del dossier de scouting (pantalla e impresión) */
+.locamad-dossier-cover {
     display: flex;
     min-height: 255mm;
     flex-direction: column;
@@ -212,11 +250,84 @@ body {
   }
 
   .locamad-dossier-location {
-    min-height: 260mm;
     page-break-before: always;
     break-before: page;
-    page-break-inside: avoid;
+  }
+
+  .locamad-dossier-summary {
+    display: flex;
+    gap: 12mm;
+    margin-bottom: 6mm;
+  }
+
+  .locamad-dossier-summary div {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .locamad-dossier-summary strong {
+    color: #183d32;
+    font-size: 26pt;
+    line-height: 1;
+  }
+
+  .locamad-dossier-summary span {
+    margin-top: 1.5mm;
+    color: #596158;
+    font-size: 9pt;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+
+  .locamad-dossier-title-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 2mm 4mm;
+  }
+
+  .locamad-dossier-status {
+    padding: 1mm 2.5mm;
+    border: 1px solid #315d48;
+    color: #315d48;
+    font-size: 8pt;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+
+  .locamad-dossier-tech {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 2mm;
+    margin-top: 5mm;
     break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .locamad-dossier-tech div {
+    padding: 2.5mm 3mm;
+    border: 1px solid #dfe3db;
+  }
+
+  .locamad-dossier-tech dt {
+    color: #7b8179;
+    font-size: 7pt;
+    text-transform: uppercase;
+  }
+
+  .locamad-dossier-tech dd {
+    margin-top: 1mm;
+    color: #183d32;
+    font-size: 11pt;
+    font-weight: 700;
+  }
+
+  @media screen and (max-width: 640px) {
+    .locamad-dossier-tech {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
   }
 
   .locamad-dossier-header {
@@ -247,9 +358,9 @@ body {
   }
 
   .locamad-dossier-photo-layout {
-    display: grid;
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-    gap: 3mm;
+    display: flex;
+    flex-direction: column;
+    gap: 2mm;
     margin-top: 6mm;
     break-inside: avoid;
     page-break-inside: avoid;
@@ -263,7 +374,9 @@ body {
   .locamad-dossier-cover-photo img {
     display: block;
     width: 100%;
-    height: 66mm;
+    height: auto;
+    aspect-ratio: 16 / 9;
+    max-height: 95mm;
     object-fit: cover;
     border: 1px solid #dfe3db;
   }
@@ -281,17 +394,15 @@ body {
 
   .locamad-dossier-photos {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: repeat(4, minmax(0, 1fr));
-    grid-auto-flow: column;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 2mm;
-    height: 66mm;
   }
 
   .locamad-dossier-photos img {
+    display: block;
     width: 100%;
-    height: 100%;
-    min-height: 0;
+    height: auto;
+    aspect-ratio: 4 / 3;
     object-fit: cover;
     border: 1px solid #dfe3db;
   }
@@ -372,6 +483,7 @@ body {
     font-size: 7pt;
   }
 
+@media print {
   .locamad-print-gallery {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     gap: 6mm !important;
