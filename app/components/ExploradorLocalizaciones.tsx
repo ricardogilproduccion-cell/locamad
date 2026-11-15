@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  useActionState,
   useCallback,
   useEffect,
   useMemo,
@@ -14,7 +13,7 @@ import Image from "next/image";
 import { createPortal } from "react-dom";
 import { signOut } from "next-auth/react";
 import * as SunCalc from "suncalc";
-import { URL_VISOR_CATASTRO, urlGoogleMaps, urlStreetView } from "@/lib/direccion";
+import { URL_VISOR_CATASTRO, distanciaUrbanaKm, formatearKm, urlGoogleMaps, urlStreetView } from "@/lib/direccion";
 import {
   OPCIONES_EPOCA,
   OPCIONES_SONIDO,
@@ -53,7 +52,6 @@ import {
   Printer,
   Route,
   Search,
-  Save,
   SlidersHorizontal,
   Sun,
   Truck,
@@ -61,13 +59,14 @@ import {
   X,
   Zap,
 } from "lucide-react";
+import ModalProyectoLocal from "./ModalProyectoLocal";
+import PlanificadorRuta from "./PlanificadorRuta";
 import ModalFormularioLocalizacion, { type ResultadoFormularioLocalizacion } from "./ModalFormularioLocalizacion";
 import { guardarAsignacionProyecto } from "../actions/proyectos";
 import GaleriaFotosLocalizacion from "./GaleriaFotosLocalizacion";
 import AsignarProyectoLocalizacion from "./AsignarProyectoLocalizacion";
 import MapaLocalizacionesCliente from "./MapaLocalizacionesCliente";
 import CalculadoraLogistica from "./CalculadoraLogistica";
-import { crearProyecto } from "../actions/crearProyecto";
 import { actualizarLogisticaLocalizacion } from "../actions/logisticaLocalizacion";
 import { actualizarEstadoLocalizacion } from "../actions/estadoLocalizacion";
 import {
@@ -208,6 +207,8 @@ const estadoLabel: Record<string, string> = {
 const CLAVE_ALMACEN = "locamad-explorador-v1";
 
 interface AlmacenLocal {
+  proyectos: ProyectoCatalogo[];
+  asignaciones: Record<string, string[]>;
   ediciones: Record<string, Partial<Localizacion>>;
   gestion: Record<string, Partial<GestionLocalizacion>>;
   estados: Record<string, string>;
@@ -221,6 +222,45 @@ const esMapaDeTexto = (valor: unknown): valor is Record<string, string> =>
   valor !== null &&
   !Array.isArray(valor) &&
   Object.values(valor).every((item) => typeof item === "string");
+
+const esMapaDeListas = (valor: unknown): valor is Record<string, string[]> =>
+  typeof valor === "object" &&
+  valor !== null &&
+  !Array.isArray(valor) &&
+  Object.values(valor).every((lista) => Array.isArray(lista) && lista.every((id) => typeof id === "string"));
+
+// Valida un volcado de localStorage o de un archivo de copia de seguridad.
+function leerAlmacen(bruto: unknown): Partial<AlmacenLocal> {
+  const raiz = typeof bruto === "object" && bruto !== null ? (bruto as Record<string, unknown>) : {};
+  const datos = (typeof raiz.datos === "object" && raiz.datos !== null ? raiz.datos : raiz) as Record<string, unknown>;
+  const resultado: Partial<AlmacenLocal> = {};
+  if (esMapaDeTexto(datos.estados)) resultado.estados = datos.estados;
+  if (esMapaDeTexto(datos.notas)) resultado.notas = datos.notas;
+  if (esMapaDeObjetos<GestionLocalizacion>(datos.gestion)) resultado.gestion = datos.gestion;
+  if (esMapaDeObjetos<Localizacion>(datos.ediciones)) resultado.ediciones = datos.ediciones;
+  if (esMapaDeListas(datos.asignaciones)) resultado.asignaciones = datos.asignaciones;
+  if (
+    Array.isArray(datos.nuevas) &&
+    datos.nuevas.every((item) => typeof item?.id === "string" && typeof item?.nombre === "string")
+  ) {
+    resultado.nuevas = datos.nuevas as Localizacion[];
+  }
+  if (
+    Array.isArray(datos.proyectos) &&
+    datos.proyectos.every((item) => typeof item?.id === "string" && typeof item?.nombre === "string")
+  ) {
+    resultado.proyectos = datos.proyectos as ProyectoCatalogo[];
+  }
+  if (Array.isArray(datos.seleccion) && datos.seleccion.every((id) => typeof id === "string")) {
+    resultado.seleccion = datos.seleccion as string[];
+  }
+  return resultado;
+}
+
+const fusionarPorId = <T extends { id: string }>(actuales: T[], nuevos: T[]) => {
+  const ids = new Set(nuevos.map((item) => item.id));
+  return [...nuevos, ...actuales.filter((item) => !ids.has(item.id))];
+};
 
 const estadosEditables = ["PROPUESTA", "APROBADA", "PENDIENTE", "DESCARTADA"] as const;
 
@@ -301,7 +341,7 @@ function obtenerAzimutSolar(latitud: number, longitud: number) {
 
 export default function ExploradorLocalizaciones({
   localizaciones,
-  proyectos,
+  proyectos: proyectosServidor,
   usuario,
 }: {
   localizaciones: Localizacion[];
@@ -323,6 +363,13 @@ export default function ExploradorLocalizaciones({
   const [furgonetas, setFurgonetas] = useState(0);
   const [guardandoReserva, setGuardandoReserva] = useState(false);
   const [mensajeReserva, setMensajeReserva] = useState("");
+  const [proyectosLocales, setProyectosLocales] = useState<ProyectoCatalogo[]>([]);
+  // Proyectos asignados por localización (anulan las asignaciones del servidor).
+  const [asignacionesLocales, setAsignacionesLocales] = useState<Record<string, string[]>>({});
+  const proyectos = useMemo(
+    () => [...proyectosServidor, ...proyectosLocales],
+    [proyectosServidor, proyectosLocales],
+  );
   const [localizacionesNuevas, setLocalizacionesNuevas] = useState<Localizacion[]>([]);
   // Cambios hechos con "Editar localización" (y fotos/datos locales de las altas), guardados en el navegador.
   const [edicionesLocales, setEdicionesLocales] = useState<Record<string, Partial<Localizacion>>>({});
@@ -333,10 +380,34 @@ export default function ExploradorLocalizaciones({
         ...localizacionesNuevas.filter(
           (nueva) => !localizaciones.some((localizacion) => localizacion.id === nueva.id),
         ),
-      ].map((localizacion) =>
-        edicionesLocales[localizacion.id] ? { ...localizacion, ...edicionesLocales[localizacion.id] } : localizacion,
-      ),
-    [edicionesLocales, localizaciones, localizacionesNuevas],
+      ]
+        .map((localizacion) =>
+          edicionesLocales[localizacion.id] ? { ...localizacion, ...edicionesLocales[localizacion.id] } : localizacion,
+        )
+        .map((localizacion) => {
+          const ids = asignacionesLocales[localizacion.id];
+          if (!ids) return localizacion;
+          const asignaciones = ids.flatMap((proyectoId) => {
+            const existente = localizacion.asignaciones.find((asignacion) => asignacion.proyectoId === proyectoId);
+            if (existente) return [existente];
+            const proyecto = proyectos.find((item) => item.id === proyectoId);
+            return proyecto
+              ? [
+                  {
+                    id: `local-asig-${localizacion.id}-${proyectoId}`,
+                    proyectoId,
+                    localizacionId: localizacion.id,
+                    estadoScouting: "EN_VALORACION",
+                    diasRodajeEstimados: null,
+                    notasProduccion: null,
+                    proyecto: { id: proyecto.id, nombre: proyecto.nombre, tipo: proyecto.tipo },
+                  },
+                ]
+              : [];
+          });
+          return { ...localizacion, asignaciones };
+        }),
+    [asignacionesLocales, edicionesLocales, localizaciones, localizacionesNuevas, proyectos],
   );
   const basesCercanas = useMemo(() => {
     const mapa = new Map<string, { nombre: string; km: number } | null>();
@@ -366,6 +437,9 @@ export default function ExploradorLocalizaciones({
   const [menuEstadoId, setMenuEstadoId] = useState<string | null>(null);
   const [modalComparar, setModalComparar] = useState(false);
   const [localizacionEditando, setLocalizacionEditando] = useState<Localizacion | null>(null);
+  const [modalRuta, setModalRuta] = useState(false);
+  const [menuBackup, setMenuBackup] = useState(false);
+  const inputImportarRef = useRef<HTMLInputElement | null>(null);
   const [guardandoFormulario, setGuardandoFormulario] = useState(false);
   const [gestionLocal, setGestionLocal] = useState<Record<string, Partial<GestionLocalizacion>>>({});
   const [ocultarImportes, setOcultarImportes] = useState(false);
@@ -387,36 +461,58 @@ export default function ExploradorLocalizaciones({
   const [almacenCargado, setAlmacenCargado] = useState(false);
   const [dossierLocalizaciones, setDossierLocalizaciones] = useState<Localizacion[] | null>(null);
 
+  // Incorpora un volcado (localStorage o copia .json): lo recibido prevalece en caso de conflicto.
+  const fusionarAlmacen = useCallback((datos: Partial<AlmacenLocal>) => {
+    if (datos.estados) setEstadosLocales((actual) => ({ ...actual, ...datos.estados }));
+    if (datos.notas) setNotasJefatura((actual) => ({ ...actual, ...datos.notas }));
+    if (datos.gestion) {
+      const gestionNueva = datos.gestion;
+      setGestionLocal((actual) => {
+        const copia = { ...actual };
+        for (const [id, valores] of Object.entries(gestionNueva)) copia[id] = { ...copia[id], ...valores };
+        return copia;
+      });
+    }
+    if (datos.ediciones) {
+      const edicionesNuevas = datos.ediciones;
+      setEdicionesLocales((actual) => {
+        const copia = { ...actual };
+        for (const [id, valores] of Object.entries(edicionesNuevas)) copia[id] = { ...copia[id], ...valores };
+        return copia;
+      });
+    }
+    if (datos.asignaciones) setAsignacionesLocales((actual) => ({ ...actual, ...datos.asignaciones }));
+    if (datos.nuevas) {
+      const nuevas = datos.nuevas;
+      setLocalizacionesNuevas((actual) => fusionarPorId(actual, nuevas));
+    }
+    if (datos.proyectos) {
+      const proyectosNuevos = datos.proyectos;
+      setProyectosLocales((actual) => fusionarPorId(actual, proyectosNuevos));
+    }
+    if (datos.seleccion) {
+      const seleccion = datos.seleccion;
+      setLocalizacionesSeleccionadas((actual) => Array.from(new Set([...actual, ...seleccion])));
+    }
+  }, []);
+
   // Restaura los cambios guardados en este navegador (solo en cliente, tras hidratar).
   useEffect(() => {
     try {
       const bruto = window.localStorage.getItem(CLAVE_ALMACEN);
-      if (bruto) {
-        const datos = JSON.parse(bruto) as Partial<AlmacenLocal>;
-        if (esMapaDeTexto(datos.estados)) setEstadosLocales(datos.estados);
-        if (esMapaDeObjetos<GestionLocalizacion>(datos.gestion)) setGestionLocal(datos.gestion);
-        if (esMapaDeObjetos<Localizacion>(datos.ediciones)) setEdicionesLocales(datos.ediciones);
-        if (esMapaDeTexto(datos.notas)) setNotasJefatura(datos.notas);
-        if (
-          Array.isArray(datos.nuevas) &&
-          datos.nuevas.every((item) => typeof item?.id === "string" && typeof item?.nombre === "string")
-        ) {
-          setLocalizacionesNuevas(datos.nuevas);
-        }
-        if (Array.isArray(datos.seleccion) && datos.seleccion.every((id) => typeof id === "string")) {
-          setLocalizacionesSeleccionadas(datos.seleccion);
-        }
-      }
+      if (bruto) fusionarAlmacen(leerAlmacen(JSON.parse(bruto)));
     } catch {
       // Almacenamiento no disponible o datos corruptos: se arranca con el catálogo por defecto.
     }
     setAlmacenCargado(true);
-  }, []);
+  }, [fusionarAlmacen]);
 
   useEffect(() => {
     if (!almacenCargado) return;
     try {
       const datos: AlmacenLocal = {
+        proyectos: proyectosLocales,
+        asignaciones: asignacionesLocales,
         ediciones: edicionesLocales,
         gestion: gestionLocal,
         estados: estadosLocales,
@@ -428,7 +524,7 @@ export default function ExploradorLocalizaciones({
     } catch {
       setNotificacion("No se pudo guardar en este navegador: el almacenamiento está lleno. Reduce el número de fotos.");
     }
-  }, [almacenCargado, edicionesLocales, estadosLocales, gestionLocal, notasJefatura, localizacionesNuevas, localizacionesSeleccionadas]);
+  }, [almacenCargado, asignacionesLocales, edicionesLocales, estadosLocales, gestionLocal, notasJefatura, localizacionesNuevas, localizacionesSeleccionadas, proyectosLocales]);
 
   // Descarta de la selección restaurada las localizaciones que ya no existen en el catálogo.
   useEffect(() => {
@@ -448,6 +544,67 @@ export default function ExploradorLocalizaciones({
   const actualizarGestion = (id: string, cambios: Partial<GestionLocalizacion>) =>
     setGestionLocal((actual) => ({ ...actual, [id]: { ...actual[id], ...cambios } }));
 
+  const exportarCopia = () => {
+    const datos: AlmacenLocal = {
+      proyectos: proyectosLocales,
+      asignaciones: asignacionesLocales,
+      ediciones: edicionesLocales,
+      gestion: gestionLocal,
+      estados: estadosLocales,
+      notas: notasJefatura,
+      nuevas: localizacionesNuevas,
+      seleccion: localizacionesSeleccionadas,
+    };
+    const contenido = JSON.stringify({ app: "locamad", version: 1, exportadoEn: new Date().toISOString(), datos }, null, 2);
+    const url = URL.createObjectURL(new Blob([contenido], { type: "application/json" }));
+    const enlace = document.createElement("a");
+    enlace.href = url;
+    enlace.download = `locamad-copia-${new Date().toISOString().slice(0, 10)}.json`;
+    enlace.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setMenuBackup(false);
+    setNotificacion("Copia exportada.");
+  };
+
+  const importarCopia = async (archivo: File) => {
+    setMenuBackup(false);
+    try {
+      const datos = leerAlmacen(JSON.parse(await archivo.text()));
+      if (Object.keys(datos).length === 0) {
+        setNotificacion("El archivo no parece una copia de LocaMad.");
+        return;
+      }
+      if (!window.confirm("Se fusionará la copia con tus datos actuales (lo importado prevalece si hay conflictos). ¿Continuar?")) {
+        return;
+      }
+      fusionarAlmacen(datos);
+      setNotificacion("Copia importada y fusionada con tus datos.");
+    } catch {
+      setNotificacion("No se pudo leer el archivo: no es un JSON válido.");
+    }
+  };
+
+  const crearProyectoLocal = (datos: Pick<ProyectoCatalogo, "nombre" | "productora" | "estado">) => {
+    const proyecto: ProyectoCatalogo = {
+      id: `local-proj-${Date.now().toString(36)}`,
+      tipo: "LOCAL",
+      ...datos,
+    };
+    setProyectosLocales((actuales) => [...actuales, proyecto]);
+    setModalNuevoProyecto(false);
+    setProyectoActivoId(proyecto.id);
+    setLocalizacionActivaId(null);
+    setNotificacion(`Proyecto «${proyecto.nombre}» creado.`);
+  };
+
+  const alternarProyectoEnLocalizacion = (localizacion: Localizacion, proyectoId: string) => {
+    const actuales = localizacion.asignaciones.map((asignacion) => asignacion.proyectoId);
+    const siguientes = actuales.includes(proyectoId)
+      ? actuales.filter((id) => id !== proyectoId)
+      : [...actuales, proyectoId];
+    setAsignacionesLocales((anteriores) => ({ ...anteriores, [localizacion.id]: siguientes }));
+  };
+
   const restaurarCatalogoOriginal = () => {
     if (
       !window.confirm(
@@ -462,6 +619,9 @@ export default function ExploradorLocalizaciones({
       // Se ignora.
     }
     setEstadosLocales({});
+    setProyectosLocales([]);
+    setAsignacionesLocales({});
+    setProyectoActivoId("todos");
     setEdicionesLocales({});
     setGestionLocal({});
     setNotasJefatura({});
@@ -835,8 +995,12 @@ export default function ExploradorLocalizaciones({
         setEstadosLocales((actuales) => ({ ...actuales, [id]: estado }));
         setNotasJefatura((actuales) => ({ ...actuales, [id]: notas }));
         let aviso = "Cambios guardados en este navegador.";
+        const proyectoLocal = Boolean(proyectoId?.startsWith("local-proj"));
         if (proyectoId && !localizacionEditando.asignaciones.some((asignacion) => asignacion.proyectoId === proyectoId)) {
-          if (esLocal) {
+          if (proyectoLocal) {
+            const base = localizacionEditando.asignaciones.map((asignacion) => asignacion.proyectoId);
+            setAsignacionesLocales((anteriores) => ({ ...anteriores, [id]: [...base, proyectoId] }));
+          } else if (esLocal) {
             const asignacion = asignacionLocal(id, proyectoId);
             if (asignacion) {
               setLocalizacionesNuevas((actuales) =>
@@ -885,7 +1049,8 @@ export default function ExploradorLocalizaciones({
 
       const enServidor = creada !== null;
       const id = creada?.id ?? `local-${Date.now().toString(36)}`;
-      const asignacion = !enServidor && proyectoId ? asignacionLocal(id, proyectoId) : null;
+      const proyectoLocal = Boolean(proyectoId?.startsWith("local-proj"));
+      const asignacion = !enServidor && proyectoId && !proyectoLocal ? asignacionLocal(id, proyectoId) : null;
       const localizacion: Localizacion = creada ?? {
         id,
         ...datos,
@@ -916,7 +1081,9 @@ export default function ExploradorLocalizaciones({
       let aviso = enServidor
         ? "Localización creada y guardada en el catálogo."
         : "Localización guardada solo en este navegador (no se pudo guardar en el servidor).";
-      if (enServidor && proyectoId && !(await asignarProyectoEnServidor(id, proyectoId))) {
+      if (proyectoId && proyectoLocal) {
+        setAsignacionesLocales((anteriores) => ({ ...anteriores, [id]: [proyectoId] }));
+      } else if (enServidor && proyectoId && !(await asignarProyectoEnServidor(id, proyectoId))) {
         aviso = "Localización creada, pero no se pudo asignar el proyecto.";
       }
 
@@ -932,14 +1099,6 @@ export default function ExploradorLocalizaciones({
     } finally {
       setGuardandoFormulario(false);
     }
-  };
-
-  const confirmarProyectoCreado = (proyectoId: string, mensaje: string) => {
-    setModalNuevoProyecto(false);
-    setProyectoActivoId(proyectoId);
-    setLocalizacionActivaId(null);
-    setNotificacion(mensaje);
-    router.refresh();
   };
 
   const estadoActual = (localizacion: Localizacion) => estadosLocales[localizacion.id] ?? localizacion.estado;
@@ -987,6 +1146,7 @@ export default function ExploradorLocalizaciones({
     { id: "galibo", etiqueta: "Gálibo ≥ 4 m (Camiones)", activo: logGalibo4, alternar: () => setLogGalibo4((v) => !v) },
     { id: "agua", etiqueta: "Con toma de agua", activo: logConAgua, alternar: () => setLogConAgua((v) => !v) },
   ];
+
 
   const alternarFiltro = (activo: boolean) =>
     `flex h-9 items-center gap-2 border px-3 text-xs font-medium transition-colors ${
@@ -1174,6 +1334,15 @@ export default function ExploradorLocalizaciones({
             <Printer size={14} />
             <span>Dossier ({localizacionesSeleccionadas.length})</span>
           </button>
+          {localizacionesSeleccionadas.length >= 2 && (
+            <button
+              className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap border border-[#315d48] bg-white px-2.5 text-[11px] font-semibold text-[#315d48] transition-colors hover:bg-[#f5f6f3] sm:px-3 sm:text-xs"
+              onClick={() => setModalRuta(true)}
+              type="button"
+            >
+              Planificar Ruta ({localizacionesSeleccionadas.length})
+            </button>
+          )}
           {localizacionesSeleccionadas.length >= 2 && localizacionesSeleccionadas.length <= 3 && (
             <button
               className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap border border-[#315d48] bg-white px-2.5 text-[11px] font-semibold text-[#315d48] transition-colors hover:bg-[#f5f6f3] sm:px-3 sm:text-xs"
@@ -1192,11 +1361,11 @@ export default function ExploradorLocalizaciones({
           </button>
           {puedeGestionar && (
             <button
-              className="hidden md:flex h-9 items-center gap-1.5 whitespace-nowrap border border-[#1769aa] bg-white px-2.5 text-[11px] font-semibold text-[#1769aa] transition-colors hover:bg-[#edf5fb] sm:gap-2 sm:px-3 sm:text-xs"
+              className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap border border-[#1769aa] bg-white px-2.5 text-[11px] font-semibold text-[#1769aa] transition-colors hover:bg-[#edf5fb] sm:gap-2 sm:px-3 sm:text-xs"
               onClick={() => setModalNuevoProyecto(true)}
               type="button"
             >
-              <Plus size={15} /> Nuevo Proyecto
+              <Plus size={15} /> Nuevo proyecto
             </button>
           )}
           {usuario && (
@@ -1741,7 +1910,44 @@ export default function ExploradorLocalizaciones({
               )
             )}
           </div>
-          <div className="shrink-0 border-t border-[#e3e6df] px-5 py-2 text-right sm:px-7">
+          <div className="relative flex shrink-0 items-center justify-between border-t border-[#e3e6df] px-5 py-2 sm:px-7">
+            <input
+              accept="application/json,.json"
+              className="hidden"
+              onChange={(event) => {
+                const archivo = event.target.files?.[0];
+                if (archivo) void importarCopia(archivo);
+                event.target.value = "";
+              }}
+              ref={inputImportarRef}
+              type="file"
+            />
+            <div className="relative">
+              <button
+                aria-expanded={menuBackup}
+                aria-haspopup="menu"
+                className="text-[10px] font-medium text-[#8a9188] underline-offset-2 transition-colors hover:text-[#315d48] hover:underline"
+                onClick={() => setMenuBackup((abierto) => !abierto)}
+                type="button"
+              >
+                Datos / Backup ▴
+              </button>
+              {menuBackup && (
+                <div className="absolute bottom-full left-0 z-30 mb-1 flex w-48 flex-col border border-[#dfe3db] bg-white shadow-lg" role="menu">
+                  <button className="px-3 py-2 text-left text-xs font-medium text-[#31382f] hover:bg-[#f5f6f3]" onClick={exportarCopia} role="menuitem" type="button">
+                    Exportar copia (.json)
+                  </button>
+                  <button
+                    className="border-t border-[#edf0e9] px-3 py-2 text-left text-xs font-medium text-[#31382f] hover:bg-[#f5f6f3]"
+                    onClick={() => inputImportarRef.current?.click()}
+                    role="menuitem"
+                    type="button"
+                  >
+                    Importar copia (.json)
+                  </button>
+                </div>
+              )}
+            </div>
             <button
               className="text-[10px] font-medium text-[#8a9188] underline-offset-2 transition-colors hover:text-[#a33c32] hover:underline"
               onClick={restaurarCatalogoOriginal}
@@ -1900,6 +2106,36 @@ export default function ExploradorLocalizaciones({
                   <Detail label="Coordenadas" value={`${localizacionActiva.latitud.toFixed(5)}, ${localizacionActiva.longitud.toFixed(5)}`} />
                   <Detail label="Valoración" value={`${localizacionActiva.valoracion} / 5`} />
                 </dl>
+              </section>
+
+              <section className="border-t border-[#e1e4dd] pt-5">
+                <h3 className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#71806f]">Proyectos</h3>
+                {proyectos.length === 0 ? (
+                  <p className="mt-3 text-xs text-[#747b72]">Crea un proyecto con «+ Nuevo proyecto» para asignarle localizaciones.</p>
+                ) : (
+                  <ul className="mt-3 space-y-1.5">
+                    {proyectos.map((proyecto) => {
+                      const asignado = localizacionActiva.asignaciones.some((asignacion) => asignacion.proyectoId === proyecto.id);
+                      return (
+                        <li key={proyecto.id}>
+                          <label className="flex cursor-pointer items-center gap-2 text-xs text-[#31382f]">
+                            <input
+                              checked={asignado}
+                              className="size-4 accent-[#315d48]"
+                              disabled={!puedeGestionar}
+                              onChange={() => alternarProyectoEnLocalizacion(localizacionActiva, proyecto.id)}
+                              type="checkbox"
+                            />
+                            <span className="min-w-0 truncate">{proyecto.nombre}</span>
+                            <span className="shrink-0 text-[10px] text-[#7b8179]">
+                              {estadoGeneralProyectoLabel[proyecto.estado ?? ""] ?? "Activo"}
+                            </span>
+                          </label>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
               </section>
 
               <section className="border-t border-[#e1e4dd] pt-5">
@@ -2343,9 +2579,16 @@ export default function ExploradorLocalizaciones({
       )}
 
       {modalNuevoProyecto && puedeGestionar && (
-        <NuevoProyectoModal
-          onCancel={() => setModalNuevoProyecto(false)}
-          onCreated={confirmarProyectoCreado}
+        <ModalProyectoLocal onCancel={() => setModalNuevoProyecto(false)} onSave={crearProyectoLocal} />
+      )}
+
+      {modalRuta && localizacionesSeleccionadas.length >= 2 && (
+        <PlanificadorRuta
+          gestion={gestionLocal}
+          localizaciones={localizacionesSeleccionadas
+            .map((id) => localizacionesCatalogo.find((localizacion) => localizacion.id === id))
+            .filter((localizacion): localizacion is Localizacion => Boolean(localizacion))}
+          onClose={() => setModalRuta(false)}
         />
       )}
 
@@ -2452,127 +2695,6 @@ export default function ExploradorLocalizaciones({
           </div>,
           document.body,
         )}
-    </div>
-  );
-}
-
-function NuevoProyectoModal({
-  onCancel,
-  onCreated,
-}: {
-  onCancel: () => void;
-  onCreated: (proyectoId: string, mensaje: string) => void;
-}) {
-  const [state, formAction, pending] = useActionState(crearProyecto, {
-    status: "idle" as const,
-    message: "",
-  });
-  const creationHandled = useRef(false);
-
-  useEffect(() => {
-    if (state.status === "success" && state.proyectoId && !creationHandled.current) {
-      creationHandled.current = true;
-      onCreated(state.proyectoId, state.message);
-    }
-  }, [onCreated, state]);
-
-  return (
-    <div className="fixed inset-0 z-[1150] flex items-center justify-center bg-[#17201b]/45 p-4" role="presentation">
-      <button
-        aria-label="Cerrar formulario de proyecto"
-        className="absolute inset-0 size-full cursor-default"
-        onClick={onCancel}
-        tabIndex={-1}
-        type="button"
-      />
-      <section
-        aria-labelledby="nuevo-proyecto-titulo"
-        aria-modal="true"
-        className="relative z-10 w-full max-w-[440px] border border-[#dfe2db] bg-[#f8f9f6] shadow-2xl"
-        role="dialog"
-      >
-        <div className="flex items-center justify-between border-b border-[#e1e4dd] bg-white px-5 py-4">
-          <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#71806f]">Producción</p>
-            <h2 className="mt-1 text-lg font-semibold" id="nuevo-proyecto-titulo">Nuevo proyecto</h2>
-          </div>
-          <button
-            aria-label="Cerrar formulario de proyecto"
-            className="grid size-9 place-items-center border border-[#e1e4dd] text-[#596158] hover:bg-[#f5f6f3]"
-            onClick={onCancel}
-            type="button"
-          >
-            <X size={17} />
-          </button>
-        </div>
-        <form action={formAction} className="space-y-4 px-5 py-5">
-          <label className="flex flex-col gap-1.5 text-xs font-medium text-[#50594f]">
-            Nombre del proyecto
-            <input
-              autoFocus
-              className="h-10 border border-[#dfe3db] bg-white px-3 text-sm font-normal text-[#20251f] outline-none placeholder:text-[#92988f] focus:border-[#718a72]"
-              maxLength={120}
-              name="nombre"
-              placeholder="Nombre del rodaje"
-              required
-            />
-          </label>
-          <label className="flex flex-col gap-1.5 text-xs font-medium text-[#50594f]">
-            Tipo
-            <select
-              className="h-10 border border-[#dfe3db] bg-white px-3 text-sm font-normal text-[#20251f] outline-none focus:border-[#718a72]"
-              defaultValue="SERIE"
-              name="tipo"
-            >
-              <option value="SERIE">Serie</option>
-              <option value="LARGOMETRAJE">Largometraje</option>
-              <option value="PUBLICIDAD">Publicidad</option>
-              <option value="DOCUMENTAL">Documental</option>
-            </select>
-          </label>
-          <label className="flex flex-col gap-1.5 text-xs font-medium text-[#50594f]">
-            Productora
-            <input
-              className="h-10 border border-[#dfe3db] bg-white px-3 text-sm font-normal text-[#20251f] outline-none placeholder:text-[#92988f] focus:border-[#718a72]"
-              maxLength={160}
-              name="productora"
-              placeholder="Nombre de la productora"
-            />
-          </label>
-          <label className="flex flex-col gap-1.5 text-xs font-medium text-[#50594f]">
-            Notas iniciales
-            <textarea
-              className="min-h-20 resize-y border border-[#dfe3db] bg-white px-3 py-2 text-sm font-normal text-[#20251f] outline-none placeholder:text-[#92988f] focus:border-[#718a72]"
-              maxLength={2000}
-              name="notas"
-              placeholder="Objetivos, fechas o referencias iniciales..."
-              rows={3}
-            />
-          </label>
-          {state.status === "error" && (
-            <p className="border border-[#e9c2b5] bg-[#fff4f0] px-3 py-2.5 text-xs text-[#9b422d]" role="alert">
-              {state.message}
-            </p>
-          )}
-          <div className="flex justify-end gap-2 border-t border-[#e1e4dd] pt-4">
-            <button
-              className="h-10 border border-[#dfe3db] px-4 text-sm font-medium text-[#596158] hover:bg-white"
-              onClick={onCancel}
-              type="button"
-            >
-              Cancelar
-            </button>
-            <button
-              className="flex h-10 items-center gap-2 bg-[#1769aa] px-4 text-sm font-semibold text-white transition-colors hover:bg-[#12558b] disabled:cursor-not-allowed disabled:opacity-60"
-              disabled={pending}
-              type="submit"
-            >
-              {pending ? <LoaderCircle className="animate-spin" size={16} /> : <Save size={16} />}
-              {pending ? "Guardando..." : "Crear proyecto"}
-            </button>
-          </div>
-        </form>
-      </section>
     </div>
   );
 }
@@ -3066,23 +3188,6 @@ function LuzSolarMadrid({ tipoEspacio, impresion = false }: { tipoEspacio: strin
     </div>
   );
 }
-
-type PuntoGeo = { latitud: number; longitud: number };
-
-// Distancia haversine en km con factor urbano 1,3x (trayecto urbano estimado).
-const FACTOR_URBANO = 1.3;
-function distanciaUrbanaKm(a: PuntoGeo, b: PuntoGeo) {
-  const radio = 6371;
-  const aRad = (grados: number) => (grados * Math.PI) / 180;
-  const dLat = aRad(b.latitud - a.latitud);
-  const dLng = aRad(b.longitud - a.longitud);
-  const h =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(aRad(a.latitud)) * Math.cos(aRad(b.latitud)) * Math.sin(dLng / 2) ** 2;
-  return 2 * radio * Math.asin(Math.min(1, Math.sqrt(h))) * FACTOR_URBANO;
-}
-
-const formatearKm = (km: number) => `${km.toFixed(1).replace(".", ",")} km`;
 
 function baseMasCercana(localizacion: Localizacion, catalogo: Localizacion[]) {
   let mejor: { nombre: string; km: number } | null = null;

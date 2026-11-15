@@ -55,6 +55,10 @@ body {
   display: none;
 }
 
+.locamad-ruta-print {
+  display: none;
+}
+
 .locamad-dossier-print {
   width: 100%;
   max-width: 210mm;
@@ -165,6 +169,59 @@ body {
 
   .locamad-dossier-toolbar {
     display: none !important;
+  }
+
+  /* Hoja de ruta de scouting: solo se imprime esta hoja, en blanco y negro */
+  body:has(.locamad-ruta-print) > *:not(.locamad-ruta-print) {
+    display: none !important;
+  }
+
+  .locamad-ruta-print {
+    position: static !important;
+    display: block !important;
+    width: 100% !important;
+    background: #fff !important;
+    color: #000 !important;
+    font-family: Arial, Helvetica, sans-serif;
+    visibility: visible !important;
+  }
+
+  .locamad-ruta-print,
+  .locamad-ruta-print * {
+    visibility: visible !important;
+    color: #000 !important;
+    background: transparent !important;
+  }
+
+  .locamad-ruta-print h1 {
+    font-size: 16pt;
+    font-weight: 700;
+    border-bottom: 2px solid #000;
+    padding-bottom: 2mm;
+  }
+
+  .locamad-ruta-sub {
+    margin: 2mm 0 4mm;
+    font-size: 9pt;
+  }
+
+  .locamad-ruta-print table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 9pt;
+  }
+
+  .locamad-ruta-print th,
+  .locamad-ruta-print td {
+    padding: 2mm;
+    border: 1px solid #000;
+    text-align: left;
+    vertical-align: top;
+  }
+
+  .locamad-ruta-print tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 
   /* Ficha de Calculadora Logística: solo se imprime esta hoja */
