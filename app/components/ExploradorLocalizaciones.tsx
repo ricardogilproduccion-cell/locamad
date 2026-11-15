@@ -1675,7 +1675,10 @@ export default function ExploradorLocalizaciones({
             className="max-h-[95dvh] w-full max-w-2xl overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
-            <CalculadoraLogistica onClose={() => setModalCalculadora(false)} />
+            <CalculadoraLogistica
+              localizaciones={localizacionesCatalogo}
+              onClose={() => setModalCalculadora(false)}
+            />
           </div>
         </div>
       )}
