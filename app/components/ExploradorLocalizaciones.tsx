@@ -294,6 +294,9 @@ export default function ExploradorLocalizaciones({
   const [idsAñadidos, setIdsAñadidos] = useState<string[]>([]);
   const [soloZbedep, setSoloZbedep] = useState(false);
   const [soloBase, setSoloBase] = useState(false);
+  const [logSinZbedep, setLogSinZbedep] = useState(false);
+  const [logGalibo4, setLogGalibo4] = useState(false);
+  const [logConAgua, setLogConAgua] = useState(false);
   const [potenciaMinima, setPotenciaMinima] = useState("");
   const [localizacionActivaId, setLocalizacionActivaId] = useState<string | null>(null);
   const [localizacionEnfocadaId, setLocalizacionEnfocadaId] = useState<string | null>(null);
@@ -475,6 +478,9 @@ export default function ExploradorLocalizaciones({
           filtroProduccion.terminos.some((palabra) => texto.includes(normalizar(palabra)))) &&
         (!soloZbedep || localizacion.esZbedepCentro) &&
         (!soloBase || localizacion.espacioBaseProd) &&
+        (!logSinZbedep || !localizacion.esZbedepCentro) &&
+        (!logGalibo4 || localizacion.galiboCamionesM == null || localizacion.galiboCamionesM >= 4) &&
+        (!logConAgua || localizacion.tomaAgua) &&
         (proyectoActivoId === "todos" ||
           localizacion.asignaciones.some((asignacion) => asignacion.proyectoId === proyectoActivoId)) &&
         (minimoKw === null || (localizacion.potenciaElectricaKw ?? 0) >= minimoKw)
@@ -484,6 +490,9 @@ export default function ExploradorLocalizaciones({
       ambitoBusqueda,
       filtroProduccion,
       localizacionesCatalogo,
+      logConAgua,
+      logGalibo4,
+      logSinZbedep,
       minimoKw,
       proyectoActivoId,
       soloBase,
@@ -630,6 +639,7 @@ export default function ExploradorLocalizaciones({
     setModalNuevaLocalizacion(false);
     setBusqueda("");
     setSoloZbedep(false);
+    setLogSinZbedep(false);
     setSoloBase(false);
     setPotenciaMinima("");
     setLocalizacionActivaId(null);
@@ -644,6 +654,38 @@ export default function ExploradorLocalizaciones({
     setNotificacion(mensaje);
     router.refresh();
   };
+
+  const hayFiltrosActivos =
+    filtroProduccionActivo !== null ||
+    soloZbedep ||
+    soloBase ||
+    potenciaMinima !== "" ||
+    logSinZbedep ||
+    logGalibo4 ||
+    logConAgua;
+
+  const limpiarFiltros = () => {
+    setFiltroProduccionActivo(null);
+    setSoloZbedep(false);
+    setSoloBase(false);
+    setPotenciaMinima("");
+    setLogSinZbedep(false);
+    setLogGalibo4(false);
+    setLogConAgua(false);
+    setLocalizacionActivaId(null);
+  };
+
+  const filtrosLogisticos = [
+    { id: "base", etiqueta: "Con base de producción", activo: soloBase, alternar: () => setSoloBase((v) => !v) },
+    { id: "zbedep", etiqueta: "Sin ZBEDEP Centro", activo: logSinZbedep,
+      alternar: () => {
+        setLogSinZbedep((v) => !v);
+        setSoloZbedep(false);
+      },
+    },
+    { id: "galibo", etiqueta: "Gálibo ≥ 4 m (Camiones)", activo: logGalibo4, alternar: () => setLogGalibo4((v) => !v) },
+    { id: "agua", etiqueta: "Con toma de agua", activo: logConAgua, alternar: () => setLogConAgua((v) => !v) },
+  ];
 
   const alternarFiltro = (activo: boolean) =>
     `flex h-9 items-center gap-2 border px-3 text-xs font-medium transition-colors ${
@@ -977,12 +1019,50 @@ export default function ExploradorLocalizaciones({
               </div>
             </div>
 
+            <div className="mt-3">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#788276]">
+                  Filtros logísticos
+                </p>
+                {hayFiltrosActivos && (
+                  <button
+                    className="flex items-center gap-1 text-[10px] font-medium text-[#8a9188] underline-offset-2 transition-colors hover:text-[#315d48] hover:underline"
+                    onClick={limpiarFiltros}
+                    type="button"
+                  >
+                    <X size={11} /> Limpiar filtros
+                  </button>
+                )}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {filtrosLogisticos.map((filtro) => (
+                  <button
+                    aria-pressed={filtro.activo}
+                    className={`border px-2.5 py-1.5 text-[10px] font-semibold transition-colors ${
+                      filtro.activo
+                        ? "border-[#315d48] bg-[#315d48] text-white"
+                        : "border-[#dfe3db] bg-white text-[#596158] hover:border-[#9eac9d]"
+                    }`}
+                    key={filtro.id}
+                    onClick={() => {
+                      filtro.alternar();
+                      setLocalizacionActivaId(null);
+                    }}
+                    type="button"
+                  >
+                    {filtro.etiqueta}
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <div className="mt-2.5 flex flex-wrap gap-2">
               <button
                 aria-pressed={soloZbedep}
                 className={alternarFiltro(soloZbedep)}
                 onClick={() => {
                   setSoloZbedep((activo) => !activo);
+                  setLogSinZbedep(false);
                   setLocalizacionActivaId(null);
                 }}
                 type="button"
@@ -1110,6 +1190,9 @@ export default function ExploradorLocalizaciones({
                       onClick={() => {
                         setBusqueda("");
                         setSoloZbedep(false);
+                        setLogSinZbedep(false);
+                        setLogGalibo4(false);
+                        setLogConAgua(false);
                         setSoloBase(false);
                         setPotenciaMinima("");
                         setProyectoActivoId("todos");
