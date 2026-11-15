@@ -194,7 +194,56 @@ const estadoLabel: Record<string, string> = {
 
 const CLAVE_ALMACEN = "locamad-explorador-v1";
 
+type NivelSonido = "optimo" | "medio" | "complejo";
+type NivelEpoca = "limpio" | "leve" | "dificil";
+
+interface GestionLocalizacion {
+  contacto: string;
+  tarifaRodaje: string;
+  tarifaMontaje: string;
+  seguro: string;
+  horario: string;
+  sonido: NivelSonido | "";
+  epoca: NivelEpoca | "";
+}
+
+type TonoSemaforo = "verde" | "ambar" | "rojo";
+const clasesTonoSemaforo: Record<TonoSemaforo, string> = {
+  verde: "bg-[#e1f0e5] text-[#2c6b44]",
+  ambar: "bg-[#fbf0d2] text-[#8a6410]",
+  rojo: "bg-[#f1e3e0] text-[#9a4338]",
+};
+
+const OPCIONES_SONIDO: ReadonlyArray<{ id: NivelSonido; etiqueta: string; corta: string; tono: TonoSemaforo }> = [
+  { id: "optimo", etiqueta: "Óptimo (silencioso)", corta: "Sonido óptimo", tono: "verde" },
+  { id: "medio", etiqueta: "Medio (tráfico moderado)", corta: "Sonido medio", tono: "ambar" },
+  { id: "complejo", etiqueta: "Complejo (arteria principal, terrazas o ruta aérea)", corta: "Sonido complejo", tono: "rojo" },
+];
+
+const OPCIONES_EPOCA: ReadonlyArray<{ id: NivelEpoca; etiqueta: string; corta: string; tono: TonoSemaforo }> = [
+  { id: "limpio", etiqueta: "Limpio (sin elementos modernos)", corta: "Época limpia", tono: "verde" },
+  { id: "leve", etiqueta: "Requiere intervención leve (retirada de señales, bolardos o contenedores)", corta: "Época: intervención leve", tono: "ambar" },
+  { id: "dificil", etiqueta: "Difícil (mobiliario moderno fijo)", corta: "Época difícil", tono: "rojo" },
+];
+
+const SEGUROS_RC = ["600.000 €", "1.200.000 €"] as const;
+
+const formatoEuros = new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR" });
+
+function parseImporte(valor: string | undefined) {
+  if (!valor?.trim()) return null;
+  const numero = Number(valor);
+  return Number.isFinite(numero) && numero >= 0 ? numero : null;
+}
+
+const esMapaDeGestion = (valor: unknown): valor is Record<string, Partial<GestionLocalizacion>> =>
+  typeof valor === "object" &&
+  valor !== null &&
+  !Array.isArray(valor) &&
+  Object.values(valor).every((item) => typeof item === "object" && item !== null && !Array.isArray(item));
+
 interface AlmacenLocal {
+  gestion: Record<string, Partial<GestionLocalizacion>>;
   estados: Record<string, string>;
   notas: Record<string, string>;
   nuevas: Localizacion[];
@@ -345,6 +394,8 @@ export default function ExploradorLocalizaciones({
   const [estadosLocales, setEstadosLocales] = useState<Record<string, string>>({});
   const [menuEstadoId, setMenuEstadoId] = useState<string | null>(null);
   const [modalComparar, setModalComparar] = useState(false);
+  const [gestionLocal, setGestionLocal] = useState<Record<string, Partial<GestionLocalizacion>>>({});
+  const [ocultarImportes, setOcultarImportes] = useState(false);
   const [notasJefatura, setNotasJefatura] = useState<Record<string, string>>({});
   const [logSinZbedep, setLogSinZbedep] = useState(false);
   const [logGalibo4, setLogGalibo4] = useState(false);
@@ -370,6 +421,7 @@ export default function ExploradorLocalizaciones({
       if (bruto) {
         const datos = JSON.parse(bruto) as Partial<AlmacenLocal>;
         if (esMapaDeTexto(datos.estados)) setEstadosLocales(datos.estados);
+        if (esMapaDeGestion(datos.gestion)) setGestionLocal(datos.gestion);
         if (esMapaDeTexto(datos.notas)) setNotasJefatura(datos.notas);
         if (
           Array.isArray(datos.nuevas) &&
@@ -391,6 +443,7 @@ export default function ExploradorLocalizaciones({
     if (!almacenCargado) return;
     try {
       const datos: AlmacenLocal = {
+        gestion: gestionLocal,
         estados: estadosLocales,
         notas: notasJefatura,
         nuevas: localizacionesNuevas,
@@ -400,7 +453,7 @@ export default function ExploradorLocalizaciones({
     } catch {
       // Cuota llena o almacenamiento bloqueado: se ignora.
     }
-  }, [almacenCargado, estadosLocales, notasJefatura, localizacionesNuevas, localizacionesSeleccionadas]);
+  }, [almacenCargado, estadosLocales, gestionLocal, notasJefatura, localizacionesNuevas, localizacionesSeleccionadas]);
 
   // Descarta de la selección restaurada las localizaciones que ya no existen en el catálogo.
   useEffect(() => {
@@ -417,6 +470,9 @@ export default function ExploradorLocalizaciones({
     }
   }, [modalComparar, localizacionesSeleccionadas.length]);
 
+  const actualizarGestion = (id: string, cambios: Partial<GestionLocalizacion>) =>
+    setGestionLocal((actual) => ({ ...actual, [id]: { ...actual[id], ...cambios } }));
+
   const restaurarCatalogoOriginal = () => {
     if (
       !window.confirm(
@@ -431,6 +487,7 @@ export default function ExploradorLocalizaciones({
       // Se ignora.
     }
     setEstadosLocales({});
+    setGestionLocal({});
     setNotasJefatura({});
     setLocalizacionesNuevas([]);
     setLocalizacionesSeleccionadas([]);
@@ -1554,6 +1611,7 @@ export default function ExploradorLocalizaciones({
                         <div className="mt-3 flex flex-wrap items-center gap-1.5">
                           {localizacion.esZbedepCentro && <span className="bg-[#f9e9df] px-2 py-1 text-[10px] font-semibold text-[#a24e32]">ZBEDEP Centro</span>}
                           {localizacion.esZbe && <span className="bg-[#f4f0dc] px-2 py-1 text-[10px] font-semibold text-[#826a2c]">ZBE Madrid</span>}
+                          <BadgesSemaforo gestion={gestionLocal[localizacion.id]} />
                           {asignacionActiva && (
                             <span className={`px-2 py-1 text-[10px] font-semibold ${colorEstadoProyecto(asignacionActiva.estadoScouting)}`}>
                               {estadoProyectoLabel[asignacionActiva.estadoScouting] ?? asignacionActiva.estadoScouting}
@@ -1745,6 +1803,117 @@ export default function ExploradorLocalizaciones({
                   Luz Solar en Madrid (Fecha actual)
                 </h3>
                 <LuzSolarMadrid tipoEspacio={localizacionActiva.tipoEspacio} />
+              </section>
+
+              <section className="border-t border-[#e1e4dd] pt-5">
+                <h3 className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#71806f]">
+                  Evaluación rápida de rodaje
+                </h3>
+                <div className="mt-3 space-y-3">
+                  <SemaforoSelector
+                    etiqueta="Sonido directo"
+                    onChange={(valor) => actualizarGestion(localizacionActiva.id, { sonido: valor })}
+                    opciones={OPCIONES_SONIDO}
+                    valor={gestionLocal[localizacionActiva.id]?.sonido ?? ""}
+                  />
+                  <SemaforoSelector
+                    etiqueta="Ambientación de época"
+                    onChange={(valor) => actualizarGestion(localizacionActiva.id, { epoca: valor })}
+                    opciones={OPCIONES_EPOCA}
+                    valor={gestionLocal[localizacionActiva.id]?.epoca ?? ""}
+                  />
+                </div>
+              </section>
+
+              <section className="border-t border-[#e1e4dd] pt-5">
+                <h3 className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#71806f]">
+                  Gestión de Propiedad y Contratación
+                </h3>
+                {(() => {
+                  const gestion = gestionLocal[localizacionActiva.id] ?? {};
+                  const campo = "mt-1 w-full border border-[#dfe3db] bg-white px-2 py-1.5 text-xs text-[#20251f] outline-none focus:border-[#718a72]";
+                  const etiqueta = "block text-[10px] font-semibold uppercase tracking-[0.06em] text-[#788276]";
+                  return (
+                    <div className="mt-3 grid grid-cols-2 gap-3">
+                      <label className={`col-span-2 ${etiqueta}`}>
+                        Contacto / Administrador
+                        <input
+                          className={campo}
+                          maxLength={200}
+                          onChange={(event) => actualizarGestion(localizacionActiva.id, { contacto: event.target.value })}
+                          placeholder="Nombre, teléfono o email"
+                          type="text"
+                          value={gestion.contacto ?? ""}
+                        />
+                      </label>
+                      <label className={etiqueta}>
+                        Tarifa jornada de rodaje (€/día)
+                        <input
+                          className={campo}
+                          inputMode="decimal"
+                          min={0}
+                          onChange={(event) => actualizarGestion(localizacionActiva.id, { tarifaRodaje: event.target.value })}
+                          step="any"
+                          type="number"
+                          value={gestion.tarifaRodaje ?? ""}
+                        />
+                      </label>
+                      <label className={etiqueta}>
+                        Montaje / desmontaje (€/día)
+                        <div className="flex gap-1">
+                          <input
+                            className={campo}
+                            inputMode="decimal"
+                            min={0}
+                            onChange={(event) => actualizarGestion(localizacionActiva.id, { tarifaMontaje: event.target.value })}
+                            step="any"
+                            type="number"
+                            value={gestion.tarifaMontaje ?? ""}
+                          />
+                          <button
+                            className="mt-1 shrink-0 border border-[#315d48] px-2 text-[10px] font-semibold text-[#315d48] hover:bg-[#f5f6f3] disabled:opacity-40"
+                            disabled={parseImporte(gestion.tarifaRodaje) === null}
+                            onClick={() => {
+                              const rodaje = parseImporte(gestion.tarifaRodaje);
+                              if (rodaje !== null) {
+                                actualizarGestion(localizacionActiva.id, { tarifaMontaje: String(rodaje / 2) });
+                              }
+                            }}
+                            title="Rellena la tarifa de montaje con el 50% de la de rodaje"
+                            type="button"
+                          >
+                            50% de rodaje
+                          </button>
+                        </div>
+                      </label>
+                      <label className={etiqueta}>
+                        Seguro de RC mínimo exigido
+                        <select
+                          className={campo}
+                          onChange={(event) => actualizarGestion(localizacionActiva.id, { seguro: event.target.value })}
+                          value={gestion.seguro ?? SEGUROS_RC[0]}
+                        >
+                          {SEGUROS_RC.map((seguro) => (
+                            <option key={seguro} value={seguro}>
+                              {seguro}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className={etiqueta}>
+                        Horario de carga/descarga o ruido
+                        <input
+                          className={campo}
+                          maxLength={200}
+                          onChange={(event) => actualizarGestion(localizacionActiva.id, { horario: event.target.value })}
+                          placeholder="Ej. 8:00-20:00, sin ruido tras 22:00"
+                          type="text"
+                          value={gestion.horario ?? ""}
+                        />
+                      </label>
+                    </div>
+                  );
+                })()}
               </section>
 
               <section className="border-t border-[#e1e4dd] pt-5">
@@ -2081,6 +2250,7 @@ export default function ExploradorLocalizaciones({
         createPortal(
           <ComparadorLocalizaciones
             basesCercanas={basesCercanas}
+            gestion={gestionLocal}
             localizaciones={localizacionesSeleccionadas
               .map((id) => localizacionesCatalogo.find((localizacion) => localizacion.id === id))
               .filter((localizacion): localizacion is Localizacion => Boolean(localizacion))
@@ -2103,10 +2273,19 @@ export default function ExploradorLocalizaciones({
               className="locamad-dossier-frame flex max-h-[95dvh] w-full max-w-[900px] flex-col overflow-hidden bg-[#eef0ec] shadow-xl"
               onClick={(event) => event.stopPropagation()}
             >
-              <div className="locamad-dossier-toolbar flex shrink-0 items-center justify-between gap-2 border-b border-[#dfe3db] bg-white px-3 py-2">
+              <div className="locamad-dossier-toolbar flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#dfe3db] bg-white px-3 py-2">
                 <p className="min-w-0 truncate text-xs font-semibold text-[#31382f] sm:text-sm">
                   Vista previa · Dossier de scouting ({dossierLocalizaciones.length})
                 </p>
+                <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-[11px] font-medium text-[#465344]">
+                  <input
+                    checked={ocultarImportes}
+                    className="size-3.5 accent-[#315d48]"
+                    onChange={(event) => setOcultarImportes(event.target.checked)}
+                    type="checkbox"
+                  />
+                  Ocultar importes económicos
+                </label>
                 <div className="flex shrink-0 items-center gap-2">
                   <button
                     className="flex h-9 items-center gap-1.5 bg-[#315d48] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#244b39]"
@@ -2128,7 +2307,9 @@ export default function ExploradorLocalizaciones({
               <div className="locamad-dossier-scroll min-h-0 flex-1 overflow-y-auto p-2 sm:p-6">
                 <DossierScouting
                   localizaciones={dossierLocalizaciones}
+                  gestion={gestionLocal}
                   notasJefatura={notasJefatura}
+                  ocultarImportes={ocultarImportes}
                   proyectoId={proyectoActivoId === "todos" ? null : proyectoActivoId}
                   proyectoNombre={
                     proyectoActivoId === "todos"
@@ -2375,6 +2556,56 @@ function CarruselFotos({ fotos, nombre }: { fotos: string[]; nombre: string }) {
   );
 }
 
+function BadgesSemaforo({ gestion }: { gestion: Partial<GestionLocalizacion> | undefined }) {
+  const sonido = OPCIONES_SONIDO.find((opcion) => opcion.id === gestion?.sonido);
+  const epoca = OPCIONES_EPOCA.find((opcion) => opcion.id === gestion?.epoca);
+  return (
+    <>
+      {sonido && <span className={`px-2 py-1 text-[10px] font-semibold ${clasesTonoSemaforo[sonido.tono]}`}>{sonido.corta}</span>}
+      {epoca && <span className={`px-2 py-1 text-[10px] font-semibold ${clasesTonoSemaforo[epoca.tono]}`}>{epoca.corta}</span>}
+    </>
+  );
+}
+
+function SemaforoSelector<T extends string>({
+  etiqueta,
+  opciones,
+  valor,
+  onChange,
+}: {
+  etiqueta: string;
+  opciones: ReadonlyArray<{ id: T; etiqueta: string; tono: TonoSemaforo }>;
+  valor: T | "";
+  onChange: (valor: T | "") => void;
+}) {
+  const puntos: Record<TonoSemaforo, string> = { verde: "bg-[#3f9a5f]", ambar: "bg-[#d9a21b]", rojo: "bg-[#c4503f]" };
+  return (
+    <div role="radiogroup" aria-label={etiqueta}>
+      <p className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[#788276]">{etiqueta}</p>
+      <div className="mt-1.5 flex flex-col gap-1">
+        {opciones.map((opcion) => {
+          const activa = valor === opcion.id;
+          return (
+            <button
+              aria-checked={activa}
+              className={`flex items-center gap-2 border px-2 py-1.5 text-left text-[11px] transition-colors ${
+                activa ? `border-current font-semibold ${clasesTonoSemaforo[opcion.tono]}` : "border-[#dfe3db] bg-white text-[#596158] hover:border-[#9eac9d]"
+              }`}
+              key={opcion.id}
+              onClick={() => onChange(activa ? "" : opcion.id)}
+              role="radio"
+              type="button"
+            >
+              <span className={`size-2.5 shrink-0 rounded-full ${puntos[opcion.tono]}`} />
+              {opcion.etiqueta}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 function EnlacesMapa({
   lugar,
   incluirMaps = true,
@@ -2431,9 +2662,11 @@ function EnlacesMapa({
 function ComparadorLocalizaciones({
   localizaciones,
   basesCercanas,
+  gestion,
   onClose,
 }: {
   localizaciones: Localizacion[];
+  gestion: Record<string, Partial<GestionLocalizacion>>;
   basesCercanas: Map<string, { nombre: string; km: number } | null>;
   onClose: () => void;
 }) {
@@ -2517,6 +2750,26 @@ function ComparadorLocalizaciones({
         texto: dias > 0 ? `${dias} días hábiles` : "Sin plazo obligatorio",
         mejor: !hayEmpateDias && dias === menosDias,
       }),
+    },
+    {
+      etiqueta: "Sonido directo",
+      celda: ({ localizacion }) => {
+        const opcion = OPCIONES_SONIDO.find((item) => item.id === gestion[localizacion.id]?.sonido);
+        return {
+          texto: opcion ? <span className={`px-2 py-0.5 text-[11px] font-semibold ${clasesTonoSemaforo[opcion.tono]}`}>{opcion.corta}</span> : "—",
+          mejor: opcion?.tono === "verde",
+        };
+      },
+    },
+    {
+      etiqueta: "Ambientación de época",
+      celda: ({ localizacion }) => {
+        const opcion = OPCIONES_EPOCA.find((item) => item.id === gestion[localizacion.id]?.epoca);
+        return {
+          texto: opcion ? <span className={`px-2 py-0.5 text-[11px] font-semibold ${clasesTonoSemaforo[opcion.tono]}`}>{opcion.corta}</span> : "—",
+          mejor: opcion?.tono === "verde",
+        };
+      },
     },
     {
       etiqueta: "Estado",
@@ -2820,11 +3073,15 @@ function TramitacionMunicipal({ localizacion }: { localizacion: Localizacion }) 
 
 function DossierScouting({
   localizaciones,
+  gestion,
+  ocultarImportes,
   notasJefatura,
   proyectoId,
   proyectoNombre,
 }: {
   localizaciones: Localizacion[];
+  gestion: Record<string, Partial<GestionLocalizacion>>;
+  ocultarImportes: boolean;
   notasJefatura: Record<string, string>;
   proyectoId: string | null;
   proyectoNombre: string | null;
@@ -2841,6 +3098,11 @@ function DossierScouting({
     km: distanciaUrbanaKm(localizaciones[i], destino),
   }));
   const totalKm = tramos.reduce((suma, tramo) => suma + tramo.km, 0);
+  const alquileres = localizaciones.flatMap((localizacion) => {
+    const importe = parseImporte(gestion[localizacion.id]?.tarifaRodaje);
+    return importe === null ? [] : [{ nombre: localizacion.nombre, importe }];
+  });
+  const totalAlquileres = alquileres.reduce((suma, item) => suma + item.importe, 0);
 
   return (
     <main className="locamad-dossier-print">
@@ -2862,6 +3124,25 @@ function DossierScouting({
             <span>En ZBEDEP Centro</span>
           </div>
         </div>
+        {!ocultarImportes && alquileres.length > 0 && (
+          <div className="locamad-dossier-route">
+            <h3>Resumen económico estimado</h3>
+            <p className="locamad-dossier-route-total">
+              Alquileres privados (1 jornada de rodaje): {formatoEuros.format(totalAlquileres)}{" "}
+              <span>
+                ({alquileres.length} de {localizaciones.length} localizaciones con tarifa informada)
+              </span>
+            </p>
+            <ol>
+              {alquileres.map((item, i) => (
+                <li key={i}>
+                  <span>{item.nombre}</span>
+                  <strong>{formatoEuros.format(item.importe)}</strong>
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
         {tramos.length > 0 && (
           <div className="locamad-dossier-route">
             <h3>Logística entre sets</h3>
@@ -3038,6 +3319,33 @@ function DossierScouting({
                 <p className="locamad-dossier-note locamad-dossier-prewrap">{notasJefatura[localizacion.id]}</p>
               </>
             )}
+
+            <h3>Gestión de propiedad y contratación</h3>
+            <dl className="locamad-dossier-grid">
+              <div><dt>Contacto / administrador</dt><dd>{gestion[localizacion.id]?.contacto?.trim() || "No informado"}</dd></div>
+              {!ocultarImportes && (
+                <>
+                  <div>
+                    <dt>Tarifa jornada de rodaje</dt>
+                    <dd>{parseImporte(gestion[localizacion.id]?.tarifaRodaje) !== null ? `${formatoEuros.format(parseImporte(gestion[localizacion.id]?.tarifaRodaje) ?? 0)} / día` : "No informada"}</dd>
+                  </div>
+                  <div>
+                    <dt>Tarifa montaje / desmontaje</dt>
+                    <dd>{parseImporte(gestion[localizacion.id]?.tarifaMontaje) !== null ? `${formatoEuros.format(parseImporte(gestion[localizacion.id]?.tarifaMontaje) ?? 0)} / día` : "No informada"}</dd>
+                  </div>
+                </>
+              )}
+              <div><dt>Seguro de RC mínimo exigido</dt><dd>{gestion[localizacion.id]?.seguro ?? SEGUROS_RC[0]}</dd></div>
+              <div><dt>Horario de carga/descarga y ruido</dt><dd>{gestion[localizacion.id]?.horario?.trim() || "No informado"}</dd></div>
+              <div>
+                <dt>Sonido directo</dt>
+                <dd>{OPCIONES_SONIDO.find((opcion) => opcion.id === gestion[localizacion.id]?.sonido)?.etiqueta ?? "Sin evaluar"}</dd>
+              </div>
+              <div>
+                <dt>Ambientación de época</dt>
+                <dd>{OPCIONES_EPOCA.find((opcion) => opcion.id === gestion[localizacion.id]?.epoca)?.etiqueta ?? "Sin evaluar"}</dd>
+              </div>
+            </dl>
 
             <h3>Permisos y notas de producción</h3>
             {localizacion.permisos.length > 0 ? (
