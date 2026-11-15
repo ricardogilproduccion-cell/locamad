@@ -279,6 +279,49 @@ body {
     letter-spacing: 0.06em;
   }
 
+  .locamad-dossier-sun {
+    margin-top: 3mm;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .locamad-dossier-sun dl {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 2mm;
+  }
+
+  .locamad-dossier-sun dl div {
+    padding: 2mm;
+    border: 1px solid #dfe3db;
+  }
+
+  .locamad-dossier-sun dt {
+    color: #7b8179;
+    font-size: 6.5pt;
+    text-transform: uppercase;
+  }
+
+  .locamad-dossier-sun dd {
+    margin-top: 1mm;
+    color: #183d32;
+    font-size: 8.5pt;
+    font-weight: 700;
+  }
+
+  .locamad-dossier-sun p {
+    margin-top: 2mm;
+    color: #596158;
+    font-size: 8pt;
+  }
+
+  .locamad-dossier-prewrap {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
   .locamad-dossier-route {
     margin-bottom: 6mm;
     padding: 3mm 4mm;

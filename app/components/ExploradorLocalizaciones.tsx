@@ -55,6 +55,7 @@ import MapaLocalizacionesCliente from "./MapaLocalizacionesCliente";
 import CalculadoraLogistica from "./CalculadoraLogistica";
 import { crearProyecto } from "../actions/crearProyecto";
 import { actualizarLogisticaLocalizacion } from "../actions/logisticaLocalizacion";
+import { actualizarEstadoLocalizacion } from "../actions/estadoLocalizacion";
 import {
   calcularMetrosLineales,
   normalizarDatosLogistica,
@@ -183,11 +184,29 @@ const filtrosProduccion = [
 
 const estadoLabel: Record<string, string> = {
   PROPUESTA: "Propuesta",
-  PENDIENTE: "Pendiente",
+  PENDIENTE: "En gestión",
   APROBADA: "Aprobada",
   DESCARTADA: "Descartada",
   CONTRATADA: "Contratada",
 };
+
+const estadosEditables = ["PROPUESTA", "APROBADA", "PENDIENTE", "DESCARTADA"] as const;
+
+function colorEstadoLocalizacion(estado: string) {
+  switch (estado) {
+    case "APROBADA":
+    case "CONTRATADA":
+      return "bg-[#e1f0e5] text-[#2c6b44]";
+    case "PROPUESTA":
+      return "bg-[#fbf0d2] text-[#8a6410]";
+    case "PENDIENTE":
+      return "bg-[#e0ecf8] text-[#1f5c93]";
+    case "DESCARTADA":
+      return "bg-[#f1e3e0] text-[#9a4338]";
+    default:
+      return "bg-[#f0f2ed] text-[#5d675b]";
+  }
+}
 
 const aparcamientoLabel: Record<string, string> = {
   LIBRE: "Libre",
@@ -306,6 +325,9 @@ export default function ExploradorLocalizaciones({
   const [idsAñadidos, setIdsAñadidos] = useState<string[]>([]);
   const [soloZbedep, setSoloZbedep] = useState(false);
   const [soloBase, setSoloBase] = useState(false);
+  const [estadosLocales, setEstadosLocales] = useState<Record<string, string>>({});
+  const [menuEstadoId, setMenuEstadoId] = useState<string | null>(null);
+  const [notasJefatura, setNotasJefatura] = useState<Record<string, string>>({});
   const [logSinZbedep, setLogSinZbedep] = useState(false);
   const [logGalibo4, setLogGalibo4] = useState(false);
   const [logConAgua, setLogConAgua] = useState(false);
@@ -667,6 +689,20 @@ export default function ExploradorLocalizaciones({
     router.refresh();
   };
 
+  const estadoActual = (localizacion: Localizacion) => estadosLocales[localizacion.id] ?? localizacion.estado;
+
+  const cambiarEstado = async (localizacion: Localizacion, nuevoEstado: string) => {
+    const anterior = estadoActual(localizacion);
+    setMenuEstadoId(null);
+    if (nuevoEstado === anterior) return;
+    setEstadosLocales((actuales) => ({ ...actuales, [localizacion.id]: nuevoEstado }));
+    const resultado = await actualizarEstadoLocalizacion(localizacion.id, nuevoEstado);
+    if (resultado.status === "error") {
+      setEstadosLocales((actuales) => ({ ...actuales, [localizacion.id]: anterior }));
+      setNotificacion(resultado.message);
+    }
+  };
+
   const hayFiltrosActivos =
     filtroProduccionActivo !== null ||
     soloZbedep ||
@@ -836,7 +872,8 @@ export default function ExploradorLocalizaciones({
               // Respeta el orden en que se marcaron los checkboxes.
               const seleccionadas = localizacionesSeleccionadas
                 .map((id) => localizacionesCatalogo.find((localizacion) => localizacion.id === id))
-                .filter((localizacion): localizacion is Localizacion => Boolean(localizacion));
+                .filter((localizacion): localizacion is Localizacion => Boolean(localizacion))
+                .map((localizacion) => ({ ...localizacion, estado: estadoActual(localizacion) }));
               if (seleccionadas.length === 0) {
                 setNotificacion("Marca al menos una localización en el listado para generar el dossier.");
                 return;
@@ -1247,10 +1284,11 @@ export default function ExploradorLocalizaciones({
                       >
                         <span className="flex items-start justify-between gap-3">
                           <span className="flex min-w-0 gap-3">
+                            <span className="mt-2 flex shrink-0 flex-col items-center gap-1">
                             <input
                               aria-label={`Añadir ${localizacion.nombre} al dossier`}
                               checked={localizacionesSeleccionadas.includes(localizacion.id)}
-                              className="mt-2 size-4 shrink-0 accent-[#315d48]"
+                              className="size-4 shrink-0 accent-[#315d48]"
                               onChange={(event) => {
                                 setLocalizacionesSeleccionadas((seleccionadas) =>
                                   event.target.checked
@@ -1261,6 +1299,15 @@ export default function ExploradorLocalizaciones({
                               onClick={(event) => event.stopPropagation()}
                               type="checkbox"
                             />
+                            {localizacionesSeleccionadas.includes(localizacion.id) && (
+                              <span
+                                aria-label={`Posición ${localizacionesSeleccionadas.indexOf(localizacion.id) + 1} en el dossier`}
+                                className="bg-[#315d48] px-1 py-px text-[9px] font-bold leading-tight text-white"
+                              >
+                                {localizacionesSeleccionadas.indexOf(localizacion.id) + 1}º
+                              </span>
+                            )}
+                            </span>
                             <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-md bg-[#edf1ea] font-mono text-[11px] font-semibold text-[#4c654b]">
                               {String(index + 1).padStart(2, "0")}
                             </span>
@@ -1287,8 +1334,44 @@ export default function ExploradorLocalizaciones({
                               </span>
                             </span>
                           </span>
-                          <span className="shrink-0 bg-[#f0f2ed] px-2 py-1 text-[10px] font-medium text-[#5d675b]">
-                            {estadoLabel[localizacion.estado] ?? localizacion.estado}
+                          <span className="relative shrink-0">
+                            {puedeGestionar ? (
+                              <button
+                                aria-expanded={menuEstadoId === localizacion.id}
+                                aria-haspopup="menu"
+                                aria-label={`Cambiar estado de ${localizacion.nombre}`}
+                                className={`px-2 py-1 text-[10px] font-semibold ${colorEstadoLocalizacion(estadoActual(localizacion))}`}
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  setMenuEstadoId((abierto) => (abierto === localizacion.id ? null : localizacion.id));
+                                }}
+                                type="button"
+                              >
+                                {estadoLabel[estadoActual(localizacion)] ?? estadoActual(localizacion)} ▾
+                              </button>
+                            ) : (
+                              <span className={`block px-2 py-1 text-[10px] font-semibold ${colorEstadoLocalizacion(estadoActual(localizacion))}`}>
+                                {estadoLabel[estadoActual(localizacion)] ?? estadoActual(localizacion)}
+                              </span>
+                            )}
+                            {menuEstadoId === localizacion.id && (
+                              <span className="absolute right-0 top-full z-20 mt-1 flex w-32 flex-col border border-[#dfe3db] bg-white shadow-lg" role="menu">
+                                {estadosEditables.map((opcion) => (
+                                  <button
+                                    className={`px-2.5 py-1.5 text-left text-[11px] font-semibold hover:bg-[#f5f6f3] ${colorEstadoLocalizacion(opcion)}`}
+                                    key={opcion}
+                                    onClick={(event) => {
+                                      event.stopPropagation();
+                                      void cambiarEstado(localizacion, opcion);
+                                    }}
+                                    role="menuitem"
+                                    type="button"
+                                  >
+                                    {estadoLabel[opcion]}
+                                  </button>
+                                ))}
+                              </span>
+                            )}
                           </span>
                         </span>
 
@@ -1488,6 +1571,30 @@ export default function ExploradorLocalizaciones({
                   Tramitación y Permisos Municipales (Madrid)
                 </h3>
                 <TramitacionMunicipal localizacion={localizacionActiva} />
+              </section>
+
+              <section className="border-t border-[#e1e4dd] pt-5">
+                <h3 className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#71806f]">
+                  Luz Solar en Madrid (Fecha actual)
+                </h3>
+                <LuzSolarMadrid tipoEspacio={localizacionActiva.tipoEspacio} />
+              </section>
+
+              <section className="border-t border-[#e1e4dd] pt-5">
+                <label className="block">
+                  <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#71806f]">
+                    Notas de jefatura de localizaciones
+                  </span>
+                  <textarea
+                    className="mt-3 min-h-20 w-full resize-y border border-[#dfe3db] bg-white p-2.5 text-xs text-[#20251f] outline-none focus:border-[#718a72]"
+                    maxLength={1500}
+                    onChange={(event) =>
+                      setNotasJefatura((notas) => ({ ...notas, [localizacionActiva.id]: event.target.value }))
+                    }
+                    placeholder="Notas rápidas de scouting (se incluyen en la ficha del dossier)"
+                    value={notasJefatura[localizacionActiva.id] ?? ""}
+                  />
+                </label>
               </section>
 
               <section className="border-t border-[#e1e4dd] pt-5">
@@ -1835,6 +1942,7 @@ export default function ExploradorLocalizaciones({
               <div className="locamad-dossier-scroll min-h-0 flex-1 overflow-y-auto p-2 sm:p-6">
                 <DossierScouting
                   localizaciones={dossierLocalizaciones}
+                  notasJefatura={notasJefatura}
                   proyectoId={proyectoActivoId === "todos" ? null : proyectoActivoId}
                   proyectoNombre={
                     proyectoActivoId === "todos"
@@ -2081,6 +2189,79 @@ function CarruselFotos({ fotos, nombre }: { fotos: string[]; nombre: string }) {
   );
 }
 
+const MADRID = { latitud: 40.4168, longitud: -3.7038 };
+const formatoHoraMadrid = new Intl.DateTimeFormat("es-ES", {
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: "Europe/Madrid",
+});
+
+function calcularLuzSolarMadrid(fecha: Date) {
+  const t = SunCalc.getTimes(fecha, MADRID.latitud, MADRID.longitud);
+  const { sunrise, goldenHourEnd, goldenHour, sunset } = t;
+  const valido = (d: Date | null): d is Date => d !== null && !Number.isNaN(d.getTime());
+  if (!valido(sunrise) || !valido(goldenHourEnd) || !valido(goldenHour) || !valido(sunset)) return null;
+  const minutosLuz = Math.round((sunset.getTime() - sunrise.getTime()) / 60000);
+  return {
+    orto: formatoHoraMadrid.format(sunrise),
+    doradaMananaFin: formatoHoraMadrid.format(goldenHourEnd),
+    doradaTardeInicio: formatoHoraMadrid.format(goldenHour),
+    ocaso: formatoHoraMadrid.format(sunset),
+    horasLuz: `${Math.floor(minutosLuz / 60)} h ${String(minutosLuz % 60).padStart(2, "0")} min`,
+  };
+}
+
+function LuzSolarMadrid({ tipoEspacio, impresion = false }: { tipoEspacio: string; impresion?: boolean }) {
+  const luz = calcularLuzSolarMadrid(new Date());
+  const exterior = ESPACIO_VIA_PUBLICA.test(tipoEspacio);
+  if (!luz) return <p className="locamad-dossier-muted mt-3 text-[11px] text-[#596158]">Sin datos de luz solar para hoy.</p>;
+  const filas: Array<[string, string]> = [
+    ["Orto (salida del sol)", luz.orto],
+    ["Hora dorada de mañana", `${luz.orto} – ${luz.doradaMananaFin}`],
+    ["Hora dorada de tarde", `${luz.doradaTardeInicio} – ${luz.ocaso}`],
+    ["Ocaso (puesta de sol)", luz.ocaso],
+    ["Luz útil del día", luz.horasLuz],
+  ];
+  const nota = exterior
+    ? "Localización exterior: la luz natural condiciona directamente el plan de rodaje."
+    : "Localización interior: la luz natural afecta solo a ventanas y accesos.";
+
+  if (impresion) {
+    return (
+      <div className="locamad-dossier-sun">
+        <dl>
+          {filas.map(([etiqueta, valor]) => (
+            <div key={etiqueta}>
+              <dt>{etiqueta}</dt>
+              <dd>{valor}</dd>
+            </div>
+          ))}
+        </dl>
+        <p>{nota}</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mt-3 space-y-2">
+      <div className="grid grid-cols-2 gap-1.5">
+        {filas.map(([etiqueta, valor]) => (
+          <div className="border border-[#dfe3db] bg-white px-2 py-1.5" key={etiqueta}>
+            <p className="text-[9px] uppercase tracking-[0.06em] text-[#7b8179]">{etiqueta}</p>
+            <p className="mt-0.5 text-xs font-bold text-[#183d32]">{valor}</p>
+          </div>
+        ))}
+      </div>
+      <p className="text-[11px] text-[#596158]">
+        <span className="mr-1.5 border border-[#315d48] px-1.5 py-0.5 text-[10px] font-bold text-[#315d48]">
+          {exterior ? "EXTERIOR" : "INTERIOR"}
+        </span>
+        {nota}
+      </p>
+    </div>
+  );
+}
+
 type PuntoGeo = { latitud: number; longitud: number };
 
 // Distancia haversine en km con factor urbano 1,3x (trayecto urbano estimado).
@@ -2217,10 +2398,12 @@ function TramitacionMunicipal({ localizacion }: { localizacion: Localizacion }) 
 
 function DossierScouting({
   localizaciones,
+  notasJefatura,
   proyectoId,
   proyectoNombre,
 }: {
   localizaciones: Localizacion[];
+  notasJefatura: Record<string, string>;
   proyectoId: string | null;
   proyectoNombre: string | null;
 }) {
@@ -2423,6 +2606,16 @@ function DossierScouting({
                 </div>
               ))}
             </div>
+
+            <h3>Luz Solar en Madrid (Fecha actual)</h3>
+            <LuzSolarMadrid impresion tipoEspacio={localizacion.tipoEspacio} />
+
+            {notasJefatura[localizacion.id]?.trim() && (
+              <>
+                <h3>Notas de jefatura de localizaciones</h3>
+                <p className="locamad-dossier-note locamad-dossier-prewrap">{notasJefatura[localizacion.id]}</p>
+              </>
+            )}
 
             <h3>Permisos y notas de producción</h3>
             {localizacion.permisos.length > 0 ? (
