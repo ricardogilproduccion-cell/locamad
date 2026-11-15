@@ -68,7 +68,9 @@ import { guardarAsignacionProyecto } from "../actions/proyectos";
 import GaleriaFotosLocalizacion from "./GaleriaFotosLocalizacion";
 import AsignarProyectoLocalizacion from "./AsignarProyectoLocalizacion";
 import MapaLocalizacionesCliente from "./MapaLocalizacionesCliente";
-import CalculadoraLogistica from "./CalculadoraLogistica";
+import CalculadoraLogistica, { categoriaFiscalPorDistrito } from "./CalculadoraLogistica";
+import DocumentacionOperativa, { type PestanaDocumento } from "./DocumentacionOperativa";
+import type { CorteDocumento, DatosDocumento } from "@/lib/documentacion-operativa";
 import { actualizarLogisticaLocalizacion } from "../actions/logisticaLocalizacion";
 import { actualizarEstadoLocalizacion } from "../actions/estadoLocalizacion";
 import {
@@ -441,6 +443,7 @@ export default function ExploradorLocalizaciones({
   const [modalComparar, setModalComparar] = useState(false);
   const [localizacionEditando, setLocalizacionEditando] = useState<Localizacion | null>(null);
   const [modalRuta, setModalRuta] = useState(false);
+  const [documentoActivo, setDocumentoActivo] = useState<{ id: string; pestana: PestanaDocumento } | null>(null);
   const [menuBackup, setMenuBackup] = useState(false);
   const inputImportarRef = useRef<HTMLInputElement | null>(null);
   const [guardandoFormulario, setGuardandoFormulario] = useState(false);
@@ -585,6 +588,43 @@ export default function ExploradorLocalizaciones({
     } catch {
       setNotificacion("No se pudo leer el archivo: no es un JSON válido.");
     }
+  };
+
+  const datosDocumentoDe = (localizacion: Localizacion): DatosDocumento => {
+    const desglose = parseDesgloseVehiculos(localizacion.desgloseVehiculos);
+    const proyectoDocumento =
+      proyectoActivoId !== "todos"
+        ? proyectos.find((proyecto) => proyecto.id === proyectoActivoId)
+        : proyectos.find((proyecto) => proyecto.id === localizacion.asignaciones[0]?.proyectoId);
+    const afeccion = localizacion.afeccionTrafico ?? "";
+    const corte: CorteDocumento = /total/i.test(afeccion) ? "total" : /corte|intermitente/i.test(afeccion) ? "intermitente" : "ninguno";
+    return {
+      nombre: localizacion.nombre,
+      direccion: localizacion.direccion,
+      distrito: localizacion.distritoBarrio ?? "",
+      municipio: localizacion.municipio,
+      latitud: localizacion.latitud,
+      longitud: localizacion.longitud,
+      zbedepCentro: localizacion.esZbedepCentro,
+      galiboM: localizacion.galiboCamionesM,
+      baseEnSet: localizacion.espacioBaseProd,
+      vehiculos: desglose
+        ? [
+            { etiqueta: "Camiones pesados / grupos electrógenos en camión", cantidad: desglose.camionesPesados, metrosUnidad: null },
+            { etiqueta: "Camiones medios / tráileres de vestuario y maquillaje", cantidad: desglose.camionesMedios, metrosUnidad: null },
+            { etiqueta: "Furgonetas técnicas", cantidad: desglose.furgonetas, metrosUnidad: null },
+          ]
+        : [],
+      metrosNetos: null,
+      margenM: desglose && desglose.margenManiobraM > 0 ? desglose.margenManiobraM : null,
+      metrosTotales: localizacion.metrosLineales ?? (desglose ? calcularMetrosLineales(desglose) : 0),
+      categoriaFiscal: gestionLocal[localizacion.id]?.categoriaFiscal ?? categoriaFiscalPorDistrito(localizacion),
+      jornadas: 1,
+      corte,
+      afeccion: "calzada",
+      proyecto: proyectoDocumento?.nombre ?? "",
+      productora: proyectoDocumento?.productora ?? "",
+    };
   };
 
   const crearProyectoLocal = (datos: Pick<ProyectoCatalogo, "nombre" | "productora" | "estado">) => {
@@ -2203,6 +2243,29 @@ export default function ExploradorLocalizaciones({
 
               <section className="border-t border-[#e1e4dd] pt-5">
                 <h3 className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#71806f]">
+                  Documentación operativa de rodaje
+                </h3>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {([
+                    ["aviso", "Generar Aviso Vecinos"],
+                    ["memoria", "Memoria Técnica Ayuntamiento"],
+                    ["orden", "Copiar Bloque Orden de Rodaje"],
+                  ] as const).map(([pestana, etiqueta]) => (
+                    <button
+                      className="border border-[#dfe3db] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#315d48] transition-colors hover:bg-[#f5f6f3]"
+                      key={pestana}
+                      onClick={() => setDocumentoActivo({ id: localizacionActiva.id, pestana })}
+                      type="button"
+                    >
+                      {etiqueta}
+                    </button>
+                  ))}
+                </div>
+                <p className="mt-2 text-[10px] text-[#7b8179]">Plantillas listas para copiar o imprimir en PDF a partir de los datos de esta ficha.</p>
+              </section>
+
+              <section className="border-t border-[#e1e4dd] pt-5">
+                <h3 className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#71806f]">
                   Luz Solar en Madrid (Fecha actual)
                 </h3>
                 <LuzSolarMadrid tipoEspacio={localizacionActiva.tipoEspacio} />
@@ -2643,6 +2706,21 @@ export default function ExploradorLocalizaciones({
         <ModalProyectoLocal onCancel={() => setModalNuevoProyecto(false)} onSave={crearProyectoLocal} />
       )}
 
+      {documentoActivo &&
+        (() => {
+          const localizacion = localizacionesCatalogo.find((item) => item.id === documentoActivo.id);
+          if (!localizacion) return null;
+          return (
+            <DocumentacionOperativa
+              catalogo={localizacionesCatalogo}
+              datos={datosDocumentoDe(localizacion)}
+              key={`${localizacion.id}-${documentoActivo.pestana}`}
+              onClose={() => setDocumentoActivo(null)}
+              pestanaInicial={documentoActivo.pestana}
+            />
+          );
+        })()}
+
       {modalRuta && localizacionesSeleccionadas.length >= 2 && (
         <PlanificadorRuta
           gestion={gestionLocal}
@@ -2675,6 +2753,8 @@ export default function ExploradorLocalizaciones({
             <CalculadoraLogistica
               localizaciones={localizacionesCatalogo}
               onClose={() => setModalCalculadora(false)}
+              productora={proyectos.find((proyecto) => proyecto.id === proyectoActivoId)?.productora ?? null}
+              proyectoNombre={proyectos.find((proyecto) => proyecto.id === proyectoActivoId)?.nombre ?? null}
             />
           </div>
         </div>

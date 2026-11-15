@@ -2,6 +2,8 @@
 
 import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
+import DocumentacionOperativa, { type PestanaDocumento } from './DocumentacionOperativa';
+import type { DatosDocumento } from '@/lib/documentacion-operativa';
 
 interface Vehiculo {
   id: string;
@@ -20,6 +22,9 @@ export interface LocalizacionCalculadora {
   potenciaElectricaKw: number | null;
   espacioBaseProd: boolean;
   esZbedepCentro: boolean;
+  latitud?: number;
+  longitud?: number;
+  municipio?: string;
 }
 
 interface Alerta {
@@ -81,15 +86,20 @@ const VEHICULOS_INICIALES: Vehiculo[] = [
 export default function CalculadoraLogistica({
   onClose,
   localizaciones = [],
+  proyectoNombre = null,
+  productora = null,
 }: {
   onClose?: () => void;
   localizaciones?: LocalizacionCalculadora[];
+  proyectoNombre?: string | null;
+  productora?: string | null;
 }) {
   const [vehiculos, setVehiculos] = useState<Vehiculo[]>(VEHICULOS_INICIALES);
   const [localizacionId, setLocalizacionId] = useState('');
   const [jornadas, setJornadas] = useState(1);
   const [categoria, setCategoria] = useState<CategoriaFiscal>(2);
   const [corte, setCorte] = useState<CorteCarril>('ninguno');
+  const [documento, setDocumento] = useState<PestanaDocumento | null>(null);
   const localizacion = localizaciones.find((l) => l.id === localizacionId) ?? null;
 
   const actualizarCantidad = (id: string, delta: number) => {
@@ -136,6 +146,39 @@ export default function CalculadoraLogistica({
     ambar: 'bg-amber-500/10 border-amber-500/30 text-amber-300',
     info: 'bg-sky-500/10 border-sky-500/30 text-sky-300',
   };
+
+  const datosDocumento: DatosDocumento | null =
+    localizacion && localizacion.latitud !== undefined && localizacion.longitud !== undefined
+      ? {
+          nombre: localizacion.nombre,
+          direccion: localizacion.direccion,
+          distrito: localizacion.distritoBarrio ?? '',
+          municipio: localizacion.municipio ?? 'Madrid',
+          latitud: localizacion.latitud,
+          longitud: localizacion.longitud,
+          zbedepCentro: localizacion.esZbedepCentro,
+          galiboM: localizacion.galiboCamionesM,
+          baseEnSet: localizacion.espacioBaseProd,
+          vehiculos: vehiculos
+            .filter((v) => v.cantidad > 0)
+            .map((v) => ({ etiqueta: v.nombre, cantidad: v.cantidad, metrosUnidad: v.longitud })),
+          metrosNetos,
+          margenM: margenSeguridad,
+          metrosTotales,
+          categoriaFiscal: categoria,
+          jornadas,
+          corte,
+          afeccion: 'calzada',
+          proyecto: proyectoNombre ?? '',
+          productora: productora ?? '',
+        }
+      : null;
+
+  const catalogoBases = localizaciones.flatMap((l) =>
+    l.latitud !== undefined && l.longitud !== undefined
+      ? [{ id: l.id, nombre: l.nombre, direccion: l.direccion, latitud: l.latitud, longitud: l.longitud, espacioBaseProd: l.espacioBaseProd }]
+      : [],
+  );
 
   const imprimirDosier = () => {
     window.print();
@@ -431,6 +474,31 @@ export default function CalculadoraLogistica({
           </div>
         </div>
 
+        <div className="mt-2 border-t border-slate-800 pt-2 print:hidden">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Documentación operativa</p>
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            {([
+              ['aviso', 'Aviso Vecinos'],
+              ['memoria', 'Memoria Técnica'],
+              ['orden', 'Orden de Rodaje'],
+            ] as const).map(([id, etiqueta]) => (
+              <button
+                key={id}
+                type="button"
+                disabled={!datosDocumento}
+                onClick={() => setDocumento(id)}
+                title={datosDocumento ? undefined : 'Vincula una localización del catálogo para generar el documento'}
+                className="rounded border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                {etiqueta}
+              </button>
+            ))}
+          </div>
+          {!datosDocumento && (
+            <p className="mt-1 text-[10px] text-slate-500">Vincula una localización para generar los documentos.</p>
+          )}
+        </div>
+
         {metrosTotales > 50 && (
           <div className="mt-2 p-2 bg-amber-500/10 border border-amber-500/30 rounded text-amber-300 text-xs leading-relaxed">
             ⚠️ <strong>Atención:</strong> Supera los 50 metros lineales. Requiere tramitación con mayor antelación en el Ayuntamiento de Madrid al afectar a la movilidad urbana.
@@ -438,6 +506,14 @@ export default function CalculadoraLogistica({
         )}
       </div>
     </div>
+    {documento && datosDocumento && (
+      <DocumentacionOperativa
+        catalogo={catalogoBases}
+        datos={datosDocumento}
+        onClose={() => setDocumento(null)}
+        pestanaInicial={documento}
+      />
+    )}
     </>
   );
 }

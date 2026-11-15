@@ -59,6 +59,10 @@ body {
   display: none;
 }
 
+.locamad-doc-print {
+  display: none;
+}
+
 .locamad-dossier-print {
   width: 100%;
   max-width: 210mm;
@@ -700,4 +704,34 @@ body {
   white-space: normal;
   font-size: 11px;
   line-height: 1.35;
+}
+
+/* Documentación operativa de rodaje: solo se imprime el documento (prevalece sobre otras hojas de impresión) */
+@media print {
+  body:has(.locamad-doc-print) > *:not(.locamad-doc-print) {
+    display: none !important;
+  }
+
+  body:has(.locamad-calc-print) > .locamad-doc-print,
+  body:has(.locamad-ruta-print) > .locamad-doc-print,
+  .locamad-doc-print {
+    position: static !important;
+    display: block !important;
+    width: 100% !important;
+    background: #fff !important;
+    color: #000 !important;
+    visibility: visible !important;
+  }
+
+  .locamad-doc-print,
+  .locamad-doc-print * {
+    visibility: visible !important;
+    color: #000 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+
+  .locamad-doc-print pre {
+    font-size: 10.5pt !important;
+  }
 }
