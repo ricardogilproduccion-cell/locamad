@@ -14,6 +14,8 @@ import { createPortal } from "react-dom";
 import { signOut } from "next-auth/react";
 import * as SunCalc from "suncalc";
 import { URL_VISOR_CATASTRO, distanciaUrbanaKm, formatearKm, urlGoogleMaps, urlStreetView } from "@/lib/direccion";
+import { PRESETS_TIPOLOGIA, DISTRITOS_MADRID, MUNICIPIOS_CAM, ZONA_CAM } from "@/lib/zonas-madrid";
+import { ETIQUETA_ESTIMADO, estimarDatosTecnicos } from "@/lib/estimacion-tecnica";
 import {
   OPCIONES_EPOCA,
   OPCIONES_SONIDO,
@@ -423,7 +425,8 @@ export default function ExploradorLocalizaciones({
   };
   const [busqueda, setBusqueda] = useState("");
   const [filtroProduccionActivo, setFiltroProduccionActivo] = useState<string | null>(null);
-  const [zonaBusqueda, setZonaBusqueda] = useState("Madrid");
+  const [zonaId, setZonaId] = useState<string>(ZONA_CAM.id);
+  const [presetActivo, setPresetActivo] = useState<string | null>(null);
   const [ambitoBusqueda, setAmbitoBusqueda] = useState<AmbitoBusqueda>("todo");
   const [resultadosInternet, setResultadosInternet] = useState<ResultadoInternet[]>([]);
   const [buscando, setBuscando] = useState(false);
@@ -685,7 +688,7 @@ export default function ExploradorLocalizaciones({
     const query = busqueda.trim();
     const sequence = ++secuenciaBusqueda.current;
 
-    if (!query || ambitoBusqueda === "catalogo") {
+    if ((!query && !presetActivo) || ambitoBusqueda === "catalogo") {
       setResultadosInternet([]);
       setBuscando(false);
       setErrorInternet("");
@@ -699,10 +702,9 @@ export default function ExploradorLocalizaciones({
 
     const timer = window.setTimeout(async () => {
       try {
-        const params = new URLSearchParams({
-          q: query,
-          zona: zonaBusqueda.trim() || "Madrid",
-        });
+        const params = new URLSearchParams({ zona: zonaId });
+        if (query) params.set("q", query);
+        else if (presetActivo) params.set("preset", presetActivo);
         const response = await fetch(`/api/scouting/search?${params}`, {
           signal: controller.signal,
         });
@@ -728,7 +730,7 @@ export default function ExploradorLocalizaciones({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [ambitoBusqueda, busqueda, zonaBusqueda]);
+  }, [ambitoBusqueda, busqueda, presetActivo, zonaId]);
 
   const añadirAlCatalogo = async (lugar: ResultadoInternet) => {
     if (!puedeGestionar || idsGuardando.includes(lugar.id)) return;
@@ -739,6 +741,8 @@ export default function ExploradorLocalizaciones({
       return siguientes;
     });
 
+    const estimacion = estimarDatosTecnicos(lugar.tipoEspacio, lugar.nombre);
+
     try {
       const response = await fetch("/api/localizaciones", {
         method: "POST",
@@ -746,12 +750,16 @@ export default function ExploradorLocalizaciones({
         body: JSON.stringify({
           nombre: lugar.nombre,
           direccion: lugar.direccion,
-          municipio: lugar.municipio || zonaBusqueda.trim() || "Madrid",
+          municipio: lugar.municipio || "Madrid",
           distritoBarrio: lugar.distritoBarrio,
           sinCalle: lugar.sinCalle === true,
           tipoEspacio: lugar.tipoEspacio,
           latitud: lugar.lat,
           longitud: lugar.lng,
+          potenciaElectricaKw: estimacion?.potenciaElectricaKw ?? null,
+          galiboCamionesM: estimacion?.galiboCamionesM ?? null,
+          espacioBaseProd: estimacion?.espacioBaseProd ?? false,
+          tomaAgua: estimacion?.tomaAgua ?? false,
         }),
       });
       const data = (await response.json()) as {
@@ -764,6 +772,13 @@ export default function ExploradorLocalizaciones({
       }
 
       const localizacionGuardada = data.localizacion;
+      if (estimacion && data.creada) {
+        // Marca los valores como estimados hasta que se revisen con "Editar localización".
+        setGestionLocal((actual) => ({
+          ...actual,
+          [localizacionGuardada.id]: { ...actual[localizacionGuardada.id], estimado: true, ambito: estimacion.ambito },
+        }));
+      }
       setLocalizacionesNuevas((actuales) =>
         actuales.some((localizacion) => localizacion.id === localizacionGuardada.id)
           ? actuales
@@ -1445,6 +1460,7 @@ export default function ExploradorLocalizaciones({
                   maxLength={120}
                   onChange={(event) => {
                     setBusqueda(event.target.value);
+                    setPresetActivo(null);
                     setFiltroProduccionActivo(null);
                     setLocalizacionActivaId(null);
                   }}
@@ -1455,20 +1471,30 @@ export default function ExploradorLocalizaciones({
               </label>
 
               <div className="mt-2.5 flex flex-col gap-2.5 sm:flex-row">
-                <label className="flex h-9 min-w-0 flex-1 items-center gap-2 border border-[#dfe3db] px-2.5 text-[#687166] focus-within:border-[#718a72]">
-                  <MapPin aria-hidden="true" className="shrink-0" size={14} />
-                  <span className="sr-only">Zona geográfica</span>
-                  <input
-                    aria-label="Zona geográfica"
-                    className="w-full min-w-0 bg-transparent text-xs text-[#20251f] outline-none placeholder:text-[#92988f]"
-                    maxLength={100}
-                    onChange={(event) => {
-                      setZonaBusqueda(event.target.value);
-                    }}
-                    placeholder="Zona"
-                    value={zonaBusqueda}
-                  />
-                </label>
+                {ambitoBusqueda !== "catalogo" && (
+                  <label className="flex h-9 min-w-0 flex-1 items-center gap-2 border border-[#dfe3db] px-2.5 text-[#687166] focus-within:border-[#718a72]">
+                    <MapPin aria-hidden="true" className="shrink-0" size={14} />
+                    <span className="sr-only">Zona de búsqueda en internet</span>
+                    <select
+                      aria-label="Zona de búsqueda en internet"
+                      className="w-full min-w-0 bg-transparent text-xs text-[#20251f] outline-none"
+                      onChange={(event) => setZonaId(event.target.value)}
+                      value={zonaId}
+                    >
+                      <option value={ZONA_CAM.id}>{ZONA_CAM.nombre}</option>
+                      <optgroup label="Distritos de Madrid">
+                        {DISTRITOS_MADRID.map((nombre) => (
+                          <option key={nombre} value={`distrito:${nombre}`}>{nombre}</option>
+                        ))}
+                      </optgroup>
+                      <optgroup label="Municipios de la Comunidad de Madrid">
+                        {MUNICIPIOS_CAM.map((nombre) => (
+                          <option key={nombre} value={`municipio:${nombre}`}>{nombre}</option>
+                        ))}
+                      </optgroup>
+                    </select>
+                  </label>
+                )}
                 <span aria-live="polite" className="flex h-9 shrink-0 items-center gap-1.5 px-2 text-[11px] text-[#687166]">
                   {buscando && <LoaderCircle className="animate-spin" size={13} />}
                   {ambitoBusqueda === "todo"
@@ -1505,6 +1531,35 @@ export default function ExploradorLocalizaciones({
                   ))}
                 </div>
               </fieldset>
+
+              <div className="mt-3">
+                <p className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.12em] text-[#788276]">
+                  Búsqueda rápida por tipología de rodaje
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {PRESETS_TIPOLOGIA.map((preset) => (
+                    <button
+                      aria-pressed={presetActivo === preset.id}
+                      className={`border px-2.5 py-1.5 text-[10px] font-semibold transition-colors ${
+                        presetActivo === preset.id
+                          ? "border-[#315d48] bg-[#315d48] text-white"
+                          : "border-[#dfe3db] bg-white text-[#596158] hover:border-[#9eac9d]"
+                      }`}
+                      key={preset.id}
+                      onClick={() => {
+                        setBusqueda("");
+                        setFiltroProduccionActivo(null);
+                        setLocalizacionActivaId(null);
+                        if (ambitoBusqueda === "catalogo") setAmbitoBusqueda("todo");
+                        setPresetActivo((activo) => (activo === preset.id ? null : preset.id));
+                      }}
+                      type="button"
+                    >
+                      {preset.etiqueta}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
 
             <div className="mt-3">
@@ -1617,7 +1672,7 @@ export default function ExploradorLocalizaciones({
           </div>
 
           <div aria-label="Resultados de localizaciones" className="min-h-[240px] flex-1 overflow-y-auto px-4 py-4 sm:px-5">
-            {ambitoBusqueda !== "catalogo" && busqueda.trim() && (
+            {ambitoBusqueda !== "catalogo" && (busqueda.trim() || presetActivo) && (
               <section aria-labelledby="resultados-internet-titulo" className="mb-3 border border-[#dfe3db] bg-white p-3">
                 <h2 className="text-xs font-bold text-[#315d48]" id="resultados-internet-titulo">
                   Opciones en internet
@@ -1699,7 +1754,7 @@ export default function ExploradorLocalizaciones({
               </section>
             )}
 
-            {ambitoBusqueda === "internet" && !busqueda.trim() && (
+            {ambitoBusqueda === "internet" && !busqueda.trim() && !presetActivo && (
               <div className="grid min-h-48 place-items-center border border-dashed border-[#cfd5cb] bg-white p-8 text-center">
                 <p className="text-sm text-[#7b8179]">Escribe en el buscador para ver lugares en internet.</p>
               </div>
@@ -2282,7 +2337,12 @@ export default function ExploradorLocalizaciones({
               </section>
 
               <section className="border-t border-[#e1e4dd] pt-5">
-                <h3 className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#71806f]">Logística y accesos</h3>
+                <h3 className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#71806f]">
+                  Logística y accesos
+                  {gestionLocal[localizacionActiva.id]?.estimado && (
+                    <span className="ml-2 font-semibold normal-case tracking-normal text-[#8a6410]">{ETIQUETA_ESTIMADO}</span>
+                  )}
+                </h3>
                 <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3">
                   <Detail icon={<Zap size={14} />} label="Potencia eléctrica" value={localizacionActiva.potenciaElectricaKw != null ? `${localizacionActiva.potenciaElectricaKw} kW` : null} />
                   <Detail
@@ -2814,6 +2874,11 @@ function BadgesSemaforo({ gestion }: { gestion: Partial<GestionLocalizacion> | u
   const epoca = OPCIONES_EPOCA.find((opcion) => opcion.id === gestion?.epoca);
   return (
     <>
+      {gestion?.estimado && (
+        <span className="bg-[#fbf0d2] px-2 py-1 text-[10px] font-semibold text-[#8a6410]" title="Gálibo, potencia y base inferidos del tipo de lugar">
+          {ETIQUETA_ESTIMADO}
+        </span>
+      )}
       {sonido && <span className={`px-2 py-1 text-[10px] font-semibold ${clasesTonoSemaforo[sonido.tono]}`}>{sonido.corta}</span>}
       {epoca && <span className={`px-2 py-1 text-[10px] font-semibold ${clasesTonoSemaforo[epoca.tono]}`}>{epoca.corta}</span>}
     </>

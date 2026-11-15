@@ -17,6 +17,8 @@ export interface GestionLocalizacion {
   ambito: AmbitoEspacio | "";
   accesoCarga: boolean;
   categoriaFiscal: CategoriaFiscal;
+  // Datos técnicos inferidos automáticamente al guardar desde internet (pendientes de revisar).
+  estimado: boolean;
 }
 
 export type TonoSemaforo = "verde" | "ambar" | "rojo";

@@ -523,6 +523,7 @@ export default function ModalFormularioLocalizacion({
         ambito,
         accesoCarga,
         categoriaFiscal: categoria,
+        estimado: false,
       },
       estado,
       proyectoId: proyectoId || null,
