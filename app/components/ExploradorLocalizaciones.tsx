@@ -14,7 +14,7 @@ import Image from "next/image";
 import { createPortal } from "react-dom";
 import { signOut } from "next-auth/react";
 import * as SunCalc from "suncalc";
-import { urlGoogleMaps } from "@/lib/direccion";
+import { URL_VISOR_CATASTRO, urlGoogleMaps, urlStreetView } from "@/lib/direccion";
 import { nombreRol, puedeGestionarLocalizaciones } from "@/lib/roles";
 import {
   ArrowUpRight,
@@ -344,6 +344,7 @@ export default function ExploradorLocalizaciones({
   const [soloBase, setSoloBase] = useState(false);
   const [estadosLocales, setEstadosLocales] = useState<Record<string, string>>({});
   const [menuEstadoId, setMenuEstadoId] = useState<string | null>(null);
+  const [modalComparar, setModalComparar] = useState(false);
   const [notasJefatura, setNotasJefatura] = useState<Record<string, string>>({});
   const [logSinZbedep, setLogSinZbedep] = useState(false);
   const [logGalibo4, setLogGalibo4] = useState(false);
@@ -409,6 +410,12 @@ export default function ExploradorLocalizaciones({
       return validas.length === actuales.length ? actuales : validas;
     });
   }, [almacenCargado, localizacionesCatalogo]);
+
+  useEffect(() => {
+    if (modalComparar && (localizacionesSeleccionadas.length < 2 || localizacionesSeleccionadas.length > 3)) {
+      setModalComparar(false);
+    }
+  }, [modalComparar, localizacionesSeleccionadas.length]);
 
   const restaurarCatalogoOriginal = () => {
     if (
@@ -1010,6 +1017,15 @@ export default function ExploradorLocalizaciones({
             <Printer size={14} />
             <span>Dossier ({localizacionesSeleccionadas.length})</span>
           </button>
+          {localizacionesSeleccionadas.length >= 2 && localizacionesSeleccionadas.length <= 3 && (
+            <button
+              className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap border border-[#315d48] bg-white px-2.5 text-[11px] font-semibold text-[#315d48] transition-colors hover:bg-[#f5f6f3] sm:px-3 sm:text-xs"
+              onClick={() => setModalComparar(true)}
+              type="button"
+            >
+              Comparar ({localizacionesSeleccionadas.length})
+            </button>
+          )}
           <button
             className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap border border-[#315d48] bg-white px-2.5 text-[11px] sm:px-3 sm:text-xs font-semibold text-[#315d48] transition-colors hover:bg-[#f5f6f3]"
             onClick={() => setModalCalculadora(true)}
@@ -1314,6 +1330,13 @@ export default function ExploradorLocalizaciones({
                             >
                               <ExternalLink size={12} /> Ver en Maps
                             </a>
+                            <EnlacesMapa
+                              claseCatastro="text-[11px] font-medium text-[#858b82] underline underline-offset-2 hover:text-[#315d48]"
+                              claseEnlace="inline-flex items-center gap-1 text-[11px] font-medium text-[#315d48] underline underline-offset-2"
+                              incluirMaps={false}
+                              lugar={{ ...lugar, latitud: lugar.lat, longitud: lugar.lng }}
+                              onCatastro={() => setNotificacion("Coordenadas copiadas: pégalas en el buscador del visor del Catastro.")}
+                            />
                             <button
                               aria-live="polite"
                               className={`inline-flex h-8 items-center gap-1.5 border px-2.5 text-[11px] font-semibold transition-colors disabled:cursor-not-allowed ${
@@ -1536,6 +1559,12 @@ export default function ExploradorLocalizaciones({
                               {estadoProyectoLabel[asignacionActiva.estadoScouting] ?? asignacionActiva.estadoScouting}
                             </span>
                           )}
+                          <EnlacesMapa
+                            claseCatastro="text-[10px] font-medium text-[#858b82] underline underline-offset-2 hover:text-[#315d48]"
+                            claseEnlace="inline-flex h-7 items-center gap-1 border border-[#dfe3db] bg-white px-2 text-[10px] font-semibold text-[#315d48] hover:bg-[#f5f6f3]"
+                            lugar={localizacion}
+                            onCatastro={() => setNotificacion("Coordenadas copiadas: pégalas en el buscador del visor del Catastro.")}
+                          />
                           <button
                             className="ml-auto flex h-8 items-center gap-2 bg-[#1769aa] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#12558b]"
                             onClick={(event) => {
@@ -1853,6 +1882,12 @@ export default function ExploradorLocalizaciones({
                   >
                     <ExternalLink size={12} /> Google Maps 3D
                   </a>
+                  <EnlacesMapa
+                    claseCatastro="inline-flex h-8 items-center gap-1.5 border border-[#dfe3db] bg-white px-2.5 text-[11px] font-semibold text-[#747b72] hover:bg-[#f5f6f3]"
+                    claseEnlace="inline-flex h-8 items-center gap-1.5 border border-[#dfe3db] bg-white px-2.5 text-[11px] font-semibold text-[#315d48] hover:bg-[#f5f6f3]"
+                    lugar={localizacionActiva}
+                    onCatastro={() => setNotificacion("Coordenadas copiadas: pégalas en el buscador del visor del Catastro.")}
+                  />
                 </div>
               </section>
 
@@ -2041,6 +2076,19 @@ export default function ExploradorLocalizaciones({
           </div>
         </div>
       )}
+
+      {modalComparar &&
+        createPortal(
+          <ComparadorLocalizaciones
+            basesCercanas={basesCercanas}
+            localizaciones={localizacionesSeleccionadas
+              .map((id) => localizacionesCatalogo.find((localizacion) => localizacion.id === id))
+              .filter((localizacion): localizacion is Localizacion => Boolean(localizacion))
+              .map((localizacion) => ({ ...localizacion, estado: estadoActual(localizacion) }))}
+            onClose={() => setModalComparar(false)}
+          />,
+          document.body,
+        )}
 
       {dossierLocalizaciones &&
         createPortal(
@@ -2324,6 +2372,242 @@ function CarruselFotos({ fotos, nombre }: { fotos: string[]; nombre: string }) {
         document.body,
       )}
     </figure>
+  );
+}
+
+function EnlacesMapa({
+  lugar,
+  incluirMaps = true,
+  claseEnlace,
+  claseCatastro,
+  onCatastro,
+}: {
+  lugar: { nombre: string; direccion: string; municipio?: string | null; latitud: number; longitud: number };
+  incluirMaps?: boolean;
+  claseEnlace: string;
+  claseCatastro: string;
+  onCatastro: () => void;
+}) {
+  return (
+    <>
+      {incluirMaps && (
+        <a
+          className={claseEnlace}
+          href={urlGoogleMaps(lugar)}
+          onClick={(event) => event.stopPropagation()}
+          rel="noreferrer"
+          target="_blank"
+        >
+          Maps
+        </a>
+      )}
+      <a
+        className={claseEnlace}
+        href={urlStreetView(lugar.latitud, lugar.longitud)}
+        onClick={(event) => event.stopPropagation()}
+        rel="noreferrer"
+        target="_blank"
+        title="Street View (tiro de cámara): aceras, arbolado, bolardos y gálibos"
+      >
+        Street View
+      </a>
+      <a
+        className={claseCatastro}
+        href={URL_VISOR_CATASTRO}
+        onClick={(event) => {
+          event.stopPropagation();
+          void navigator.clipboard?.writeText(`${lugar.latitud}, ${lugar.longitud}`).then(onCatastro, () => undefined);
+        }}
+        rel="noreferrer"
+        target="_blank"
+        title="Abre el visor del Catastro y copia las coordenadas para localizar la parcela"
+      >
+        Sede del Catastro
+      </a>
+    </>
+  );
+}
+
+function ComparadorLocalizaciones({
+  localizaciones,
+  basesCercanas,
+  onClose,
+}: {
+  localizaciones: Localizacion[];
+  basesCercanas: Map<string, { nombre: string; km: number } | null>;
+  onClose: () => void;
+}) {
+  useEffect(() => {
+    const cerrar = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", cerrar);
+    return () => window.removeEventListener("keydown", cerrar);
+  }, [onClose]);
+
+  const datos = localizaciones.map((localizacion) => {
+    const base = localizacion.espacioBaseProd ? null : basesCercanas.get(localizacion.id) ?? null;
+    const galibo = localizacion.galiboCamionesM;
+    const puntosLogistica =
+      (localizacion.espacioBaseProd ? 3 : 0) +
+      (galibo != null ? (galibo >= 4 ? 2 : galibo >= 3.5 ? 1 : 0) : 0) +
+      (localizacion.tomaAgua ? 0.5 : 0) -
+      (localizacion.espacioBaseProd ? 0 : Math.min(base?.km ?? 10, 10) / 20);
+    return {
+      localizacion,
+      base,
+      puntosLogistica,
+      dias: calcularTramitacionMunicipal(localizacion).antelacionDias,
+    };
+  });
+  const mejorLogistica = Math.max(...datos.map((dato) => dato.puntosLogistica));
+  const menosDias = Math.min(...datos.map((dato) => dato.dias));
+  const mejorGalibo = Math.max(...datos.map((dato) => dato.localizacion.galiboCamionesM ?? -1));
+  const mejorPotencia = Math.max(...datos.map((dato) => dato.localizacion.potenciaElectricaKw ?? -1));
+  const hayEmpateLogistica = datos.every((dato) => dato.puntosLogistica === mejorLogistica);
+  const hayEmpateDias = datos.every((dato) => dato.dias === menosDias);
+
+  const bueno = "bg-[#e1f0e5] font-semibold text-[#2c6b44]";
+  const filas: Array<{ etiqueta: string; celda: (dato: (typeof datos)[number]) => { texto: React.ReactNode; mejor?: boolean } }> = [
+    {
+      etiqueta: "Distrito / ZBEDEP",
+      celda: ({ localizacion }) => ({
+        texto: (
+          <>
+            {localizacion.distritoBarrio || localizacion.municipio}
+            <span className={`ml-1.5 px-1.5 py-0.5 text-[10px] font-bold ${localizacion.esZbedepCentro ? "bg-[#f9e9df] text-[#a24e32]" : "bg-[#f0f2ed] text-[#5d675b]"}`}>
+              {localizacion.esZbedepCentro ? "ZBEDEP Centro" : "Sin ZBEDEP"}
+            </span>
+          </>
+        ),
+      }),
+    },
+    {
+      etiqueta: "Potencia (kW)",
+      celda: ({ localizacion }) => ({
+        texto: localizacion.potenciaElectricaKw != null ? `${localizacion.potenciaElectricaKw} kW` : "—",
+        mejor: localizacion.potenciaElectricaKw != null && localizacion.potenciaElectricaKw === mejorPotencia,
+      }),
+    },
+    {
+      etiqueta: "Gálibo máximo",
+      celda: ({ localizacion }) => ({
+        texto: localizacion.galiboCamionesM != null ? `${localizacion.galiboCamionesM} m` : "—",
+        mejor: localizacion.galiboCamionesM != null && localizacion.galiboCamionesM === mejorGalibo,
+      }),
+    },
+    {
+      etiqueta: "Base de producción",
+      celda: ({ localizacion, base }) => ({
+        texto: localizacion.espacioBaseProd
+          ? "Base propia"
+          : base
+            ? `Más cercana: ${base.nombre} (~${formatearKm(base.km)})`
+            : "Sin base en catálogo",
+        mejor: localizacion.espacioBaseProd,
+      }),
+    },
+    {
+      etiqueta: "Toma de agua",
+      celda: ({ localizacion }) => ({ texto: localizacion.tomaAgua ? "Sí" : "No", mejor: localizacion.tomaAgua }),
+    },
+    {
+      etiqueta: "Plazo de permisos municipales",
+      celda: ({ dias }) => ({
+        texto: dias > 0 ? `${dias} días hábiles` : "Sin plazo obligatorio",
+        mejor: !hayEmpateDias && dias === menosDias,
+      }),
+    },
+    {
+      etiqueta: "Estado",
+      celda: ({ localizacion }) => ({
+        texto: (
+          <span className={`px-2 py-0.5 text-[11px] font-semibold ${colorEstadoLocalizacion(localizacion.estado)}`}>
+            {estadoLabel[localizacion.estado] ?? localizacion.estado}
+          </span>
+        ),
+      }),
+    },
+    {
+      etiqueta: "Veredicto",
+      celda: ({ puntosLogistica, dias }) => {
+        const etiquetas = [
+          !hayEmpateLogistica && puntosLogistica === mejorLogistica ? "Mejor logística" : null,
+          !hayEmpateDias && dias === menosDias ? "Menos trámites" : null,
+        ].filter(Boolean);
+        return {
+          texto: etiquetas.length > 0 ? etiquetas.join(" · ") : "—",
+          mejor: etiquetas.length > 0,
+        };
+      },
+    },
+  ];
+
+  return (
+    <div
+      aria-label="Comparador técnico de localizaciones"
+      aria-modal="true"
+      className="fixed inset-0 z-[3000] flex items-center justify-center bg-black/60 p-2 sm:p-4 print:hidden"
+      onClick={onClose}
+      role="dialog"
+    >
+      <div
+        className="flex max-h-[95dvh] w-full max-w-[1000px] flex-col overflow-hidden bg-white shadow-xl"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#dfe3db] px-3 py-2">
+          <p className="text-sm font-semibold text-[#31382f]">Comparador técnico · Matriz de viabilidad</p>
+          <button
+            aria-label="Cerrar comparador"
+            className="flex h-9 w-9 items-center justify-center text-[#465344] hover:bg-[#f5f6f3]"
+            onClick={onClose}
+            type="button"
+          >
+            <X size={16} />
+          </button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-auto">
+          <table className="w-full min-w-[560px] border-collapse text-left text-xs">
+            <thead>
+              <tr className="border-b border-[#dfe3db] align-bottom">
+                <th className="w-36 p-2 text-[10px] font-bold uppercase tracking-wider text-[#788276]">Localización</th>
+                {datos.map(({ localizacion }) => (
+                  <th className="p-2 align-top" key={localizacion.id}>
+                    <div className="relative mb-2 aspect-[4/3] w-full overflow-hidden border border-[#e1e4dd] bg-[#edf1ea]">
+                      {localizacion.fotos[0] ? (
+                        <Image alt={`Foto de ${localizacion.nombre}`} className="object-cover" fill sizes="300px" src={localizacion.fotos[0]} unoptimized />
+                      ) : (
+                        <span className="grid size-full place-items-center text-[11px] text-[#7b8179]">Sin foto</span>
+                      )}
+                    </div>
+                    <p className="text-sm font-semibold text-[#20251f]">{localizacion.nombre}</p>
+                    <p className="text-[11px] font-normal text-[#747b72]">{localizacion.direccion}</p>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {filas.map((fila) => (
+                <tr className="border-b border-[#edf0e9]" key={fila.etiqueta}>
+                  <th className="p-2 text-[11px] font-semibold text-[#596158]">{fila.etiqueta}</th>
+                  {datos.map((dato) => {
+                    const { texto, mejor } = fila.celda(dato);
+                    return (
+                      <td className={`p-2 ${mejor ? bueno : "text-[#31382f]"}`} key={dato.localizacion.id}>
+                        {texto}
+                      </td>
+                    );
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="shrink-0 border-t border-[#dfe3db] px-3 py-2 text-[10px] text-[#747b72]">
+          En verde: mejor valor entre las localizaciones comparadas. Veredicto orientativo (base de producción, gálibo, agua y plazo de permisos).
+        </p>
+      </div>
+    </div>
   );
 }
 

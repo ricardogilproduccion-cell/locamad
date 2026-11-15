@@ -28,6 +28,45 @@ interface Alerta {
 }
 
 const GALIBO_MINIMO_M = 3.5;
+
+// Estimación orientativa de tasas municipales (Ordenanza Fiscal, Ayuntamiento de Madrid).
+// Valores orientativos: contrastar con la liquidación oficial antes de presupuestar.
+type CategoriaFiscal = 1 | 2 | 3;
+type CorteCarril = 'ninguno' | 'intermitente' | 'total';
+const TASA_BASE_EXPEDIENTE_EUR = 48;
+const TARIFA_M_DIA_EUR: Record<CategoriaFiscal, number> = { 1: 1.65, 2: 1.2, 3: 0.85 };
+const ETIQUETA_CATEGORIA: Record<CategoriaFiscal, string> = {
+  1: 'Categoría 1ª - Centro / Ejes principales',
+  2: 'Categoría 2ª - Resto M-30',
+  3: 'Categoría 3ª - Exterior M-30',
+};
+// Suplemento orientativo por día de corte (no fijado en la ordenanza consultada: ajustar aquí).
+const SUPLEMENTO_CORTE_DIA_EUR: Record<CorteCarril, number> = { ninguno: 0, intermitente: 40, total: 90 };
+const ETIQUETA_CORTE: Record<CorteCarril, string> = {
+  ninguno: 'Sin corte de carril',
+  intermitente: 'Corte intermitente de carril',
+  total: 'Corte total de carril',
+};
+
+const sinTildes = (texto: string) =>
+  texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+export function categoriaFiscalPorDistrito(
+  localizacion: Pick<LocalizacionCalculadora, 'distritoBarrio' | 'esZbedepCentro'>,
+): CategoriaFiscal {
+  const distrito = sinTildes(localizacion.distritoBarrio ?? '');
+  if (
+    localizacion.esZbedepCentro ||
+    /centro|salamanca|chamberi|palacio|embajadores|cortes|justicia|universidad|\bsol\b/.test(distrito)
+  ) {
+    return 1;
+  }
+  if (/arganzuela|retiro|tetuan|chamartin/.test(distrito)) return 2;
+  return 3;
+}
+
+const formatearEuros = (valor: number) =>
+  valor.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' });
 const RESERVA_SIN_BASE_M = 25;
 
 const VEHICULOS_INICIALES: Vehiculo[] = [
@@ -48,6 +87,9 @@ export default function CalculadoraLogistica({
 }) {
   const [vehiculos, setVehiculos] = useState<Vehiculo[]>(VEHICULOS_INICIALES);
   const [localizacionId, setLocalizacionId] = useState('');
+  const [jornadas, setJornadas] = useState(1);
+  const [categoria, setCategoria] = useState<CategoriaFiscal>(2);
+  const [corte, setCorte] = useState<CorteCarril>('ninguno');
   const localizacion = localizaciones.find((l) => l.id === localizacionId) ?? null;
 
   const actualizarCantidad = (id: string, delta: number) => {
@@ -60,6 +102,12 @@ export default function CalculadoraLogistica({
   const margenSeguridad = Math.round(metrosNetos * 0.15);
   const metrosTotales = metrosNetos + margenSeguridad;
   const plazasEquivalentes = Math.ceil(metrosTotales / 5);
+
+  const tarifaMDia = TARIFA_M_DIA_EUR[categoria];
+  const tasaBase = metrosTotales > 0 ? TASA_BASE_EXPEDIENTE_EUR : 0;
+  const reservaAparcamiento = metrosTotales * tarifaMDia * jornadas;
+  const suplementoCorte = metrosTotales > 0 ? SUPLEMENTO_CORTE_DIA_EUR[corte] * jornadas : 0;
+  const totalEstimado = tasaBase + reservaAparcamiento + suplementoCorte;
 
   const alertas: Alerta[] = [];
   if (localizacion) {
@@ -166,6 +214,36 @@ export default function CalculadoraLogistica({
               </tr>
             </tbody>
           </table>
+          <table style={{ width: '60%', marginLeft: 'auto', borderCollapse: 'collapse', fontSize: 13, marginTop: 16 }}>
+            <tbody>
+              <tr>
+                <td colSpan={2} style={{ padding: '4px', fontWeight: 700 }}>
+                  Tasas municipales estimadas · {ETIQUETA_CATEGORIA[categoria]} · {jornadas} {jornadas === 1 ? 'jornada' : 'jornadas'}
+                </td>
+              </tr>
+              <tr>
+                <td style={{ padding: '4px' }}>Tasa base por expediente</td>
+                <td style={{ padding: '4px', textAlign: 'right' }}>{formatearEuros(tasaBase)}</td>
+              </tr>
+              <tr>
+                <td style={{ padding: '4px' }}>
+                  Reserva de aparcamiento ({metrosTotales} m × {formatearEuros(tarifaMDia)}/m/día × {jornadas})
+                </td>
+                <td style={{ padding: '4px', textAlign: 'right' }}>{formatearEuros(reservaAparcamiento)}</td>
+              </tr>
+              <tr>
+                <td style={{ padding: '4px' }}>Suplemento: {ETIQUETA_CORTE[corte]}</td>
+                <td style={{ padding: '4px', textAlign: 'right' }}>{formatearEuros(suplementoCorte)}</td>
+              </tr>
+              <tr style={{ borderTop: '2px solid #000', fontWeight: 700, fontSize: 15 }}>
+                <td style={{ padding: '6px 4px' }}>Presupuesto estimado</td>
+                <td style={{ padding: '6px 4px', textAlign: 'right' }}>{formatearEuros(totalEstimado)}</td>
+              </tr>
+            </tbody>
+          </table>
+          <p style={{ marginTop: 8, fontSize: 10 }}>
+            Estimación orientativa basada en tarifas de referencia; no sustituye la liquidación oficial del Ayuntamiento de Madrid.
+          </p>
           {metrosTotales > 50 && (
             <p style={{ marginTop: 16, fontSize: 11 }}>
               Atención: supera los 50 metros lineales. Requiere tramitación con mayor antelación en el Ayuntamiento de Madrid.
@@ -206,7 +284,11 @@ export default function CalculadoraLogistica({
           Vincular a localización del catálogo - opcional
           <select
             value={localizacionId}
-            onChange={(e) => setLocalizacionId(e.target.value)}
+            onChange={(e) => {
+              setLocalizacionId(e.target.value);
+              const elegida = localizaciones.find((l) => l.id === e.target.value);
+              if (elegida) setCategoria(categoriaFiscalPorDistrito(elegida));
+            }}
             className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-sm text-slate-100"
           >
             <option value="">Sin vincular</option>
@@ -235,6 +317,48 @@ export default function CalculadoraLogistica({
             {a.texto}
           </div>
         ))}
+      </div>
+
+      <div className="grid grid-cols-2 gap-2 py-2 border-b border-slate-800 print:hidden">
+        <label className="block text-xs text-slate-400">
+          Número de jornadas de ocupación (días)
+          <input
+            type="number"
+            min={1}
+            max={60}
+            value={jornadas}
+            onChange={(e) => setJornadas(Math.min(60, Math.max(1, Math.floor(Number(e.target.value)) || 1)))}
+            className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-sm text-slate-100"
+          />
+        </label>
+        <label className="block text-xs text-slate-400">
+          Categoría fiscal de la calle
+          <select
+            value={categoria}
+            onChange={(e) => setCategoria(Number(e.target.value) as CategoriaFiscal)}
+            className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-sm text-slate-100"
+          >
+            {([1, 2, 3] as CategoriaFiscal[]).map((c) => (
+              <option key={c} value={c}>
+                {ETIQUETA_CATEGORIA[c]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="col-span-2 block text-xs text-slate-400">
+          Suplemento opcional por corte de carril
+          <select
+            value={corte}
+            onChange={(e) => setCorte(e.target.value as CorteCarril)}
+            className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-sm text-slate-100"
+          >
+            {(Object.keys(ETIQUETA_CORTE) as CorteCarril[]).map((c) => (
+              <option key={c} value={c}>
+                {ETIQUETA_CORTE[c]}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
 
       <div className="divide-y divide-slate-800 my-2">
@@ -281,6 +405,30 @@ export default function CalculadoraLogistica({
         <div className="flex justify-between text-xs text-slate-400">
           <span>Equivalencia aproximada:</span>
           <span className="font-mono text-slate-300">~{plazasEquivalentes} plazas en línea</span>
+        </div>
+
+        <div className="border-t border-slate-800 pt-1.5 space-y-1">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+            Tasas municipales estimadas (orientativo)
+          </p>
+          <div className="flex justify-between text-xs text-slate-400">
+            <span>Tasa base por expediente:</span>
+            <span className="font-mono text-slate-200">{formatearEuros(tasaBase)}</span>
+          </div>
+          <div className="flex justify-between text-xs text-slate-400">
+            <span>
+              Reserva de aparcamiento ({metrosTotales} m × {formatearEuros(tarifaMDia)} × {jornadas} d):
+            </span>
+            <span className="font-mono text-slate-200">{formatearEuros(reservaAparcamiento)}</span>
+          </div>
+          <div className="flex justify-between text-xs text-slate-400">
+            <span>Suplemento por corte de carril:</span>
+            <span className="font-mono text-slate-200">{formatearEuros(suplementoCorte)}</span>
+          </div>
+          <div className="flex justify-between text-sm font-bold text-amber-400">
+            <span>Presupuesto estimado:</span>
+            <span className="font-mono">{formatearEuros(totalEstimado)}</span>
+          </div>
         </div>
 
         {metrosTotales > 50 && (

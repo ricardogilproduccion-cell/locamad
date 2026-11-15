@@ -77,3 +77,12 @@ export function urlGoogleMaps(lugar: {
 
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(partes.join(", "))}`;
 }
+
+// Vista panorámica de Street View en las coordenadas exactas.
+export function urlStreetView(latitud: number, longitud: number) {
+  return `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${latitud},${longitud}`;
+}
+
+// Visor cartográfico de la Sede Electrónica del Catastro. No se ha verificado un enlace profundo
+// con coordenadas, por lo que se abre el visor y las coordenadas se copian al portapapeles.
+export const URL_VISOR_CATASTRO = "https://www1.sedecatastro.gob.es/Cartografia/mapa.aspx";
