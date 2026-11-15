@@ -282,6 +282,18 @@ export default function ExploradorLocalizaciones({
     ],
     [localizaciones, localizacionesNuevas],
   );
+  const basesCercanas = useMemo(() => {
+    const mapa = new Map<string, { nombre: string; km: number } | null>();
+    for (const localizacion of localizacionesCatalogo) {
+      if (!localizacion.espacioBaseProd) mapa.set(localizacion.id, baseMasCercana(localizacion, localizacionesCatalogo));
+    }
+    return mapa;
+  }, [localizacionesCatalogo]);
+  const textoBaseCercana = (localizacion: Localizacion) => {
+    if (localizacion.espacioBaseProd) return null;
+    const base = basesCercanas.get(localizacion.id);
+    return base ? `Base más cercana: ${base.nombre} (~${formatearKm(base.km)})` : "Sin base de producción en el catálogo";
+  };
   const [busqueda, setBusqueda] = useState("");
   const [filtroProduccionActivo, setFiltroProduccionActivo] = useState<string | null>(null);
   const [zonaBusqueda, setZonaBusqueda] = useState("Madrid");
@@ -821,9 +833,10 @@ export default function ExploradorLocalizaciones({
           <button
             className="hidden sm:flex h-9 max-w-[260px] shrink-0 items-center gap-1.5 bg-[#315d48] px-3 text-left text-[10px] font-semibold leading-tight text-white transition-colors hover:bg-[#244b39] disabled:cursor-not-allowed disabled:opacity-50 sm:gap-2 sm:text-xs"
             onClick={() => {
-              const seleccionadas = localizacionesCatalogo.filter((localizacion) =>
-                localizacionesSeleccionadas.includes(localizacion.id),
-              );
+              // Respeta el orden en que se marcaron los checkboxes.
+              const seleccionadas = localizacionesSeleccionadas
+                .map((id) => localizacionesCatalogo.find((localizacion) => localizacion.id === id))
+                .filter((localizacion): localizacion is Localizacion => Boolean(localizacion));
               if (seleccionadas.length === 0) {
                 setNotificacion("Marca al menos una localización en el listado para generar el dossier.");
                 return;
@@ -1295,6 +1308,12 @@ export default function ExploradorLocalizaciones({
                             <Check size={13} className="text-[#568365]" />
                             {localizacion.tomaAgua ? "Agua disp." : "Sin agua"}
                           </span>
+                          {textoBaseCercana(localizacion) && (
+                            <span className="col-span-2 flex items-center gap-1.5 text-[11px] text-[#596158] sm:col-span-4">
+                              <Route size={13} className="shrink-0 text-[#697d69]" />
+                              <span className="min-w-0 truncate">{textoBaseCercana(localizacion)}</span>
+                            </span>
+                          )}
                         </span>
 
                         <div className="mt-3 flex flex-wrap items-center gap-1.5">
@@ -1484,6 +1503,9 @@ export default function ExploradorLocalizaciones({
                   <Detail icon={<Droplets size={14} />} label="Toma de agua" value={localizacionActiva.tomaAgua ? "Disponible" : "No disponible"} />
                   <Detail icon={<Check size={14} />} label="Aseos" value={localizacionActiva.aseosDisponibles ? "Disponibles" : "No disponibles"} />
                   <Detail icon={<Building2 size={14} />} label="Base de producción" value={localizacionActiva.espacioBaseProd ? "Disponible" : "No disponible"} />
+                  {textoBaseCercana(localizacionActiva) && (
+                    <Detail icon={<Route size={14} />} label="Proximidad de base" value={textoBaseCercana(localizacionActiva)} />
+                  )}
                   <Detail label="Aparcamiento SER" value={aparcamientoLabel[localizacionActiva.aparcamientoSer] ?? localizacionActiva.aparcamientoSer} />
                 </dl>
                 
@@ -2059,6 +2081,33 @@ function CarruselFotos({ fotos, nombre }: { fotos: string[]; nombre: string }) {
   );
 }
 
+type PuntoGeo = { latitud: number; longitud: number };
+
+// Distancia haversine en km con factor urbano 1,3x (trayecto urbano estimado).
+const FACTOR_URBANO = 1.3;
+function distanciaUrbanaKm(a: PuntoGeo, b: PuntoGeo) {
+  const radio = 6371;
+  const aRad = (grados: number) => (grados * Math.PI) / 180;
+  const dLat = aRad(b.latitud - a.latitud);
+  const dLng = aRad(b.longitud - a.longitud);
+  const h =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(aRad(a.latitud)) * Math.cos(aRad(b.latitud)) * Math.sin(dLng / 2) ** 2;
+  return 2 * radio * Math.asin(Math.min(1, Math.sqrt(h))) * FACTOR_URBANO;
+}
+
+const formatearKm = (km: number) => `${km.toFixed(1).replace(".", ",")} km`;
+
+function baseMasCercana(localizacion: Localizacion, catalogo: Localizacion[]) {
+  let mejor: { nombre: string; km: number } | null = null;
+  for (const candidata of catalogo) {
+    if (!candidata.espacioBaseProd || candidata.id === localizacion.id) continue;
+    const km = distanciaUrbanaKm(localizacion, candidata);
+    if (!mejor || km < mejor.km) mejor = { nombre: candidata.nombre, km };
+  }
+  return mejor;
+}
+
 interface RequisitoTramitacion {
   clave: string;
   plazo: string;
@@ -2181,6 +2230,12 @@ function DossierScouting({
     year: "numeric",
   });
   const totalZbedep = localizaciones.filter((localizacion) => localizacion.esZbedepCentro).length;
+  const tramos = localizaciones.slice(1).map((destino, i) => ({
+    desde: localizaciones[i].nombre,
+    hasta: destino.nombre,
+    km: distanciaUrbanaKm(localizaciones[i], destino),
+  }));
+  const totalKm = tramos.reduce((suma, tramo) => suma + tramo.km, 0);
 
   return (
     <main className="locamad-dossier-print">
@@ -2202,6 +2257,22 @@ function DossierScouting({
             <span>En ZBEDEP Centro</span>
           </div>
         </div>
+        {tramos.length > 0 && (
+          <div className="locamad-dossier-route">
+            <h3>Logística entre sets</h3>
+            <p className="locamad-dossier-route-total">
+              Distancia total aproximada: {formatearKm(totalKm)} <span>(trayecto urbano estimado, en el orden de selección)</span>
+            </p>
+            <ol>
+              {tramos.map((tramo, i) => (
+                <li key={i}>
+                  <span>{tramo.desde} → {tramo.hasta}</span>
+                  <strong>{formatearKm(tramo.km)}</strong>
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
         <p>Generado el {generado}</p>
         <footer>LocaMad · Fichas técnicas y datos para scouting</footer>
       </section>
