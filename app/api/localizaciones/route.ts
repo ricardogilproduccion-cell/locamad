@@ -2,6 +2,7 @@ import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/auth";
 import { puedeGestionarLocalizaciones } from "@/lib/roles";
 import { prisma } from "@/lib/prisma";
+import { detectarZbedepCentro } from "@/lib/zbedep";
 
 const localizacionSelect = {
   id: true,
@@ -186,6 +187,8 @@ export async function POST(request: Request) {
         latitud,
         longitud,
         titularidad: "Por confirmar",
+        estado: "PROPUESTA",
+        esZbedepCentro: detectarZbedepCentro({ direccion, distritoBarrio, municipio, latitud, longitud }),
       },
       select: localizacionSelect,
     });

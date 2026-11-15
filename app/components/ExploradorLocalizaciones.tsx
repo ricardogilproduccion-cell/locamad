@@ -190,6 +190,21 @@ const estadoLabel: Record<string, string> = {
   CONTRATADA: "Contratada",
 };
 
+const CLAVE_ALMACEN = "locamad-explorador-v1";
+
+interface AlmacenLocal {
+  estados: Record<string, string>;
+  notas: Record<string, string>;
+  nuevas: Localizacion[];
+  seleccion: string[];
+}
+
+const esMapaDeTexto = (valor: unknown): valor is Record<string, string> =>
+  typeof valor === "object" &&
+  valor !== null &&
+  !Array.isArray(valor) &&
+  Object.values(valor).every((item) => typeof item === "string");
+
 const estadosEditables = ["PROPUESTA", "APROBADA", "PENDIENTE", "DESCARTADA"] as const;
 
 function colorEstadoLocalizacion(estado: string) {
@@ -342,7 +357,78 @@ export default function ExploradorLocalizaciones({
   const [notificacion, setNotificacion] = useState("");
   const [proyectoActivoId, setProyectoActivoId] = useState("todos");
   const [localizacionesSeleccionadas, setLocalizacionesSeleccionadas] = useState<string[]>([]);
+  const [almacenCargado, setAlmacenCargado] = useState(false);
   const [dossierLocalizaciones, setDossierLocalizaciones] = useState<Localizacion[] | null>(null);
+
+  // Restaura los cambios guardados en este navegador (solo en cliente, tras hidratar).
+  useEffect(() => {
+    try {
+      const bruto = window.localStorage.getItem(CLAVE_ALMACEN);
+      if (bruto) {
+        const datos = JSON.parse(bruto) as Partial<AlmacenLocal>;
+        if (esMapaDeTexto(datos.estados)) setEstadosLocales(datos.estados);
+        if (esMapaDeTexto(datos.notas)) setNotasJefatura(datos.notas);
+        if (
+          Array.isArray(datos.nuevas) &&
+          datos.nuevas.every((item) => typeof item?.id === "string" && typeof item?.nombre === "string")
+        ) {
+          setLocalizacionesNuevas(datos.nuevas);
+        }
+        if (Array.isArray(datos.seleccion) && datos.seleccion.every((id) => typeof id === "string")) {
+          setLocalizacionesSeleccionadas(datos.seleccion);
+        }
+      }
+    } catch {
+      // Almacenamiento no disponible o datos corruptos: se arranca con el catálogo por defecto.
+    }
+    setAlmacenCargado(true);
+  }, []);
+
+  useEffect(() => {
+    if (!almacenCargado) return;
+    try {
+      const datos: AlmacenLocal = {
+        estados: estadosLocales,
+        notas: notasJefatura,
+        nuevas: localizacionesNuevas,
+        seleccion: localizacionesSeleccionadas,
+      };
+      window.localStorage.setItem(CLAVE_ALMACEN, JSON.stringify(datos));
+    } catch {
+      // Cuota llena o almacenamiento bloqueado: se ignora.
+    }
+  }, [almacenCargado, estadosLocales, notasJefatura, localizacionesNuevas, localizacionesSeleccionadas]);
+
+  // Descarta de la selección restaurada las localizaciones que ya no existen en el catálogo.
+  useEffect(() => {
+    if (!almacenCargado) return;
+    setLocalizacionesSeleccionadas((actuales) => {
+      const validas = actuales.filter((id) => localizacionesCatalogo.some((localizacion) => localizacion.id === id));
+      return validas.length === actuales.length ? actuales : validas;
+    });
+  }, [almacenCargado, localizacionesCatalogo]);
+
+  const restaurarCatalogoOriginal = () => {
+    if (
+      !window.confirm(
+        "¿Restaurar el catálogo original? Se borrarán los estados, notas, selección y localizaciones guardados en este navegador.",
+      )
+    ) {
+      return;
+    }
+    try {
+      window.localStorage.removeItem(CLAVE_ALMACEN);
+    } catch {
+      // Se ignora.
+    }
+    setEstadosLocales({});
+    setNotasJefatura({});
+    setLocalizacionesNuevas([]);
+    setLocalizacionesSeleccionadas([]);
+    setIdsAñadidos([]);
+    setLocalizacionActivaId(null);
+    setNotificacion("Catálogo original restaurado.");
+  };
   const secuenciaBusqueda = useRef(0);
   const localizacionEnfocadaRef = useRef<string | null>(null);
 
@@ -742,69 +828,100 @@ export default function ExploradorLocalizaciones({
         : "border-[#dfe3db] bg-white text-[#667064] hover:border-[#aeb9aa]"
     }`;
 
-  const descargarCsvProyecto = () => {
-    if (proyectoActivoId === "todos") return;
+  const descargarCsv = () => {
+    const porId = new Map(localizacionesCatalogo.map((localizacion) => [localizacion.id, localizacion]));
+    const seleccionadas = localizacionesSeleccionadas
+      .map((id) => porId.get(id))
+      .filter((localizacion): localizacion is Localizacion => Boolean(localizacion));
+    const origen = seleccionadas.length > 0 ? seleccionadas : filtradas;
+    if (origen.length === 0) {
+      setNotificacion("No hay localizaciones para exportar.");
+      return;
+    }
 
     const escaparCelda = (valor: string | number | null | undefined) => {
-      const texto = String(valor ?? "");
+      let texto = typeof valor === "number" ? String(valor).replace(".", ",") : String(valor ?? "");
+      // Evita que Excel interprete celdas de texto como fórmulas.
+      if (typeof valor === "string" && /^[=+\-@]/.test(texto)) texto = `'${texto}`;
       return /[;"\r\n]/.test(texto) ? `"${texto.replace(/"/g, '""')}"` : texto;
     };
+
     const filas: (string | number | null | undefined)[][] = [
       [
+        "ID",
         "Nombre",
-        "Tipo",
+        "Estado",
+        "Orden en Dossier",
+        "Distrito",
         "Dirección",
-        "Municipio/Distrito",
-        "Estado de rodaje",
+        "Categoría",
+        "ZBEDEP Centro",
         "Potencia (kW)",
         "Gálibo (m)",
+        "Base de producción",
+        "Base más cercana",
+        "Distancia a base (km)",
+        "Toma de agua",
+        "Plazo estimado de permisos municipales",
+        "Notas de jefatura",
         "Tipo SER",
         "ZBE",
-        "Base de producción",
         "Contacto",
         "Teléfono",
+        "Estado en proyecto",
         "Notas de producción",
       ],
-      ...localizacionesCatalogo
-        .filter((localizacion) =>
-          localizacion.asignaciones.some((asignacion) => asignacion.proyectoId === proyectoActivoId),
-        )
-        .map((localizacion) => {
-          const asignacion = localizacion.asignaciones.find(
-            (item) => item.proyectoId === proyectoActivoId,
-          );
-          return [
-            localizacion.nombre,
-            localizacion.tipoEspacio,
-            localizacion.direccion,
-            [localizacion.municipio, localizacion.distritoBarrio].filter(Boolean).join(" / "),
-            asignacion ? estadoProyectoLabel[asignacion.estadoScouting] ?? asignacion.estadoScouting : "",
-            localizacion.potenciaElectricaKw,
-            localizacion.galiboCamionesM,
-            localizacion.aparcamientoSer === "LIBRE"
-              ? "No SER"
-              : aparcamientoLabel[localizacion.aparcamientoSer] ?? localizacion.aparcamientoSer,
-            localizacion.esZbe ? "Sí" : "No",
-            localizacion.espacioBaseProd ? "Sí" : "No",
-            localizacion.contactos.map((contacto) => contacto.nombre).join(", "),
-            localizacion.contactos.map((contacto) => contacto.telefono).filter(Boolean).join(", "),
-            asignacion?.notasProduccion,
-          ];
-        }),
+      ...origen.map((localizacion) => {
+        const posicion = localizacionesSeleccionadas.indexOf(localizacion.id);
+        const base = localizacion.espacioBaseProd ? null : basesCercanas.get(localizacion.id);
+        const { antelacionDias } = calcularTramitacionMunicipal(localizacion);
+        const asignacion =
+          proyectoActivoId === "todos"
+            ? undefined
+            : localizacion.asignaciones.find((item) => item.proyectoId === proyectoActivoId);
+        return [
+          `LOC-${String(localizacionesCatalogo.indexOf(localizacion) + 1).padStart(3, "0")}`,
+          localizacion.nombre,
+          estadoLabel[estadoActual(localizacion)] ?? estadoActual(localizacion),
+          posicion >= 0 ? posicion + 1 : "",
+          localizacion.distritoBarrio || localizacion.municipio,
+          localizacion.direccion,
+          [localizacion.tipoEspacio, localizacion.estilo].filter(Boolean).join(" · "),
+          localizacion.esZbedepCentro ? "Sí" : "No",
+          localizacion.potenciaElectricaKw,
+          localizacion.galiboCamionesM,
+          localizacion.espacioBaseProd ? "Sí" : "No",
+          localizacion.espacioBaseProd ? "Base propia" : base?.nombre ?? "Sin base en catálogo",
+          base ? base.km.toFixed(1).replace(".", ",") : "",
+          localizacion.tomaAgua ? "Sí" : "No",
+          antelacionDias > 0 ? `${antelacionDias} días hábiles` : "Sin plazo obligatorio",
+          notasJefatura[localizacion.id] ?? "",
+          localizacion.aparcamientoSer === "LIBRE"
+            ? "No SER"
+            : aparcamientoLabel[localizacion.aparcamientoSer] ?? localizacion.aparcamientoSer,
+          localizacion.esZbe ? "Sí" : "No",
+          localizacion.contactos.map((contacto) => contacto.nombre).join(", "),
+          localizacion.contactos.map((contacto) => contacto.telefono).filter(Boolean).join(", "),
+          asignacion ? estadoProyectoLabel[asignacion.estadoScouting] ?? asignacion.estadoScouting : "",
+          asignacion?.notasProduccion ?? "",
+        ];
+      }),
     ];
+
+    // BOM UTF-8 + separador ";" para que Excel (es-ES) muestre tildes, eñes y columnas.
     const contenido = `\uFEFF${filas.map((fila) => fila.map(escaparCelda).join(";")).join("\r\n")}`;
     const blob = new Blob([contenido], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const enlace = document.createElement("a");
     const proyecto = proyectos.find((item) => item.id === proyectoActivoId);
-    const nombreArchivo = (proyecto?.nombre ?? "proyecto")
+    const nombreArchivo = (proyecto?.nombre ?? "catalogo")
       .normalize("NFD")
       .replace(/[\u0300-\u036f]/g, "")
       .replace(/[^a-zA-Z0-9]+/g, "-")
       .replace(/^-|-$/g, "")
       .toLowerCase();
     enlace.href = url;
-    enlace.download = `localizaciones-${nombreArchivo || "proyecto"}.csv`;
+    enlace.download = `localizaciones-${nombreArchivo || "catalogo"}-${new Date().toISOString().slice(0, 10)}.csv`;
     enlace.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
@@ -859,9 +976,12 @@ export default function ExploradorLocalizaciones({
           <button
             aria-label="Descargar CSV"
             className="hidden sm:flex h-9 items-center gap-1.5 whitespace-nowrap border border-[#dfe3db] bg-white px-2.5 text-[11px] font-semibold text-[#465344] transition-colors hover:bg-[#f5f6f3] disabled:cursor-not-allowed disabled:opacity-45 sm:gap-2 sm:px-3 sm:text-xs"
-            disabled={proyectoActivoId === "todos"}
-            onClick={descargarCsvProyecto}
-            title={proyectoActivoId === "todos" ? "Selecciona un proyecto para exportar" : "Descargar localizaciones del proyecto"}
+            onClick={descargarCsv}
+            title={
+              localizacionesSeleccionadas.length > 0
+                ? `Descargar las ${localizacionesSeleccionadas.length} localizaciones seleccionadas`
+                : `Descargar las ${filtradas.length} localizaciones filtradas`
+            }
             type="button"
           >
             <Download size={15} /> Descargar CSV
@@ -1196,8 +1316,8 @@ export default function ExploradorLocalizaciones({
                               onClick={() => void añadirAlCatalogo(lugar)}
                               type="button"
                             >
-                              {guardando ? <LoaderCircle className="animate-spin" size={13} /> : añadido ? <Check size={13} /> : <Plus size={13} />}
-                              {guardando ? "Guardando..." : añadido ? "En tu catálogo" : "Añadir a mi catálogo"}
+                              {guardando ? <LoaderCircle className="animate-spin" size={13} /> : añadido ? <Check size={13} /> : null}
+                              {guardando ? "Guardando..." : añadido ? "En tu catálogo" : "+ Guardar en mi catálogo"}
                             </button>
                           </div>
                           {erroresGuardado[lugar.id] && (
@@ -1424,6 +1544,15 @@ export default function ExploradorLocalizaciones({
                 </div>
               )
             )}
+          </div>
+          <div className="shrink-0 border-t border-[#e3e6df] px-5 py-2 text-right sm:px-7">
+            <button
+              className="text-[10px] font-medium text-[#8a9188] underline-offset-2 transition-colors hover:text-[#a33c32] hover:underline"
+              onClick={restaurarCatalogoOriginal}
+              type="button"
+            >
+              Restaurar catálogo original
+            </button>
           </div>
         </section>
 
