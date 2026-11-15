@@ -693,3 +693,11 @@ body {
     break-inside: avoid;
   }
 }
+
+/* Tooltips de las capas de rodaje del mapa */
+.locamad-capa-tooltip {
+  max-width: 260px;
+  white-space: normal;
+  font-size: 11px;
+  line-height: 1.35;
+}

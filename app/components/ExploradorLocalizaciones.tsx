@@ -2004,6 +2004,7 @@ export default function ExploradorLocalizaciones({
               onSelect={seleccionarLocalizacion}
               onFocus={enfocarLocalizacion}
               onPinSelect={seleccionarPinMapa}
+              rutaIds={localizacionesSeleccionadas}
             />
           </div>
         </section>

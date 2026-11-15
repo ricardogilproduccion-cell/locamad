@@ -23,6 +23,7 @@ interface MapaLocalizacionesClienteProps {
   onSelect: (id: string) => void;
   onFocus: (id: string) => void;
   onPinSelect: (id: string) => void;
+  rutaIds?: string[];
 }
 
 const MapaLocalizaciones = dynamic(() => import("./MapaLocalizaciones"), {
@@ -42,6 +43,7 @@ export default function MapaLocalizacionesCliente({
   onSelect,
   onFocus,
   onPinSelect,
+  rutaIds,
 }: MapaLocalizacionesClienteProps) {
   return (
     <MapaLocalizaciones
@@ -52,6 +54,7 @@ export default function MapaLocalizacionesCliente({
       onSelect={onSelect}
       onFocus={onFocus}
       onPinSelect={onPinSelect}
+      rutaIds={rutaIds}
     />
   );
 }

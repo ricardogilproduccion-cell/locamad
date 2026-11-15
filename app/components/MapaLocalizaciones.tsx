@@ -1,8 +1,25 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import {
+  ANILLO_M30,
+  PERIMETRO_ZBEDEP_CENTRO,
+  TEXTO_M30,
+  TEXTO_PARQUES,
+  TEXTO_ZBEDEP,
+  ZONAS_VERDES,
+} from '@/lib/capas-madrid';
+
+type IdCapa = 'zbedep' | 'm30' | 'parques' | 'ruta';
+
+const CAPAS: ReadonlyArray<{ id: IdCapa; etiqueta: string; color: string }> = [
+  { id: 'zbedep', etiqueta: 'Perímetro ZBEDEP Distrito Centro', color: '#c0392b' },
+  { id: 'm30', etiqueta: 'Anillo M-30 / Zona SER Fiscal', color: '#4f46e5' },
+  { id: 'parques', etiqueta: 'Parques Históricos y Patrimonio', color: '#2e8b57' },
+  { id: 'ruta', etiqueta: 'Ruta de Scouting / Dossier', color: '#1769aa' },
+];
 
 interface LocalizacionMapProps {
   id: string;
@@ -25,7 +42,9 @@ export default function MapaLocalizaciones({
   onSelect,
   onFocus,
   onPinSelect,
+  rutaIds = [],
 }: {
+  rutaIds?: string[];
   items: LocalizacionMapProps[];
   activeId: string | null;
   focusedId: string | null;
@@ -38,6 +57,14 @@ export default function MapaLocalizaciones({
   const mapInstanceRef = useRef<L.Map | null>(null);
   const markerLayerRef = useRef<L.LayerGroup | null>(null);
   const markersRef = useRef(new Map<string, L.Marker>());
+  const capasRef = useRef<Partial<Record<IdCapa, L.LayerGroup>>>({});
+  const [capasActivas, setCapasActivas] = useState<Record<IdCapa, boolean>>({
+    zbedep: true,
+    m30: false,
+    parques: false,
+    ruta: true,
+  });
+  const [panelAbierto, setPanelAbierto] = useState(() => typeof window === 'undefined' || window.innerWidth >= 1024);
 
   useEffect(() => {
     if (!mapContainerRef.current || mapInstanceRef.current) return;
@@ -46,6 +73,48 @@ export default function MapaLocalizaciones({
     const map = L.map(mapContainerRef.current).setView([40.4168, -3.7038], 11);
     mapInstanceRef.current = map;
     markerLayerRef.current = L.layerGroup().addTo(map);
+
+    const zbedep = L.layerGroup([
+      L.polygon(PERIMETRO_ZBEDEP_CENTRO, {
+        color: '#b23a2b',
+        weight: 2,
+        fillColor: '#d9534f',
+        fillOpacity: 0.18,
+      }).bindTooltip(TEXTO_ZBEDEP, { sticky: true, className: 'locamad-capa-tooltip' }),
+    ]);
+
+    const m30 = L.layerGroup([
+      L.polygon(ANILLO_M30, { interactive: false, stroke: false, fillColor: '#6366f1', fillOpacity: 0.04 }),
+      L.polygon(ANILLO_M30, { color: '#4f46e5', weight: 3, opacity: 0.7, dashArray: '10 8', fill: false }).bindTooltip(
+        TEXTO_M30,
+        { sticky: true, className: 'locamad-capa-tooltip' },
+      ),
+    ]);
+
+    const parques = L.layerGroup();
+    ZONAS_VERDES.forEach((zona) => {
+      const estilo: L.PathOptions = { color: '#1f7a45', weight: 2, fillColor: '#2e8b57', fillOpacity: 0.3 };
+      let figura: L.Path;
+      if (zona.tipo === 'circulo' && zona.centro) {
+        figura = L.circle(zona.centro, { ...estilo, radius: zona.radioM ?? 300 });
+      } else if (zona.tipo === 'linea' && zona.puntos) {
+        figura = L.polyline(zona.puntos, { color: '#2e8b57', weight: 12, opacity: 0.45, lineCap: 'round' });
+      } else {
+        figura = L.polygon(zona.puntos ?? [], estilo);
+      }
+      const popup = document.createElement('div');
+      popup.style.maxWidth = '220px';
+      const titulo = document.createElement('strong');
+      titulo.textContent = zona.nombre;
+      const texto = document.createElement('p');
+      texto.style.cssText = 'margin:4px 0 0;font-size:11px;color:#3f4a3d';
+      texto.textContent = TEXTO_PARQUES;
+      popup.append(titulo, texto);
+      figura.bindPopup(popup).bindTooltip(zona.nombre, { sticky: true, className: 'locamad-capa-tooltip' });
+      figura.addTo(parques);
+    });
+
+    capasRef.current = { zbedep, m30, parques, ruta: L.layerGroup() };
 
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap contributors',
@@ -56,8 +125,53 @@ export default function MapaLocalizaciones({
       map.remove();
       mapInstanceRef.current = null;
       markerLayerRef.current = null;
+      capasRef.current = {};
     };
   }, []);
+
+  // Activar / desactivar capas de rodaje.
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map) return;
+    (Object.keys(capasActivas) as IdCapa[]).forEach((id) => {
+      const capa = capasRef.current[id];
+      if (!capa) return;
+      if (capasActivas[id]) {
+        if (!map.hasLayer(capa)) capa.addTo(map);
+      } else if (map.hasLayer(capa)) {
+        map.removeLayer(capa);
+      }
+    });
+  }, [capasActivas]);
+
+  // Ruta de scouting: línea discontinua con el orden exacto de selección y números junto a cada marcador.
+  useEffect(() => {
+    const capa = capasRef.current.ruta;
+    if (!capa) return;
+    capa.clearLayers();
+    const puntos = rutaIds.flatMap((id, indice) => {
+      const item = items.find((candidato) => candidato.id === id);
+      return item ? [{ orden: indice + 1, posicion: [item.latitud, item.longitud] as L.LatLngTuple }] : [];
+    });
+    if (puntos.length < 2) return;
+    L.polyline(
+      puntos.map((punto) => punto.posicion),
+      { color: '#1769aa', weight: 3, opacity: 0.85, dashArray: '9 8', interactive: false },
+    ).addTo(capa);
+    puntos.forEach(({ orden, posicion }) => {
+      L.marker(posicion, {
+        interactive: false,
+        keyboard: false,
+        zIndexOffset: 1000,
+        icon: L.divIcon({
+          className: 'locamad-ruta-numero',
+          html: `<span style="display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:#1769aa;color:#fff;border:2px solid #fff;font:700 11px Arial,sans-serif;box-shadow:0 1px 4px #0006">${orden}</span>`,
+          iconSize: [20, 20],
+          iconAnchor: [-2, 44],
+        }),
+      }).addTo(capa);
+    });
+  }, [items, rutaIds]);
 
   useEffect(() => {
     const map = mapInstanceRef.current;
@@ -172,9 +286,42 @@ export default function MapaLocalizaciones({
   }, [activeId, focusedId, focusRequest, items, onFocus, onPinSelect, onSelect]);
 
   return (
-    <div
-      ref={mapContainerRef}
-      className="z-0 h-full min-h-0 w-full rounded-xl border border-slate-200 shadow-inner"
-    />
+    <div className="relative h-full min-h-0 w-full">
+      <div
+        ref={mapContainerRef}
+        className="z-0 h-full min-h-0 w-full rounded-xl border border-slate-200 shadow-inner"
+      />
+      <div className="absolute right-3 top-3 z-[1000] w-56 border border-[#dfe2db] bg-white/95 shadow-md backdrop-blur-sm lg:right-[5rem]">
+        <button
+          aria-expanded={panelAbierto}
+          className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-[11px] font-bold uppercase tracking-[0.08em] text-[#31382f]"
+          onClick={() => setPanelAbierto((abierto) => !abierto)}
+          type="button"
+        >
+          Capas de Rodaje (Madrid)
+          <span aria-hidden="true">{panelAbierto ? '▴' : '▾'}</span>
+        </button>
+        {panelAbierto && (
+          <ul className="space-y-0.5 border-t border-[#edf0e9] px-3 py-2">
+            {CAPAS.map((capa) => (
+              <li key={capa.id}>
+                <label className="flex cursor-pointer items-center gap-2 py-1 text-[11px] text-[#31382f]">
+                  <input
+                    checked={capasActivas[capa.id]}
+                    className="size-3.5"
+                    onChange={() => setCapasActivas((actuales) => ({ ...actuales, [capa.id]: !actuales[capa.id] }))}
+                    style={{ accentColor: capa.color }}
+                    type="checkbox"
+                  />
+                  <span aria-hidden="true" className="size-2.5 shrink-0 rounded-sm" style={{ background: capa.color }} />
+                  {capa.etiqueta}
+                </label>
+              </li>
+            ))}
+            <li className="pt-1 text-[9px] leading-3 text-[#7b8179]">Trazados aproximados; no sustituyen a la cartografía oficial.</li>
+          </ul>
+        )}
+      </div>
+    </div>
   );
 }
