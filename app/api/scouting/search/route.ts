@@ -1,3 +1,5 @@
+import { direccionDesdeNominatim } from "@/lib/direccion";
+
 interface NominatimPlace {
   osm_type: string;
   osm_id: number;
@@ -61,6 +63,7 @@ export async function GET(request: Request) {
   url.searchParams.set("addressdetails", "1");
   url.searchParams.set("limit", "8");
   url.searchParams.set("countrycodes", "es");
+  url.searchParams.set("accept-language", "es");
 
   try {
     const response = await fetch(url, {
@@ -96,27 +99,20 @@ export async function GET(request: Request) {
           (!("name" in place) || typeof place.name === "string") &&
           (!("address" in place) || esRegistroDeCadenas(place.address)),
       )
-      .map((place) => ({
-        id: `${place.osm_type}-${place.osm_id}`,
-        nombre: place.name?.trim() || place.display_name.split(",")[0].trim(),
-        direccion: place.display_name,
-        lat: Number(place.lat),
-        lng: Number(place.lon),
-        municipio:
-          place.address?.city ??
-          place.address?.town ??
-          place.address?.village ??
-          place.address?.municipality ??
-          zone,
-        distritoBarrio:
-          place.address?.city_district ??
-          place.address?.suburb ??
-          place.address?.borough ??
-          place.address?.neighbourhood ??
-          place.address?.quarter ??
-          null,
-        tipoEspacio: inferirTipoEspacio(query),
-      }))
+      .map((place) => {
+        const postal = direccionDesdeNominatim(place.address, zone);
+        return {
+          id: `${place.osm_type}-${place.osm_id}`,
+          nombre: place.name?.trim() || place.display_name.split(",")[0].trim(),
+          direccion: postal.direccion,
+          sinCalle: postal.sinCalle,
+          lat: Number(place.lat),
+          lng: Number(place.lon),
+          municipio: postal.municipio,
+          distritoBarrio: postal.distritoBarrio,
+          tipoEspacio: inferirTipoEspacio(query),
+        };
+      })
       .filter(
         (place) =>
           place.nombre.length > 0 &&

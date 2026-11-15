@@ -3,6 +3,7 @@ import { authOptions } from "@/auth";
 import { puedeGestionarLocalizaciones } from "@/lib/roles";
 import { prisma } from "@/lib/prisma";
 import { detectarZbedepCentro } from "@/lib/zbedep";
+import { direccionDesdeNominatim, esDireccionDeCoordenadas } from "@/lib/direccion";
 
 const localizacionSelect = {
   id: true,
@@ -110,6 +111,35 @@ export async function GET(request: Request) {
   }
 }
 
+// Geocodificación inversa (Nominatim) para rellenar calle y distrito reales.
+async function geocodificacionInversa(latitud: number, longitud: number) {
+  try {
+    const url = new URL("https://nominatim.openstreetmap.org/reverse");
+    url.searchParams.set("format", "jsonv2");
+    url.searchParams.set("lat", String(latitud));
+    url.searchParams.set("lon", String(longitud));
+    url.searchParams.set("zoom", "18");
+    url.searchParams.set("addressdetails", "1");
+    url.searchParams.set("accept-language", "es");
+    const response = await fetch(url, {
+      headers: { Accept: "application/json", "User-Agent": "LocaMad/0.1.0 (location scouting search)" },
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok) return null;
+    const body: unknown = await response.json();
+    const address = (body as { address?: unknown } | null)?.address;
+    if (typeof address !== "object" || address === null) return null;
+    const registro = Object.fromEntries(
+      Object.entries(address).filter(([, valor]) => typeof valor === "string"),
+    ) as Record<string, string>;
+    const resultado = direccionDesdeNominatim(registro);
+    return resultado.sinCalle ? null : resultado;
+  } catch {
+    return null;
+  }
+}
+
 export async function POST(request: Request) {
   const session = await getServerSession(authOptions);
   if (!session) {
@@ -132,15 +162,15 @@ export async function POST(request: Request) {
 
   const data = payload as Record<string, unknown>;
   const nombre = typeof data.nombre === "string" ? data.nombre.trim() : "";
-  const direccion = typeof data.direccion === "string" ? data.direccion.trim() : "";
-  const municipio = typeof data.municipio === "string" ? data.municipio.trim() : "";
+  let direccion = typeof data.direccion === "string" ? data.direccion.trim() : "";
+  let municipio = typeof data.municipio === "string" ? data.municipio.trim() : "";
   const tipoEspacio =
     data.tipoEspacio === undefined
       ? "Exterior"
       : typeof data.tipoEspacio === "string"
         ? data.tipoEspacio.trim()
         : "";
-  const distritoBarrio =
+  let distritoBarrio =
     typeof data.distritoBarrio === "string" ? data.distritoBarrio.trim() : null;
   const latitud = data.latitud;
   const longitud = data.longitud;
@@ -167,6 +197,16 @@ export async function POST(request: Request) {
     longitud > 180
   ) {
     return Response.json({ error: "Nombre, dirección, zona y coordenadas deben ser válidos." }, { status: 400 });
+  }
+
+  // Sin calle en la respuesta inicial (o dirección con coordenadas crudas): se completa con reverse geocoding.
+  if (data.sinCalle === true || esDireccionDeCoordenadas(direccion)) {
+    const inversa = await geocodificacionInversa(latitud, longitud);
+    if (inversa) {
+      direccion = inversa.direccion;
+      municipio = inversa.municipio || municipio;
+      distritoBarrio = inversa.distritoBarrio ?? distritoBarrio;
+    }
   }
 
   try {

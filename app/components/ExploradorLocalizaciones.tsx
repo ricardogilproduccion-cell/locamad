@@ -14,6 +14,7 @@ import Image from "next/image";
 import { createPortal } from "react-dom";
 import { signOut } from "next-auth/react";
 import * as SunCalc from "suncalc";
+import { urlGoogleMaps } from "@/lib/direccion";
 import { nombreRol, puedeGestionarLocalizaciones } from "@/lib/roles";
 import {
   ArrowUpRight,
@@ -138,6 +139,7 @@ interface Localizacion {
 
 interface ResultadoInternet {
   id: string;
+  sinCalle?: boolean;
   nombre: string;
   direccion: string;
   lat: number;
@@ -546,6 +548,7 @@ export default function ExploradorLocalizaciones({
           direccion: lugar.direccion,
           municipio: lugar.municipio || zonaBusqueda.trim() || "Madrid",
           distritoBarrio: lugar.distritoBarrio,
+          sinCalle: lugar.sinCalle === true,
           tipoEspacio: lugar.tipoEspacio,
           latitud: lugar.lat,
           longitud: lugar.lng,
@@ -1291,7 +1294,13 @@ export default function ExploradorLocalizaciones({
                     {resultadosInternet.map((lugar) => {
                       const añadido = idsAñadidos.includes(lugar.id);
                       const guardando = idsGuardando.includes(lugar.id);
-                      const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${lugar.lat},${lugar.lng}`;
+                      const mapsUrl = urlGoogleMaps({
+                        nombre: lugar.nombre,
+                        direccion: lugar.direccion,
+                        municipio: lugar.municipio,
+                        latitud: lugar.lat,
+                        longitud: lugar.lng,
+                      });
                       return (
                         <li className="border-t border-[#edf0e9] pt-2" key={lugar.id}>
                           <p className="text-xs font-semibold text-[#30382f]">{lugar.nombre}</p>
@@ -2768,7 +2777,7 @@ function DossierScouting({
 
             <h3>Coordenadas y scouting solar</h3>
             <div className="locamad-dossier-links">
-              <a href={`https://www.google.com/maps/search/?api=1&query=${localizacion.latitud},${localizacion.longitud}`}>
+              <a href={urlGoogleMaps(localizacion)}>
                 Abrir en Google Maps
               </a>
               <a href={`https://app.photoephemeris.com/?ll=${localizacion.latitud},${localizacion.longitud}`}>
