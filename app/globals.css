@@ -51,6 +51,10 @@ body {
   }
 }
 
+.locamad-calc-print {
+  display: none;
+}
+
 .locamad-dossier-print {
   position: fixed;
   top: 0;
@@ -125,6 +129,26 @@ body {
 
   body:has(.locamad-dossier-print) .locamad-detail-overlay {
     display: none !important;
+  }
+
+  /* Ficha de Calculadora Logística: solo se imprime esta hoja */
+  body:has(.locamad-calc-print) > *:not(.locamad-calc-print) {
+    display: none !important;
+  }
+
+  .locamad-calc-print {
+    position: static !important;
+    display: block !important;
+    width: 100% !important;
+    background: #fff !important;
+    color: #000 !important;
+    visibility: visible !important;
+  }
+
+  .locamad-calc-print,
+  .locamad-calc-print * {
+    visibility: visible !important;
+    color: #000 !important;
   }
 
   .locamad-dossier-cover {

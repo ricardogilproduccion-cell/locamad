@@ -52,6 +52,7 @@ import NuevaLocalizacionModal from "./NuevaLocalizacionModal";
 import GaleriaFotosLocalizacion from "./GaleriaFotosLocalizacion";
 import AsignarProyectoLocalizacion from "./AsignarProyectoLocalizacion";
 import MapaLocalizacionesCliente from "./MapaLocalizacionesCliente";
+import CalculadoraLogistica from "./CalculadoraLogistica";
 import { crearProyecto } from "../actions/crearProyecto";
 import { actualizarLogisticaLocalizacion } from "../actions/logisticaLocalizacion";
 import {
@@ -300,6 +301,7 @@ export default function ExploradorLocalizaciones({
   const [solicitudFocoMapa, setSolicitudFocoMapa] = useState(0);
   const [modalNuevaLocalizacion, setModalNuevaLocalizacion] = useState(false);
   const [modalNuevoProyecto, setModalNuevoProyecto] = useState(false);
+  const [modalCalculadora, setModalCalculadora] = useState(false);
   const [notificacion, setNotificacion] = useState("");
   const [proyectoActivoId, setProyectoActivoId] = useState("todos");
   const [localizacionesSeleccionadas, setLocalizacionesSeleccionadas] = useState<string[]>([]);
@@ -790,6 +792,13 @@ export default function ExploradorLocalizaciones({
           >
             <Printer size={14} />
             <span>Dossier ({localizacionesSeleccionadas.length})</span>
+          </button>
+          <button
+            className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap border border-[#315d48] bg-white px-2.5 text-[11px] sm:px-3 sm:text-xs font-semibold text-[#315d48] transition-colors hover:bg-[#f5f6f3]"
+            onClick={() => setModalCalculadora(true)}
+            type="button"
+          >
+            Calculadora Logística
           </button>
           {puedeGestionar && (
             <button
@@ -1654,6 +1663,20 @@ export default function ExploradorLocalizaciones({
           <button aria-label="Cerrar notificación" className="ml-2 text-[#627266] hover:text-[#20251f]" onClick={() => setNotificacion("")} type="button">
             <X size={15} />
           </button>
+        </div>
+      )}
+
+      {modalCalculadora && (
+        <div
+          className="fixed inset-0 z-[3000] flex items-center justify-center bg-black/60 p-4"
+          onClick={() => setModalCalculadora(false)}
+        >
+          <div
+            className="max-h-[95dvh] w-full max-w-2xl overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <CalculadoraLogistica onClose={() => setModalCalculadora(false)} />
+          </div>
         </div>
       )}
 
