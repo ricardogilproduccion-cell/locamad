@@ -19,7 +19,40 @@ export interface GestionLocalizacion {
   categoriaFiscal: CategoriaFiscal;
   // Datos técnicos inferidos automáticamente al guardar desde internet (pendientes de revisar).
   estimado: boolean;
+  verificacion: NivelVerificacion;
+  checklist: string[];
 }
+
+export type NivelVerificacion = "estimado" | "visitado" | "verificado";
+
+export const NIVELES_VERIFICACION: ReadonlyArray<{
+  id: NivelVerificacion;
+  etiqueta: string;
+  corta: string;
+  tono: TonoSemaforo | "neutro";
+}> = [
+  { id: "estimado", etiqueta: "Estimado (Escritorio)", corta: "ESTIMADO / PENDIENTE", tono: "neutro" },
+  { id: "visitado", etiqueta: "Visitado (Loc. Manager)", corta: "VISITADO", tono: "ambar" },
+  { id: "verificado", etiqueta: "Verificado en Scouting Técnico (Equipos)", corta: "VERIFICADO EN SET", tono: "verde" },
+];
+
+export const CHECKLIST_SCOUTING: ReadonlyArray<{ id: string; etiqueta: string }> = [
+  { id: "gaffer", etiqueta: "Tiro de grupo electrógeno / distancia de manguera validada por Gaffer" },
+  { id: "camiones", etiqueta: "Acceso de camiones, giro de calle y gálibo medidos in situ" },
+  { id: "mobiliario", etiqueta: "Mobiliario urbano a retirar (bolardos, señales, contenedores, terrazas) identificado" },
+  { id: "base", etiqueta: "Espacio para Base / Comedor / Camerinos confirmado" },
+  { id: "cobertura", etiqueta: "Cobertura móvil / Wi-Fi y zona de carga para Video Assist / DIT comprobadas" },
+  { id: "permisos", etiqueta: "Permiso de propiedad / comunidad y seguro RC hablados" },
+];
+
+export const nivelVerificacion = (valor: unknown): NivelVerificacion =>
+  valor === "visitado" || valor === "verificado" ? valor : "estimado";
+
+// Casillas marcadas (solo ids conocidos).
+export const checklistMarcada = (valor: unknown): string[] =>
+  Array.isArray(valor)
+    ? valor.filter((id): id is string => typeof id === "string" && CHECKLIST_SCOUTING.some((item) => item.id === id))
+    : [];
 
 export type TonoSemaforo = "verde" | "ambar" | "rojo";
 

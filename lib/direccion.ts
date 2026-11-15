@@ -143,7 +143,9 @@ export type PuntoGeo = { latitud: number; longitud: number };
 
 // Distancia haversine en km con factor urbano 1,3x (trayecto urbano estimado).
 export const FACTOR_URBANO = 1.3;
-export function distanciaUrbanaKm(a: PuntoGeo, b: PuntoGeo) {
+
+// Distancia en línea recta (haversine) en km.
+export function distanciaHaversineKm(a: PuntoGeo, b: PuntoGeo) {
   const radio = 6371;
   const aRad = (grados: number) => (grados * Math.PI) / 180;
   const dLat = aRad(b.latitud - a.latitud);
@@ -151,7 +153,11 @@ export function distanciaUrbanaKm(a: PuntoGeo, b: PuntoGeo) {
   const h =
     Math.sin(dLat / 2) ** 2 +
     Math.cos(aRad(a.latitud)) * Math.cos(aRad(b.latitud)) * Math.sin(dLng / 2) ** 2;
-  return 2 * radio * Math.asin(Math.min(1, Math.sqrt(h))) * FACTOR_URBANO;
+  return 2 * radio * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+export function distanciaUrbanaKm(a: PuntoGeo, b: PuntoGeo) {
+  return distanciaHaversineKm(a, b) * FACTOR_URBANO;
 }
 
 export const formatearKm = (km: number) => `${km.toFixed(1).replace(".", ",")} km`;

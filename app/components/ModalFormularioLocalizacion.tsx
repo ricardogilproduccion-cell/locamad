@@ -22,6 +22,7 @@ import type { CoordenadasPunto } from "./MapaPuntoLocalizacion";
 import type { Localizacion, ProyectoCatalogo } from "./ExploradorLocalizaciones";
 import { categoriaFiscalPorDistrito } from "./CalculadoraLogistica";
 import { detectarZbedepCentro } from "@/lib/zbedep";
+import { buscarDuplicados, type CandidataDuplicado } from "@/lib/duplicados";
 import {
   URL_VISOR_CATASTRO,
   direccionDesdeNominatim,
@@ -209,6 +210,7 @@ export default function ModalFormularioLocalizacion({
   modo,
   inicial,
   proyectos,
+  catalogo,
   proyectoPorDefecto,
   guardando,
   onCancel,
@@ -223,6 +225,7 @@ export default function ModalFormularioLocalizacion({
     proyectoId?: string | null;
   };
   proyectos: ProyectoCatalogo[];
+  catalogo: CandidataDuplicado[];
   proyectoPorDefecto?: string | null;
   guardando: boolean;
   onCancel: () => void;
@@ -479,6 +482,17 @@ export default function ModalFormularioLocalizacion({
     setError("");
   };
 
+  const duplicados = useMemo(
+    () =>
+      coordenadas
+        ? buscarDuplicados(
+            { id: base?.id, nombre, direccion, latitud: coordenadas.latitud, longitud: coordenadas.longitud },
+            catalogo,
+          )
+        : [],
+    [base?.id, catalogo, coordenadas, direccion, nombre],
+  );
+
   const placeholder = useMemo(() => placeholderCategoria(tipoEspacio || "Localización"), [tipoEspacio]);
 
   const guardar = () => {
@@ -682,6 +696,18 @@ export default function ModalFormularioLocalizacion({
                   </label>
                 </div>
                 {aviso && <p className="col-span-2 text-[11px] text-[#8a6410]">{aviso}</p>}
+                {duplicados.length > 0 && (
+                  <div className="col-span-2 border border-[#d9a21b] bg-[#fbf0d2] px-3 py-2 text-[11px] text-[#6b4d12]" role="alert">
+                    <p className="font-bold">Posible duplicado en tu catálogo</p>
+                    <ul className="mt-1 space-y-0.5">
+                      {duplicados.slice(0, 3).map((duplicado) => (
+                        <li key={duplicado.id}>
+                          {duplicado.nombre} · {duplicado.direccion} ({duplicado.motivos.join(", ")})
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
               </div>
               <div className="relative h-56 overflow-hidden border border-[#dfe3db] md:h-auto md:min-h-56">
                 <MapaPuntoLocalizacion className="absolute inset-0" coordenadas={coordenadas} onChange={moverPin} />

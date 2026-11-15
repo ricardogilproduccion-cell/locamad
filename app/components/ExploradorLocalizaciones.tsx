@@ -16,7 +16,12 @@ import * as SunCalc from "suncalc";
 import { URL_VISOR_CATASTRO, distanciaUrbanaKm, formatearKm, urlGoogleMaps, urlStreetView } from "@/lib/direccion";
 import { PRESETS_TIPOLOGIA, DISTRITOS_MADRID, MUNICIPIOS_CAM, ZONA_CAM } from "@/lib/zonas-madrid";
 import { ETIQUETA_ESTIMADO, estimarDatosTecnicos } from "@/lib/estimacion-tecnica";
+import { buscarDuplicados, resumenDuplicados } from "@/lib/duplicados";
 import {
+  CHECKLIST_SCOUTING,
+  NIVELES_VERIFICACION,
+  checklistMarcada,
+  nivelVerificacion,
   OPCIONES_EPOCA,
   OPCIONES_SONIDO,
   SEGUROS_RC,
@@ -449,6 +454,7 @@ export default function ExploradorLocalizaciones({
   const [guardandoFormulario, setGuardandoFormulario] = useState(false);
   const [gestionLocal, setGestionLocal] = useState<Record<string, Partial<GestionLocalizacion>>>({});
   const [ocultarImportes, setOcultarImportes] = useState(false);
+  const [incluirChecklist, setIncluirChecklist] = useState(true);
   const [notasJefatura, setNotasJefatura] = useState<Record<string, string>>({});
   const [logSinZbedep, setLogSinZbedep] = useState(false);
   const [logGalibo4, setLogGalibo4] = useState(false);
@@ -648,6 +654,16 @@ export default function ExploradorLocalizaciones({
     setAsignacionesLocales((anteriores) => ({ ...anteriores, [localizacion.id]: siguientes }));
   };
 
+  const fijarVerificacion = (id: string, nivel: (typeof NIVELES_VERIFICACION)[number]["id"]) =>
+    actualizarGestion(id, nivel === "verificado" ? { verificacion: nivel, estimado: false } : { verificacion: nivel });
+
+  const alternarChecklist = (id: string, itemId: string) =>
+    setGestionLocal((actual) => {
+      const marcadas = checklistMarcada(actual[id]?.checklist);
+      const siguientes = marcadas.includes(itemId) ? marcadas.filter((marcada) => marcada !== itemId) : [...marcadas, itemId];
+      return { ...actual, [id]: { ...actual[id], checklist: siguientes } };
+    });
+
   const restaurarCatalogoOriginal = () => {
     if (
       !window.confirm(
@@ -774,6 +790,16 @@ export default function ExploradorLocalizaciones({
 
   const añadirAlCatalogo = async (lugar: ResultadoInternet) => {
     if (!puedeGestionar || idsGuardando.includes(lugar.id)) return;
+    const duplicadosInternet = buscarDuplicados(
+      { nombre: lugar.nombre, direccion: lugar.direccion, latitud: lugar.lat, longitud: lugar.lng },
+      localizacionesCatalogo,
+    );
+    if (
+      duplicadosInternet.length > 0 &&
+      !window.confirm(`Posible duplicado en tu catálogo:\n${resumenDuplicados(duplicadosInternet)}\n\n¿Guardar de todos modos?`)
+    ) {
+      return;
+    }
     setIdsGuardando((actuales) => [...actuales, lugar.id]);
     setErroresGuardado((actuales) => {
       const siguientes = { ...actuales };
@@ -1073,6 +1099,17 @@ export default function ExploradorLocalizaciones({
         return;
       }
 
+      const duplicadosAlta = buscarDuplicados(
+        { nombre: datos.nombre, direccion: datos.direccion, latitud: datos.latitud, longitud: datos.longitud },
+        localizacionesCatalogo,
+      );
+      if (
+        duplicadosAlta.length > 0 &&
+        !window.confirm(`Posible duplicado en tu catálogo:\n${resumenDuplicados(duplicadosAlta)}\n\n¿Crear la localización de todos modos?`)
+      ) {
+        return;
+      }
+
       // Alta: se intenta guardar en la base de datos; si no es posible, queda solo en este navegador.
       let creada: Localizacion | null = null;
       try {
@@ -1252,6 +1289,8 @@ export default function ExploradorLocalizaciones({
         "Teléfono",
         "Estado en proyecto",
         "Notas de producción",
+        "Grado de verificación",
+        "Scouting técnico",
       ],
       ...origen.map((localizacion) => {
         const posicion = localizacionesSeleccionadas.indexOf(localizacion.id);
@@ -1286,6 +1325,8 @@ export default function ExploradorLocalizaciones({
           localizacion.contactos.map((contacto) => contacto.telefono).filter(Boolean).join(", "),
           asignacion ? estadoProyectoLabel[asignacion.estadoScouting] ?? asignacion.estadoScouting : "",
           asignacion?.notasProduccion ?? "",
+          (NIVELES_VERIFICACION.find((nivel) => nivel.id === nivelVerificacion(gestionLocal[localizacion.id]?.verificacion)) ?? NIVELES_VERIFICACION[0]).etiqueta,
+          `${checklistMarcada(gestionLocal[localizacion.id]?.checklist).length}/${CHECKLIST_SCOUTING.length}`,
         ];
       }),
     ];
@@ -2273,6 +2314,68 @@ export default function ExploradorLocalizaciones({
 
               <section className="border-t border-[#e1e4dd] pt-5">
                 <h3 className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#71806f]">
+                  Grado de verificación y scouting técnico
+                </h3>
+                {(() => {
+                  const gestion = gestionLocal[localizacionActiva.id];
+                  const nivel = nivelVerificacion(gestion?.verificacion);
+                  const marcadas = checklistMarcada(gestion?.checklist);
+                  const progreso = Math.round((marcadas.length / CHECKLIST_SCOUTING.length) * 100);
+                  return (
+                    <div className="mt-3 space-y-3">
+                      <div aria-label="Grado de verificación técnica" className="grid gap-1" role="radiogroup">
+                        {NIVELES_VERIFICACION.map((opcion) => {
+                          const activa = nivel === opcion.id;
+                          return (
+                            <button
+                              aria-checked={activa}
+                              className={`flex items-center gap-2 border px-2.5 py-1.5 text-left text-[11px] transition-colors ${
+                                activa
+                                  ? `border-current font-semibold ${opcion.tono === "neutro" ? "bg-[#eceee9] text-[#31382f]" : clasesTonoSemaforo[opcion.tono]}`
+                                  : "border-[#dfe3db] bg-white text-[#596158] hover:border-[#9eac9d]"
+                              }`}
+                              key={opcion.id}
+                              onClick={() => fijarVerificacion(localizacionActiva.id, opcion.id)}
+                              role="radio"
+                              type="button"
+                            >
+                              <span className={`size-2.5 shrink-0 rounded-full ${activa ? "bg-current" : "border border-[#b9c2b6]"}`} />
+                              {opcion.etiqueta}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <div>
+                        <div className="flex items-center justify-between text-[11px] font-semibold text-[#31382f]">
+                          <span>Scouting técnico: {marcadas.length}/{CHECKLIST_SCOUTING.length} completado</span>
+                          <span className="text-[#788276]">{progreso}%</span>
+                        </div>
+                        <div aria-hidden="true" className="mt-1 h-1.5 w-full bg-[#e3e6df]">
+                          <div className={`h-full transition-all ${progreso === 100 ? "bg-[#3f9a5f]" : "bg-[#b68a3a]"}`} style={{ width: `${progreso}%` }} />
+                        </div>
+                        <ul className="mt-2.5 space-y-1.5">
+                          {CHECKLIST_SCOUTING.map((item) => (
+                            <li key={item.id}>
+                              <label className="flex cursor-pointer items-start gap-2 text-xs leading-4 text-[#31382f]">
+                                <input
+                                  checked={marcadas.includes(item.id)}
+                                  className="mt-0.5 size-4 shrink-0 accent-[#315d48]"
+                                  onChange={() => alternarChecklist(localizacionActiva.id, item.id)}
+                                  type="checkbox"
+                                />
+                                {item.etiqueta}
+                              </label>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    </div>
+                  );
+                })()}
+              </section>
+
+              <section className="border-t border-[#e1e4dd] pt-5">
+                <h3 className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#71806f]">
                   Evaluación rápida de rodaje
                 </h3>
                 <div className="mt-3 space-y-3">
@@ -2698,6 +2801,7 @@ export default function ExploradorLocalizaciones({
           }}
           onSave={(resultado) => void guardarFormulario(resultado)}
           proyectoPorDefecto={proyectoActivoId === "todos" ? null : proyectoActivoId}
+          catalogo={localizacionesCatalogo}
           proyectos={proyectos}
         />
       )}
@@ -2800,6 +2904,15 @@ export default function ExploradorLocalizaciones({
                   />
                   Ocultar importes económicos
                 </label>
+                <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-[11px] font-medium text-[#465344]">
+                  <input
+                    checked={incluirChecklist}
+                    className="size-3.5 accent-[#315d48]"
+                    onChange={(event) => setIncluirChecklist(event.target.checked)}
+                    type="checkbox"
+                  />
+                  Incluir checklist de scouting técnico
+                </label>
                 <div className="flex shrink-0 items-center gap-2">
                   <button
                     className="flex h-9 items-center gap-1.5 bg-[#315d48] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#244b39]"
@@ -2823,6 +2936,7 @@ export default function ExploradorLocalizaciones({
                   localizaciones={dossierLocalizaciones}
                   gestion={gestionLocal}
                   notasJefatura={notasJefatura}
+                  incluirChecklist={incluirChecklist}
                   ocultarImportes={ocultarImportes}
                   proyectoId={proyectoActivoId === "todos" ? null : proyectoActivoId}
                   proyectoNombre={
@@ -2950,11 +3064,20 @@ function CarruselFotos({ fotos, nombre }: { fotos: string[]; nombre: string }) {
 }
 
 function BadgesSemaforo({ gestion }: { gestion: Partial<GestionLocalizacion> | undefined }) {
+  const verificacion = NIVELES_VERIFICACION.find((nivel) => nivel.id === nivelVerificacion(gestion?.verificacion)) ?? NIVELES_VERIFICACION[0];
   const sonido = OPCIONES_SONIDO.find((opcion) => opcion.id === gestion?.sonido);
   const epoca = OPCIONES_EPOCA.find((opcion) => opcion.id === gestion?.epoca);
   return (
     <>
-      {gestion?.estimado && (
+      <span
+        className={`px-2 py-1 text-[10px] font-bold tracking-wide ${
+          verificacion.tono === "neutro" ? "bg-[#eceee9] text-[#5d675b]" : clasesTonoSemaforo[verificacion.tono]
+        }`}
+        title={verificacion.etiqueta}
+      >
+        {verificacion.corta}
+      </span>
+      {gestion?.estimado && verificacion.id !== "estimado" && (
         <span className="bg-[#fbf0d2] px-2 py-1 text-[10px] font-semibold text-[#8a6410]" title="Gálibo, potencia y base inferidos del tipo de lugar">
           {ETIQUETA_ESTIMADO}
         </span>
@@ -3455,6 +3578,7 @@ function TramitacionMunicipal({ localizacion }: { localizacion: Localizacion }) 
 function DossierScouting({
   localizaciones,
   gestion,
+  incluirChecklist,
   ocultarImportes,
   notasJefatura,
   proyectoId,
@@ -3462,6 +3586,7 @@ function DossierScouting({
 }: {
   localizaciones: Localizacion[];
   gestion: Record<string, Partial<GestionLocalizacion>>;
+  incluirChecklist: boolean;
   ocultarImportes: boolean;
   notasJefatura: Record<string, string>;
   proyectoId: string | null;
@@ -3571,7 +3696,12 @@ function DossierScouting({
             </header>
             <div className="locamad-dossier-title-row">
               <h2>{localizacion.nombre}</h2>
-              <span className="locamad-dossier-status">{estado}</span>
+              <span style={{ display: "flex", gap: "2mm" }}>
+                <span className="locamad-dossier-status">{estado}</span>
+                <span className="locamad-dossier-status">
+                  {(NIVELES_VERIFICACION.find((nivel) => nivel.id === nivelVerificacion(gestion[localizacion.id]?.verificacion)) ?? NIVELES_VERIFICACION[0]).corta}
+                </span>
+              </span>
             </div>
             <p className="locamad-dossier-address">
               {localizacion.direccion}
@@ -3700,6 +3830,21 @@ function DossierScouting({
                 <p className="locamad-dossier-note locamad-dossier-prewrap">{notasJefatura[localizacion.id]}</p>
               </>
             )}
+
+            {incluirChecklist && (() => {
+              const marcadas = checklistMarcada(gestion[localizacion.id]?.checklist);
+              return (
+                <>
+                  <h3>Scouting técnico (jefes de equipo)</h3>
+                  <ul className="locamad-dossier-notes">
+                    {CHECKLIST_SCOUTING.map((item) => (
+                      <li key={item.id}>{marcadas.includes(item.id) ? "[x]" : "[ ]"} {item.etiqueta}</li>
+                    ))}
+                    <li><strong>Scouting técnico: {marcadas.length}/{CHECKLIST_SCOUTING.length} completado</strong></li>
+                  </ul>
+                </>
+              );
+            })()}
 
             <h3>Gestión de propiedad y contratación</h3>
             <dl className="locamad-dossier-grid">
