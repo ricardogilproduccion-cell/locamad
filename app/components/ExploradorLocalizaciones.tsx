@@ -727,7 +727,11 @@ export default function ExploradorLocalizaciones({
     setSolicitudFocoMapa((solicitud) => solicitud + 1);
   }, []);
 
+  // Al abrir la ficha lateral no se desplaza el listado: conserva la posición de scroll del usuario.
+  const omitirScrollListaRef = useRef(false);
+
   const seleccionarLocalizacion = useCallback((id: string) => {
+    omitirScrollListaRef.current = true;
     localizacionEnfocadaRef.current = id;
     setLocalizacionActivaId(id);
     setLocalizacionEnfocadaId(id);
@@ -1018,6 +1022,10 @@ export default function ExploradorLocalizaciones({
 
   useEffect(() => {
     if (!localizacionEnfocadaId) return;
+    if (omitirScrollListaRef.current) {
+      omitirScrollListaRef.current = false;
+      return;
+    }
     document.getElementById(`localizacion-${localizacionEnfocadaId}`)?.scrollIntoView({
       block: "nearest",
       behavior: "smooth",
@@ -1678,7 +1686,7 @@ export default function ExploradorLocalizaciones({
       <main className="grid min-h-[calc(100vh-64px-4rem-env(safe-area-inset-bottom,0px))] w-full grid-cols-1 lg:h-[calc(100vh-64px)] lg:min-h-0 lg:grid-cols-[45%_55%]">
         {/* Sección de Catálogo / Filtros: Visible en desktop o si en móvil se pulsa 'Lista' */}
         <section className={`${vistaMovil === "lista" ? "flex" : "hidden lg:flex"} min-h-[500px] flex-col border-r border-[#E7E5E0] bg-[#F8F8F6] lg:h-full lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain`}>
-          <div className="shrink-0 border-b border-[#E7E5E0] bg-[#F8F8F6] px-4 pb-3 pt-4 sm:px-6">
+          <div className="sticky top-0 z-10 max-h-[70vh] shrink-0 overflow-y-auto border-b border-[#E7E5E0] bg-[#F8F8F6] px-4 pb-3 pt-4 sm:px-6">
             {/* Título + barra de métricas compacta en una sola línea */}
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
               <div className="flex items-baseline gap-2">
@@ -2059,7 +2067,7 @@ export default function ExploradorLocalizaciones({
                       <article
                         aria-current={activa ? "true" : undefined}
                         aria-label={`Abrir ficha técnica de ${localizacion.nombre}`}
-                        className={`group flex w-full cursor-pointer flex-col rounded-2xl border bg-white p-2 text-left transition-all duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14362B] ${
+                        className={`group flex w-full scroll-mt-48 cursor-pointer flex-col rounded-2xl border bg-white p-2 text-left transition-all duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14362B] ${
                           activa
                             ? "border-[#14362B] shadow-md ring-2 ring-[#14362B]/20"
                             : localizacionResaltadaId === localizacion.id
