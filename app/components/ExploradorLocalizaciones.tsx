@@ -36,6 +36,9 @@ import {
 import { nombreRol, puedeGestionarLocalizaciones } from "@/lib/roles";
 import { IdiomaProvider, useIdioma } from "./IdiomaContexto";
 import SunTrack, { SunTrackImpresion } from "./SunTrack";
+import SetPlotter, { SetPlotterImpresion } from "./SetPlotter";
+import VentanaMeteo from "./VentanaMeteo";
+import { leerPlanta } from "@/lib/set-plotter";
 import {
   ArrowUpRight,
   Building2,
@@ -2651,6 +2654,21 @@ function ExploradorInterno({
                     </div>
                   </div>
                 </section>
+
+                <section className="border-t border-[#F0EEE9] pt-5">
+                  <h3 className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0784A]">
+                    {t("Planta de Implantación y Logística")}
+                  </h3>
+                  <SetPlotter
+                    fotoPortada={localizacionActiva.fotos.find((foto) => !esPlaceholder(foto)) ?? null}
+                    key={localizacionActiva.id}
+                    latitud={localizacionActiva.latitud}
+                    longitud={localizacionActiva.longitud}
+                    nombre={localizacionActiva.nombre}
+                    onCambiar={(planta) => actualizarGestion(localizacionActiva.id, { planta })}
+                    planta={leerPlanta(gestionLocal[localizacionActiva.id]?.planta)}
+                  />
+                </section>
               </div>
 
               <div
@@ -2710,6 +2728,19 @@ function ExploradorInterno({
                     <p className="mt-2 text-xs text-[#737a71]">{t("Sin notas de permisos o producción.")}</p>
                   )}
                 </section>
+
+                {pestanaFichaActual === "permisos" && (
+                  <section className="border-t border-[#F0EEE9] pt-5">
+                    <h3 className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0784A]">
+                      {t("Ventana Meteorológica (5 días)")}
+                    </h3>
+                    <VentanaMeteo
+                      key={localizacionActiva.id}
+                      latitud={localizacionActiva.latitud}
+                      longitud={localizacionActiva.longitud}
+                    />
+                  </section>
+                )}
 
                 <section className="border-t border-[#F0EEE9] pt-5">
                   <h3 className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0784A]">
@@ -4305,6 +4336,19 @@ function DossierScouting({
             {localizacion.contactos.filter((contacto) => contacto.notasTrato).map((contacto) => (
               <p className="locamad-dossier-note" key={contacto.id}>{contacto.notasTrato}</p>
             ))}
+
+            {leerPlanta(gestion[localizacion.id]?.planta).marcadores.length > 0 && (
+              <>
+                <h3>{t("Planta de Implantación y Logística")}</h3>
+                <SetPlotterImpresion
+                  fotoPortada={localizacion.fotos.find((foto) => !esPlaceholder(foto)) ?? null}
+                  latitud={localizacion.latitud}
+                  longitud={localizacion.longitud}
+                  nombre={localizacion.nombre}
+                  planta={leerPlanta(gestion[localizacion.id]?.planta)}
+                />
+              </>
+            )}
 
             <h3>{t("Orientación y Luz Solar")}</h3>
             <SunTrackImpresion

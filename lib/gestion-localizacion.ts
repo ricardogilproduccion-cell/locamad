@@ -1,3 +1,4 @@
+import type { PlantaSet } from "./set-plotter";
 // Datos de gestión de una localización que solo viven en el navegador (localStorage).
 
 export type NivelSonido = "optimo" | "medio" | "complejo";
@@ -24,6 +25,8 @@ export interface GestionLocalizacion {
   // Sun Track: orientación editada de la fachada o calle (N, NE, E...) y hora de rodaje elegida.
   orientacionFachada?: string;
   horaLuz?: number;
+  // Planta técnica de set (marcadores sobre satélite, mapa o foto), en fracciones del lienzo.
+  planta?: PlantaSet;
 }
 
 export type NivelVerificacion = "estimado" | "visitado" | "verificado";
