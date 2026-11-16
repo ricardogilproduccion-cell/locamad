@@ -7,6 +7,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -37,6 +38,8 @@ import { nombreRol, puedeGestionarLocalizaciones } from "@/lib/roles";
 import { IdiomaProvider, useIdioma } from "./IdiomaContexto";
 import { ToastProvider, useToast } from "./ToastContext";
 import { useTemaOscuro } from "./TemaContexto";
+import { useVistaPantalla } from "./useVistaPantalla";
+import CapturaRapida from "./CapturaRapida";
 import SunTrack, { SunTrackImpresion } from "./SunTrack";
 import SetPlotter, { SetPlotterImpresion } from "./SetPlotter";
 import VentanaMeteo from "./VentanaMeteo";
@@ -52,6 +55,8 @@ import {
   Check,
   ClipboardCopy,
   Calculator,
+  Columns2,
+  LayoutGrid,
   CalendarClock,
   ChevronDown,
   Compass,
@@ -148,6 +153,10 @@ interface PermisoLocalizacion {
   fechaRodajeInicio: Date | string;
   fechaRodajeFin: Date | string;
 }
+
+const sinSuscripcion = () => () => undefined;
+const etiquetaAtajoCliente = () => (/Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent) ? "⌘K" : "Ctrl K");
+const etiquetaAtajoServidor = () => "Ctrl K";
 
 export interface Localizacion {
   id: string;
@@ -520,6 +529,11 @@ function ExploradorInterno({
   const [modalNuevoProyecto, setModalNuevoProyecto] = useState(false);
   const [modalCalculadora, setModalCalculadora] = useState(false);
   const [modalPanelProyecto, setModalPanelProyecto] = useState(false);
+  const [capturaRapida, setCapturaRapida] = useState(false);
+  const { vista, fijarVista } = useVistaPantalla();
+  const atajoBuscador = useSyncExternalStore(sinSuscripcion, etiquetaAtajoCliente, etiquetaAtajoServidor);
+  const buscadorCabeceraRef = useRef<HTMLInputElement | null>(null);
+  const buscadorPanelRef = useRef<HTMLInputElement | null>(null);
   const [presupuestosPrevistos, setPresupuestosPrevistos] = useState<Record<string, number>>({});
   // Los avisos son toasts flotantes (ToastContext); setNotificacion conserva su nombre para los llamadores existentes.
   const { avisar } = useToast();
@@ -1097,19 +1111,70 @@ function ExploradorInterno({
     return () => window.removeEventListener("keydown", cerrarConEscape);
   }, [dossierLocalizaciones]);
 
+  // Escape cierra la capa superior: menú de herramientas, calculadora o, si no hay modales encima, la ficha lateral.
+  // Los modales con su propio manejador (ruta, comparador, dossier, presupuesto, formularios) se cierran solos.
   useEffect(() => {
-    if (!localizacionActiva && !modalNuevaLocalizacion && !modalNuevoProyecto) return;
-    if (localizacionEditando || modalNuevaLocalizacion) return;
-    const cerrarConEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setLocalizacionActivaId(null);
-        setModalNuevaLocalizacion(false);
-        setModalNuevoProyecto(false);
+    const alPulsar = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (menuBackup) {
+        setMenuBackup(false);
+        return;
       }
+      if (modalCalculadora) {
+        setModalCalculadora(false);
+        return;
+      }
+      const hayModalEncima =
+        modalRuta ||
+        modalComparar ||
+        modalPanelProyecto ||
+        capturaRapida ||
+        modalNuevaLocalizacion ||
+        modalNuevoProyecto ||
+        Boolean(documentoActivo) ||
+        Boolean(dossierLocalizaciones) ||
+        Boolean(localizacionEditando);
+      if (!hayModalEncima && localizacionActiva) setLocalizacionActivaId(null);
     };
-    window.addEventListener("keydown", cerrarConEscape);
-    return () => window.removeEventListener("keydown", cerrarConEscape);
-  }, [localizacionActiva, localizacionEditando, modalNuevaLocalizacion, modalNuevoProyecto]);
+    window.addEventListener("keydown", alPulsar);
+    return () => window.removeEventListener("keydown", alPulsar);
+  }, [
+    capturaRapida,
+    documentoActivo,
+    dossierLocalizaciones,
+    localizacionActiva,
+    localizacionEditando,
+    menuBackup,
+    modalCalculadora,
+    modalComparar,
+    modalNuevaLocalizacion,
+    modalNuevoProyecto,
+    modalPanelProyecto,
+    modalRuta,
+  ]);
+
+  // ⌘K / Ctrl+K: enfoca el buscador principal (en móvil abre el catálogo y enfoca su buscador).
+  useEffect(() => {
+    const alPulsar = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.key.toLowerCase() !== "k") return;
+      event.preventDefault();
+      setMenuBackup(false);
+      setLocalizacionActivaId(null);
+      const cabecera = buscadorCabeceraRef.current;
+      if (cabecera && cabecera.offsetParent !== null) {
+        cabecera.focus();
+        cabecera.select();
+        return;
+      }
+      setVistaMovil("lista");
+      window.setTimeout(() => {
+        buscadorPanelRef.current?.focus();
+        buscadorPanelRef.current?.select();
+      }, 60);
+    };
+    window.addEventListener("keydown", alPulsar);
+    return () => window.removeEventListener("keydown", alPulsar);
+  }, []);
 
   const asignarProyectoEnServidor = async (localizacionId: string, proyectoId: string) => {
     const formulario = new FormData();
@@ -1133,7 +1198,7 @@ function ExploradorInterno({
     };
   };
 
-  const guardarFormulario = async (resultado: ResultadoFormularioLocalizacion) => {
+  const guardarFormulario = async (resultado: ResultadoFormularioLocalizacion, opciones?: { rapido?: boolean }) => {
     if (guardandoFormulario) return;
     setGuardandoFormulario(true);
     try {
@@ -1248,6 +1313,14 @@ function ExploradorInterno({
         setAsignacionesLocales((anteriores) => ({ ...anteriores, [id]: [proyectoId] }));
       } else if (enServidor && proyectoId && !(await asignarProyectoEnServidor(id, proyectoId))) {
         aviso = "Localización creada, pero no se pudo asignar el proyecto.";
+      }
+
+      if (opciones?.rapido) {
+        // Captura en calle: se cierra el formulario exprés y se avisa, sin abrir la ficha ni cambiar filtros.
+        setCapturaRapida(false);
+        setNotificacion(aviso);
+        if (enServidor) router.refresh();
+        return;
       }
 
       setModalNuevaLocalizacion(false);
@@ -1529,7 +1602,7 @@ function ExploradorInterno({
     localizacionActiva && pestanaFicha.id === localizacionActiva.id ? pestanaFicha.pestana : "tecnica";
 
   return (
-    <div className="min-h-screen bg-[#F8F8F6] text-[#1F2420] pb-[calc(4rem+env(safe-area-inset-bottom,0px))] lg:h-screen lg:overflow-hidden lg:pb-0 print:h-auto print:overflow-visible">
+    <div className="min-h-screen bg-[#F8F8F6] text-[#1F2420] pb-[calc(4rem+env(safe-area-inset-bottom,0px))] md:h-screen md:overflow-hidden md:pb-0 print:h-auto print:overflow-visible">
       {/* Input oculto para asignar en 1 clic la foto de portada de cualquier localización */}
       <input
         accept="image/jpeg,image/png,image/webp"
@@ -1572,10 +1645,12 @@ function ExploradorInterno({
 
         {/* Centro: buscador principal + proyecto activo */}
         <div className="flex min-w-0 flex-1 items-center justify-center gap-2">
-          <label className="hidden h-10 w-full max-w-[460px] items-center gap-2.5 rounded-md border border-[#E7E5E0] bg-[#F8F8F6] px-3 text-[#8C8A82] transition-colors focus-within:border-[#14362B] focus-within:bg-white md:flex">
+          <label className="group hidden h-10 w-full max-w-[460px] items-center gap-2.5 rounded-md border border-[#E7E5E0] bg-[#F8F8F6] px-3 text-[#8C8A82] transition-colors focus-within:border-[#14362B] focus-within:bg-white md:flex">
             <Search aria-hidden="true" className="shrink-0" size={16} />
             <input
+              aria-keyshortcuts="Control+K Meta+K"
               aria-label={t("Buscar negocios o localizaciones")}
+              ref={buscadorCabeceraRef}
               className="h-full min-w-0 flex-1 bg-transparent text-sm text-[#1F2420] outline-none placeholder:text-[#A09E96]"
               maxLength={120}
               onChange={(event) => {
@@ -1589,8 +1664,16 @@ function ExploradorInterno({
               value={busqueda}
             />
             {buscando && <LoaderCircle className="shrink-0 animate-spin text-[#14362B]" size={14} />}
+            {!busqueda && (
+              <kbd
+                aria-hidden="true"
+                className="shrink-0 rounded-md border border-[#E7E5E0] bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#8C8A82] transition-opacity duration-200 group-focus-within:opacity-0"
+              >
+                {atajoBuscador}
+              </kbd>
+            )}
           </label>
-          <label className="flex h-10 min-w-0 max-w-[220px] items-center gap-2 rounded-md border border-[#E7E5E0] bg-white px-2.5 text-xs font-medium text-[#5E5C55] focus-within:border-[#14362B]">
+          <label className="flex h-10 min-w-[8.5rem] max-w-[220px] items-center gap-2 rounded-md border border-[#E7E5E0] bg-white px-2.5 text-xs font-medium text-[#5E5C55] focus-within:border-[#14362B]">
             <span className="hidden text-[9px] font-bold uppercase tracking-[0.14em] text-[#A0784A] xl:inline">{t("Proyecto")}</span>
             <select
               aria-label={t("Filtrar por proyecto")}
@@ -1724,6 +1807,27 @@ function ExploradorInterno({
               </>
             )}
           </div>
+          <div aria-label={t("Vista")} className="hidden h-10 shrink-0 items-center rounded-full border border-[#E7E5E0] bg-white p-0.5 md:flex" role="group">
+            {([
+              ["dividida", "Dividida", Columns2],
+              ["galeria", "Galería Lookbook", LayoutGrid],
+              ["mapa", "Mapa", MapIcon],
+            ] as const).map(([id, etiquetaVista, IconoVista]) => (
+              <button
+                aria-pressed={vista === id}
+                className={`flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[11px] font-semibold transition-all duration-200 ${
+                  vista === id ? "bg-[#14362B] text-white" : "text-[#6B6962] hover:text-[#14362B]"
+                }`}
+                key={id}
+                onClick={() => fijarVista(id)}
+                title={t(etiquetaVista)}
+                type="button"
+              >
+                <IconoVista aria-hidden="true" size={14} />
+                <span className="hidden 2xl:inline">{t(etiquetaVista)}</span>
+              </button>
+            ))}
+          </div>
           <button
             aria-label={oscuro ? t("Activar modo claro") : t("Activar modo nocturno")}
             aria-pressed={oscuro}
@@ -1751,7 +1855,7 @@ function ExploradorInterno({
             ))}
           </div>
           {usuario && (
-            <div className="hidden min-w-0 border-l border-[#E7E5E0] pl-3 text-right xl:block">
+            <div className="hidden min-w-0 border-l border-[#E7E5E0] pl-3 text-right 2xl:block">
               <p className="max-w-[140px] truncate text-xs font-semibold text-[#2B2F2A]">{usuario.nombre}</p>
               <p className="text-[10px] text-[#8C8A82]">{nombreRol(usuario.rol)}</p>
             </div>
@@ -1778,7 +1882,7 @@ function ExploradorInterno({
       {localizacionesSeleccionadas.length > 0 && (
         <div
           aria-label={t("Acciones sobre la selección")}
-          className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] left-1/2 z-[950] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-1.5 overflow-x-auto rounded-full border border-[#E7E5E0] bg-white/95 p-1.5 shadow-2xl backdrop-blur-sm lg:bottom-6 lg:left-[22.5vw] print:hidden"
+          className={`fixed bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] left-1/2 z-[950] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-1.5 overflow-x-auto rounded-full border border-[#E7E5E0] bg-white/95 p-1.5 shadow-2xl backdrop-blur-sm md:bottom-6 print:hidden ${vista === "dividida" ? "md:left-[22.5vw]" : "md:left-1/2"}`}
           role="toolbar"
         >
           <span className="hidden shrink-0 pl-3 pr-1 text-[10px] font-bold uppercase tracking-[0.14em] text-[#A0784A] sm:inline">
@@ -1826,9 +1930,9 @@ function ExploradorInterno({
         </div>
       )}
 
-      <main className="grid min-h-[calc(100vh-64px-4rem-env(safe-area-inset-bottom,0px))] w-full grid-cols-1 lg:h-[calc(100vh-64px)] lg:min-h-0 lg:grid-cols-[45%_55%]">
+      <main className={`grid min-h-[calc(100vh-64px-4rem-env(safe-area-inset-bottom,0px))] w-full grid-cols-1 md:h-[calc(100vh-64px)] md:min-h-0 ${vista === "dividida" ? "md:grid-cols-[45%_55%]" : "md:grid-cols-1"}`}>
         {/* Sección de Catálogo / Filtros: Visible en desktop o si en móvil se pulsa 'Lista' */}
-        <section className={`${vistaMovil === "lista" ? "flex" : "hidden lg:flex"} min-h-[500px] flex-col border-r border-[#E7E5E0] bg-[#F8F8F6] lg:h-full lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain`}>
+        <section className={`${vistaMovil === "lista" ? "flex" : "hidden"} ${vista === "mapa" ? "md:hidden" : "md:flex"} min-h-[500px] flex-col ${vista === "dividida" ? "border-r border-[#E7E5E0]" : ""} bg-[#F8F8F6] md:h-full md:min-h-0 md:overflow-y-auto md:overscroll-contain`}>
           <div className="sticky top-0 z-10 max-h-[70vh] shrink-0 overflow-y-auto border-b border-[#E7E5E0] bg-[#F8F8F6] px-4 pb-3 pt-4 sm:px-6">
             {/* Título + barra de métricas compacta en una sola línea */}
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
@@ -1863,6 +1967,7 @@ function ExploradorInterno({
                 <Search aria-hidden="true" size={16} />
                 <input
                   aria-label={t("Buscar negocios o localizaciones")}
+                  ref={buscadorPanelRef}
                   className="h-full min-w-0 flex-1 bg-transparent text-sm text-[#1F2420] outline-none placeholder:text-[#A09E96]"
                   maxLength={120}
                   onChange={(event) => {
@@ -2103,7 +2208,7 @@ function ExploradorInterno({
             )}
           </div>
 
-          <div aria-label={t("Resultados de localizaciones")} className="min-h-[240px] flex-1 overflow-y-auto px-4 py-4 sm:px-5 lg:flex-none lg:overflow-visible lg:pb-24">
+          <div aria-label={t("Resultados de localizaciones")} className="min-h-[240px] flex-1 overflow-y-auto px-4 py-4 sm:px-5 md:flex-none md:overflow-visible md:pb-24">
             {ambitoBusqueda !== "catalogo" && (busqueda.trim() || presetActivo) && (
               <section aria-labelledby="resultados-internet-titulo" className="mb-3 border border-[#dfe3db] bg-white p-3">
                 <h2 className="text-xs font-bold text-[#14362B]" id="resultados-internet-titulo">
@@ -2221,7 +2326,7 @@ function ExploradorInterno({
                   </div>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-1 2xl:grid-cols-2">
+                <div className={`grid grid-cols-1 sm:grid-cols-2 ${vista === "galeria" ? "gap-5 lg:grid-cols-3 2xl:grid-cols-4" : "gap-4 md:grid-cols-1 2xl:grid-cols-2"}`}>
                   {filtradas.map((localizacion, index) => {
                     const activa = localizacion.id === localizacionActivaId;
                     const asignacionActiva = proyectoActivoId === "todos"
@@ -2504,7 +2609,7 @@ function ExploradorInterno({
         </section>
 
         {/* Sección de Mapa: Visible en desktop o si en móvil se pulsa 'Mapa' */}
-        <section aria-label={t("Mapa de localizaciones")} className={`${vistaMovil === "mapa" ? "flex" : "hidden lg:flex"} relative h-[calc(100vh-64px-4rem-env(safe-area-inset-bottom,0px))] min-h-0 flex-col overflow-hidden bg-[#EDECE8] lg:h-full`}>
+        <section aria-label={t("Mapa de localizaciones")} className={`${vistaMovil === "mapa" ? "flex" : "hidden"} ${vista === "galeria" ? "md:hidden" : "md:flex"} relative h-[calc(100vh-64px-4rem-env(safe-area-inset-bottom,0px))] min-h-0 flex-col overflow-hidden bg-[#EDECE8] md:h-full`}>
           {/* Indicador superior del mapa */}
           <div className="absolute left-4 top-4 z-[400] flex items-center gap-2 border border-[#dfe2db] bg-white/95 px-3 py-1.5 shadow-sm backdrop-blur-sm sm:left-6 sm:top-6">
             <span className="size-2 rounded-full bg-[#4b8c68]" />
@@ -2514,7 +2619,7 @@ function ExploradorInterno({
           </div>
 
           {/* Botones flotantes de campo sobre el mapa (GPS y cámara rápida) */}
-          <div className="absolute right-4 bottom-6 lg:bottom-auto lg:top-6 z-[400] flex flex-col gap-2.5">
+          <div className="absolute right-4 bottom-6 md:bottom-auto md:top-6 z-[400] flex flex-col gap-2.5">
             <button
               aria-label={t("Ubicar mi posición actual con GPS")}
               className="grid size-12 place-items-center rounded-full border border-[#dfe2db] bg-white text-[#183d32] shadow-lg transition-transform active:scale-95 hover:bg-[#f0f4ef]"
@@ -2557,7 +2662,7 @@ function ExploradorInterno({
 
       {/* Ficha técnica: panel lateral deslizable (slide-over) en escritorio / bottom sheet en móvil */}
       {localizacionActiva && (
-        <div className="locamad-detail-overlay fixed inset-x-0 top-0 bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] z-[1000] flex items-end justify-center bg-[#0E1A15]/35 backdrop-blur-[2px] transition-all duration-200 lg:inset-0 lg:items-stretch lg:justify-end" role="presentation">
+        <div className="locamad-detail-overlay fixed inset-x-0 top-0 bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] z-[1000] flex items-end justify-center bg-[#0E1A15]/35 backdrop-blur-[2px] transition-all duration-200 md:inset-0 md:items-stretch md:justify-end" role="presentation">
           <button
             className="locamad-no-print absolute inset-0 size-full cursor-default"
             aria-label={t("Cerrar ficha")}
@@ -2568,12 +2673,12 @@ function ExploradorInterno({
           <aside
             aria-labelledby="ficha-titulo"
             aria-modal="true"
-            className="locamad-detail-panel relative z-10 flex h-[90%] max-h-full w-full flex-col overflow-y-auto overscroll-contain rounded-t-3xl bg-white transition-all duration-200 ease-out shadow-[0_0_80px_-12px_rgba(14,26,21,0.55)] lg:h-full lg:max-w-2xl lg:rounded-l-3xl lg:rounded-tr-none"
+            className="locamad-detail-panel relative z-10 flex h-[90%] max-h-full w-full flex-col overflow-y-auto overscroll-contain rounded-t-3xl bg-white transition-all duration-200 ease-out shadow-[0_0_80px_-12px_rgba(14,26,21,0.55)] md:h-full md:max-w-2xl md:rounded-l-3xl md:rounded-tr-none"
             role="dialog"
           >
             <button
               aria-label={t("Cerrar ficha")}
-              className="locamad-no-print flex w-full shrink-0 items-center justify-center pb-1 pt-2.5 lg:hidden"
+              className="locamad-no-print flex w-full shrink-0 items-center justify-center pb-1 pt-2.5 md:hidden"
               onClick={() => setLocalizacionActivaId(null)}
               type="button"
             >
@@ -3255,24 +3360,16 @@ function ExploradorInterno({
       )}
 
       {/* Barra de navegación inferior móvil fija (Bottom Navigation Bar) */}
-      <nav aria-label={t("Navegación móvil")} className="fixed bottom-0 left-0 right-0 z-50 flex items-stretch justify-around border-t border-[#294236] bg-[#142921] px-2 pb-[env(safe-area-inset-bottom,0px)] text-white shadow-2xl lg:hidden">
+      <nav
+        aria-label={t("Navegación móvil")}
+        className={`fixed bottom-0 left-0 right-0 z-50 grid items-end border-t border-[#294236] bg-[#142921] px-2 pb-[env(safe-area-inset-bottom,0px)] text-white shadow-2xl md:hidden ${
+          puedeGestionar ? "grid-cols-[1fr_auto_1fr]" : "grid-cols-2"
+        }`}
+      >
         <button
-          className={`flex min-h-16 flex-1 flex-col items-center justify-center gap-1 py-1 text-[11px] font-medium transition-colors ${
-            vistaMovil === "mapa" ? "text-emerald-400 font-bold" : "text-neutral-400 hover:text-white"
-          }`}
-          onClick={() => {
-            setVistaMovil("mapa");
-            setLocalizacionActivaId(null);
-          }}
-          type="button"
-        >
-          <MapIcon size={20} />
-          <span>{t("Mapa")}</span>
-        </button>
-
-        <button
-          className={`flex min-h-16 flex-1 flex-col items-center justify-center gap-1 py-1 text-[11px] font-medium transition-colors ${
-            vistaMovil === "lista" ? "text-emerald-400 font-bold" : "text-neutral-400 hover:text-white"
+          aria-pressed={vistaMovil === "lista"}
+          className={`flex min-h-16 flex-col items-center justify-center gap-1 py-1 text-xs font-medium transition-all duration-200 active:scale-95 ${
+            vistaMovil === "lista" ? "font-bold text-emerald-400" : "text-neutral-400 hover:text-white"
           }`}
           onClick={() => {
             setVistaMovil("lista");
@@ -3280,30 +3377,35 @@ function ExploradorInterno({
           }}
           type="button"
         >
-          <ListIcon size={20} />
-          <span>{t("Lista")}</span>
+          <ListIcon size={24} />
+          <span>{t("Catálogo")}</span>
         </button>
 
         {puedeGestionar && (
           <button
-            className="flex min-h-16 flex-1 flex-col items-center justify-center gap-1 py-1 text-[11px] font-semibold text-emerald-400 active:scale-95 transition-transform"
-            onClick={() => setModalNuevaLocalizacion(true)}
+            aria-label={t("Captura rápida")}
+            className="-mt-5 mb-1 flex min-w-[8.5rem] flex-col items-center justify-center gap-0.5 rounded-3xl border-4 border-[#142921] bg-emerald-600 px-4 py-2 text-white shadow-lg transition-all duration-200 active:scale-95"
+            onClick={() => setCapturaRapida(true)}
             type="button"
           >
-            <div className="grid size-8 place-items-center rounded-full bg-emerald-600 text-white shadow-md">
-              <Plus size={20} />
-            </div>
-            <span>{t("Nuevo")}</span>
+            <Plus size={26} strokeWidth={2.4} />
+            <span className="text-[11px] font-bold leading-none">{t("Captura Rápida")}</span>
           </button>
         )}
 
         <button
-          className="flex min-h-16 flex-1 flex-col items-center justify-center gap-1 py-1 text-[11px] font-medium text-neutral-400 hover:text-white"
-          onClick={activarGpsEnCampo}
+          aria-pressed={vistaMovil === "mapa"}
+          className={`flex min-h-16 flex-col items-center justify-center gap-1 py-1 text-xs font-medium transition-all duration-200 active:scale-95 ${
+            vistaMovil === "mapa" ? "font-bold text-emerald-400" : "text-neutral-400 hover:text-white"
+          }`}
+          onClick={() => {
+            setVistaMovil("mapa");
+            setLocalizacionActivaId(null);
+          }}
           type="button"
         >
-          <Crosshair size={20} className={obteniendoGps ? "animate-spin text-emerald-400" : ""} />
-          <span>GPS</span>
+          <MapIcon size={24} />
+          <span>{t("Mapa")}</span>
         </button>
       </nav>
 
@@ -3331,6 +3433,16 @@ function ExploradorInterno({
           proyectoPorDefecto={proyectoActivoId === "todos" ? null : proyectoActivoId}
           catalogo={localizacionesCatalogo}
           proyectos={proyectos}
+        />
+      )}
+
+      {capturaRapida && puedeGestionar && (
+        <CapturaRapida
+          guardando={guardandoFormulario}
+          onCerrar={() => setCapturaRapida(false)}
+          onGuardar={(resultado) => void guardarFormulario(resultado, { rapido: true })}
+          proyectoId={proyectoActivoId === "todos" ? null : proyectoActivoId}
+          proyectoNombre={proyectos.find((proyecto) => proyecto.id === proyectoActivoId)?.nombre ?? null}
         />
       )}
 
@@ -3574,11 +3686,14 @@ function CarruselFotos({
 
   useEffect(() => {
     if (!visorAbierto) return;
+    // En fase de captura y deteniendo la propagación: Escape cierra el visor y no la ficha que hay debajo.
     const cerrarConEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setVisorAbierto(false);
+      if (event.key !== "Escape") return;
+      event.stopImmediatePropagation();
+      setVisorAbierto(false);
     };
-    window.addEventListener("keydown", cerrarConEscape);
-    return () => window.removeEventListener("keydown", cerrarConEscape);
+    window.addEventListener("keydown", cerrarConEscape, true);
+    return () => window.removeEventListener("keydown", cerrarConEscape, true);
   }, [visorAbierto]);
 
   if (fotos.length === 0) {

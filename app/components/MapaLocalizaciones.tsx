@@ -74,6 +74,10 @@ export default function MapaLocalizaciones({
     mapInstanceRef.current = map;
     markerLayerRef.current = L.layerGroup().addTo(map);
 
+    // El contenedor puede ocultarse y mostrarse (cambio de vista): Leaflet necesita recalcular su tamaño.
+    const observador = new ResizeObserver(() => map.invalidateSize());
+    observador.observe(mapContainerRef.current);
+
     const zbedep = L.layerGroup([
       L.polygon(PERIMETRO_ZBEDEP_CENTRO, {
         color: '#b23a2b',
@@ -125,6 +129,7 @@ export default function MapaLocalizaciones({
     }).addTo(map);
 
     return () => {
+      observador.disconnect();
       map.remove();
       mapInstanceRef.current = null;
       markerLayerRef.current = null;
@@ -294,7 +299,7 @@ export default function MapaLocalizaciones({
         ref={mapContainerRef}
         className="z-0 h-full min-h-0 w-full rounded-xl border border-slate-200 shadow-inner"
       />
-      <div className="absolute right-3 top-3 z-[1000] w-56 border border-[#dfe2db] bg-white/95 shadow-md backdrop-blur-sm lg:right-[5rem]">
+      <div className="absolute right-3 top-3 z-[1000] w-56 border border-[#dfe2db] bg-white/95 shadow-md backdrop-blur-sm md:right-[5rem]">
         <button
           aria-expanded={panelAbierto}
           className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-[11px] font-bold uppercase tracking-[0.08em] text-[#31382f]"

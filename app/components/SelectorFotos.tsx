@@ -40,10 +40,12 @@ export default function SelectorFotos({
   useEffect(() => {
     if (!fotoVisor) return;
     const cerrarConEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setFotoVisor(null);
+      if (event.key !== "Escape") return;
+      event.stopImmediatePropagation();
+      setFotoVisor(null);
     };
-    window.addEventListener("keydown", cerrarConEscape);
-    return () => window.removeEventListener("keydown", cerrarConEscape);
+    window.addEventListener("keydown", cerrarConEscape, true);
+    return () => window.removeEventListener("keydown", cerrarConEscape, true);
   }, [fotoVisor]);
 
   const subir = async (seleccion: File[]) => {

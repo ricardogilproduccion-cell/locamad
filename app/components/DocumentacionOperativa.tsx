@@ -158,11 +158,14 @@ export default function DocumentacionOperativa({
   }, [extras.jefaturaNombre, extras.jefaturaTelefono]);
 
   useEffect(() => {
+    // Fase de captura: Escape cierra solo este documento y no la calculadora o la ficha que hay debajo.
     const cerrar = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
+      if (event.key !== "Escape") return;
+      event.stopImmediatePropagation();
+      onClose();
     };
-    window.addEventListener("keydown", cerrar);
-    return () => window.removeEventListener("keydown", cerrar);
+    window.addEventListener("keydown", cerrar, true);
+    return () => window.removeEventListener("keydown", cerrar, true);
   }, [onClose]);
 
   // Metro y parking: solo se consultan al abrir la orden de rodaje.

@@ -49,7 +49,7 @@ const MapaPuntoLocalizacion = dynamic(() => import("./MapaPuntoLocalizacion"), {
   loading: () => <div className="h-full min-h-48 animate-pulse bg-[#e7e9e3]" />,
 });
 
-export type EstadoInicial = "PROPUESTA" | "PENDIENTE" | "APROBADA";
+export type EstadoInicial = "PROPUESTA" | "PENDIENTE" | "APROBADA" | "DESCARTADA";
 
 export type CamposLocalizacion = Pick<
   Localizacion,
@@ -163,7 +163,7 @@ function plantillaDeTipo(tipoEspacio: string) {
   );
 }
 
-function placeholderCategoria(tipoEspacio: string) {
+export function placeholderCategoria(tipoEspacio: string) {
   const plantilla = plantillaDeTipo(tipoEspacio);
   const color = plantilla?.color ?? "#5d6b5b";
   const texto = (plantilla?.etiqueta ?? tipoEspacio ?? "Localización").replace(/[<>&"]/g, "");
