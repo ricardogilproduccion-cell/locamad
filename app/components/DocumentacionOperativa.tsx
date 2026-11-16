@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { Copy, LoaderCircle, Printer, X } from "lucide-react";
+import { useToast } from "./ToastContext";
 import {
   ETIQUETA_AFECCION,
   ETIQUETA_CORTE,
@@ -143,7 +144,7 @@ export default function DocumentacionOperativa({
             : { estado: "listo", ...resultadoEntorno },
     [ordenVisitada, resultadoEntorno],
   );
-  const [mensaje, setMensaje] = useState("");
+  const { avisar } = useToast();
 
   useEffect(() => {
     try {
@@ -163,12 +164,6 @@ export default function DocumentacionOperativa({
     window.addEventListener("keydown", cerrar);
     return () => window.removeEventListener("keydown", cerrar);
   }, [onClose]);
-
-  useEffect(() => {
-    if (!mensaje) return;
-    const temporizador = window.setTimeout(() => setMensaje(""), 3000);
-    return () => window.clearTimeout(temporizador);
-  }, [mensaje]);
 
   // Metro y parking: solo se consultan al abrir la orden de rodaje.
   useEffect(() => {
@@ -195,9 +190,9 @@ export default function DocumentacionOperativa({
   const copiar = async () => {
     try {
       await navigator.clipboard.writeText(texto);
-      setMensaje("Texto copiado al portapapeles.");
+      avisar("Texto copiado al portapapeles.", "exito");
     } catch {
-      setMensaje("No se pudo copiar. Revisa los permisos del portapapeles.");
+      avisar("No se pudo copiar. Revisa los permisos del portapapeles.", "error");
     }
   };
 
@@ -332,7 +327,6 @@ export default function DocumentacionOperativa({
 
           <footer className="flex shrink-0 items-center justify-between gap-2 border-t border-[#dfe3db] bg-white px-4 py-2 text-[11px] text-[#747b72] sm:px-6">
             <span>Borrador generado a partir de los datos de la ficha: revísalo antes de enviarlo o presentarlo.</span>
-            {mensaje && <span className="font-semibold text-[#285c3e]" role="status">{mensaje}</span>}
           </footer>
         </div>
       </div>

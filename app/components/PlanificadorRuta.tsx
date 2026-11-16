@@ -7,6 +7,7 @@ import { ArrowDown, ArrowUp, Copy, Printer, X } from "lucide-react";
 import type { Localizacion } from "./ExploradorLocalizaciones";
 import { distanciaUrbanaKm, formatearKm, urlGoogleMaps, type PuntoGeo } from "@/lib/direccion";
 import type { GestionLocalizacion } from "@/lib/gestion-localizacion";
+import { useToast } from "./ToastContext";
 
 const VELOCIDAD_URBANA_KMH = 28;
 const APARCAMIENTO_MIN = 10;
@@ -87,7 +88,7 @@ export default function PlanificadorRuta({
   const [salida, setSalida] = useState<"primera" | "oficina">("primera");
   const [duracionBase, setDuracionBase] = useState(DURACION_POR_DEFECTO_MIN);
   const [duraciones, setDuraciones] = useState<Record<string, number>>({});
-  const [mensaje, setMensaje] = useState("");
+  const { avisar } = useToast();
 
   useEffect(() => {
     const cerrar = (event: KeyboardEvent) => {
@@ -96,12 +97,6 @@ export default function PlanificadorRuta({
     window.addEventListener("keydown", cerrar);
     return () => window.removeEventListener("keydown", cerrar);
   }, [onClose]);
-
-  useEffect(() => {
-    if (!mensaje) return;
-    const temporizador = window.setTimeout(() => setMensaje(""), 3000);
-    return () => window.clearTimeout(temporizador);
-  }, [mensaje]);
 
   const ordenadas = useMemo(
     () =>
@@ -187,9 +182,9 @@ export default function PlanificadorRuta({
     const texto = textoWhatsApp();
     try {
       await navigator.clipboard.writeText(texto);
-      setMensaje("Ruta copiada: pégala en el grupo de WhatsApp.");
+      avisar("Ruta copiada para WhatsApp: pégala en el grupo.", "exito");
     } catch {
-      setMensaje("No se pudo copiar. Revisa los permisos del portapapeles.");
+      avisar("No se pudo copiar. Revisa los permisos del portapapeles.", "error");
     }
   };
 
@@ -320,7 +315,6 @@ export default function PlanificadorRuta({
             <span>
               {paradas.length} paradas · fin estimado <strong>{hhmm(finJornada)}</strong> · traslados ~{formatearKm(totalKm)}
             </span>
-            {mensaje && <span className="font-semibold text-[#285c3e]" role="status">{mensaje}</span>}
           </footer>
         </div>
       </div>

@@ -35,6 +35,8 @@ import {
 } from "@/lib/gestion-localizacion";
 import { nombreRol, puedeGestionarLocalizaciones } from "@/lib/roles";
 import { IdiomaProvider, useIdioma } from "./IdiomaContexto";
+import { ToastProvider, useToast } from "./ToastContext";
+import { useTemaOscuro } from "./TemaContexto";
 import SunTrack, { SunTrackImpresion } from "./SunTrack";
 import SetPlotter, { SetPlotterImpresion } from "./SetPlotter";
 import VentanaMeteo from "./VentanaMeteo";
@@ -48,7 +50,6 @@ import {
   Camera,
   Pencil,
   Check,
-  CircleCheck,
   ClipboardCopy,
   Calculator,
   CalendarClock,
@@ -69,6 +70,7 @@ import {
   FileText,
   Megaphone,
   Mail,
+  Moon,
   Map as MapIcon,
   MapPin,
   Plus,
@@ -519,7 +521,10 @@ function ExploradorInterno({
   const [modalCalculadora, setModalCalculadora] = useState(false);
   const [modalPanelProyecto, setModalPanelProyecto] = useState(false);
   const [presupuestosPrevistos, setPresupuestosPrevistos] = useState<Record<string, number>>({});
-  const [notificacion, setNotificacion] = useState("");
+  // Los avisos son toasts flotantes (ToastContext); setNotificacion conserva su nombre para los llamadores existentes.
+  const { avisar } = useToast();
+  const setNotificacion = useCallback((mensaje: string) => avisar(mensaje), [avisar]);
+  const { oscuro, fijarOscuro } = useTemaOscuro();
   const [proyectoActivoId, setProyectoActivoId] = useState("todos");
   const [localizacionesSeleccionadas, setLocalizacionesSeleccionadas] = useState<string[]>([]);
   const [almacenCargado, setAlmacenCargado] = useState(false);
@@ -597,7 +602,7 @@ function ExploradorInterno({
     } catch {
       setNotificacion("No se pudo guardar en este navegador: el almacenamiento está lleno. Reduce el número de fotos.");
     }
-  }, [almacenCargado, asignacionesLocales, edicionesLocales, estadosLocales, gestionLocal, notasJefatura, localizacionesNuevas, localizacionesSeleccionadas, presupuestosPrevistos, proyectosLocales]);
+  }, [almacenCargado, asignacionesLocales, edicionesLocales, estadosLocales, gestionLocal, notasJefatura, localizacionesNuevas, localizacionesSeleccionadas, presupuestosPrevistos, proyectosLocales, setNotificacion]);
 
   // Descarta de la selección restaurada las localizaciones que ya no existen en el catálogo.
   useEffect(() => {
@@ -637,7 +642,7 @@ function ExploradorInterno({
     enlace.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     setMenuBackup(false);
-    setNotificacion("Copia exportada.");
+    setNotificacion("Copia de seguridad exportada con éxito.");
   };
 
   const importarCopia = async (archivo: File) => {
@@ -920,7 +925,7 @@ function ExploradorInterno({
       );
       setIdsAñadidos((actuales) => [...actuales, lugar.id]);
       setNotificacion(
-        data.creada ? "Localización añadida a tu catálogo." : "Esta localización ya estaba en tu catálogo.",
+        data.creada ? "Localización añadida al catálogo." : "Esta localización ya estaba en tu catálogo.",
       );
     } catch (error) {
       setErroresGuardado((actuales) => ({
@@ -1106,12 +1111,6 @@ function ExploradorInterno({
     return () => window.removeEventListener("keydown", cerrarConEscape);
   }, [localizacionActiva, localizacionEditando, modalNuevaLocalizacion, modalNuevoProyecto]);
 
-  useEffect(() => {
-    if (!notificacion) return;
-    const timer = window.setTimeout(() => setNotificacion(""), 4000);
-    return () => window.clearTimeout(timer);
-  }, [notificacion]);
-
   const asignarProyectoEnServidor = async (localizacionId: string, proyectoId: string) => {
     const formulario = new FormData();
     formulario.set("proyectoId", proyectoId);
@@ -1147,7 +1146,7 @@ function ExploradorInterno({
         setGestionLocal((actuales) => ({ ...actuales, [id]: { ...actuales[id], ...gestion } }));
         setEstadosLocales((actuales) => ({ ...actuales, [id]: estado }));
         setNotasJefatura((actuales) => ({ ...actuales, [id]: notas }));
-        let aviso = "Cambios guardados en este navegador.";
+        let aviso = "Ficha guardada.";
         const proyectoLocal = Boolean(proyectoId?.startsWith("local-proj"));
         if (proyectoId && !localizacionEditando.asignaciones.some((asignacion) => asignacion.proyectoId === proyectoId)) {
           if (proyectoLocal) {
@@ -1317,6 +1316,56 @@ function ExploradorInterno({
     setLogGalibo4(false);
     setLogConAgua(false);
     setLocalizacionActivaId(null);
+  };
+
+  // Un chip por cada filtro aplicado, para quitarlo con un clic sin reabrir menús.
+  const chipsActivos: Array<{ id: string; etiqueta: string; quitar: () => void }> = [];
+  if (proyectoActivoId !== "todos") {
+    const nombreProyecto = proyectos.find((proyecto) => proyecto.id === proyectoActivoId)?.nombre ?? "";
+    chipsActivos.push({
+      id: "proyecto",
+      etiqueta: `${t("Proyecto")}: ${nombreProyecto}`,
+      quitar: () => {
+        setProyectoActivoId("todos");
+        setLocalizacionActivaId(null);
+      },
+    });
+  }
+  if (busqueda.trim()) {
+    chipsActivos.push({ id: "busqueda", etiqueta: `«${busqueda.trim()}»`, quitar: () => { setBusqueda(""); setLocalizacionActivaId(null); } });
+  }
+  if (ambitoBusqueda !== "catalogo" && zonaId !== ZONA_CAM.id) {
+    chipsActivos.push({
+      id: "zona",
+      etiqueta: zonaId.includes(":") ? zonaId.slice(zonaId.indexOf(":") + 1) : zonaId,
+      quitar: () => setZonaId(ZONA_CAM.id),
+    });
+  }
+  if (presetActivo) {
+    const preset = PRESETS_TIPOLOGIA.find((item) => item.id === presetActivo);
+    chipsActivos.push({ id: "preset", etiqueta: t(preset?.etiqueta ?? presetActivo), quitar: () => setPresetActivo(null) });
+  }
+  if (filtroProduccionActivo) {
+    const filtro = filtrosProduccion.find((item) => item.id === filtroProduccionActivo);
+    chipsActivos.push({
+      id: "produccion",
+      etiqueta: t(filtro?.etiqueta ?? filtroProduccionActivo),
+      quitar: () => { setFiltroProduccionActivo(null); setLocalizacionActivaId(null); },
+    });
+  }
+  if (soloZbedep) chipsActivos.push({ id: "zbedep", etiqueta: t("ZBEDEP Centro"), quitar: () => { setSoloZbedep(false); setLocalizacionActivaId(null); } });
+  if (soloBase) chipsActivos.push({ id: "base", etiqueta: t("Base prod."), quitar: () => { setSoloBase(false); setLocalizacionActivaId(null); } });
+  if (logSinZbedep) chipsActivos.push({ id: "sinzbedep", etiqueta: t("Sin ZBEDEP Centro"), quitar: () => { setLogSinZbedep(false); setLocalizacionActivaId(null); } });
+  if (logGalibo4) chipsActivos.push({ id: "galibo", etiqueta: t("Gálibo ≥ 4 m (Camiones)"), quitar: () => { setLogGalibo4(false); setLocalizacionActivaId(null); } });
+  if (logConAgua) chipsActivos.push({ id: "agua", etiqueta: t("Con toma de agua"), quitar: () => { setLogConAgua(false); setLocalizacionActivaId(null); } });
+  if (potenciaMinima !== "") chipsActivos.push({ id: "potencia", etiqueta: `≥ ${potenciaMinima} kW`, quitar: () => { setPotenciaMinima(""); setLocalizacionActivaId(null); } });
+
+  const quitarTodosLosFiltros = () => {
+    limpiarFiltros();
+    setBusqueda("");
+    setPresetActivo(null);
+    setZonaId(ZONA_CAM.id);
+    setProyectoActivoId("todos");
   };
 
   const filtrosLogisticos = [
@@ -1675,6 +1724,16 @@ function ExploradorInterno({
               </>
             )}
           </div>
+          <button
+            aria-label={oscuro ? t("Activar modo claro") : t("Activar modo nocturno")}
+            aria-pressed={oscuro}
+            className="grid size-10 shrink-0 place-items-center rounded-full border border-[#E7E5E0] bg-white text-[#14362B] transition-all duration-200 hover:bg-[#F8F8F6]"
+            onClick={() => fijarOscuro(!oscuro)}
+            title={oscuro ? t("Activar modo claro") : t("Activar modo nocturno")}
+            type="button"
+          >
+            {oscuro ? <Sun size={17} /> : <Moon size={17} />}
+          </button>
           <div aria-label={t("Idioma")} className="flex h-10 items-center rounded-full border border-[#E7E5E0] bg-white p-0.5" role="group">
             {(["es", "en"] as const).map((codigo) => (
               <button
@@ -1948,6 +2007,37 @@ function ExploradorInterno({
               )}
             </div>
 
+            {chipsActivos.length > 0 && (
+              <div aria-label={t("Filtros activos")} className="mt-2.5 flex flex-wrap items-center gap-1.5" role="group">
+                <span className="text-[9px] font-bold uppercase tracking-[0.14em] text-[#A0784A]">{t("Filtros activos")}</span>
+                {chipsActivos.map((chip) => (
+                  <span
+                    className="locamad-chip-filtro flex h-7 max-w-full items-center gap-1 rounded-full border border-[#14362B]/25 bg-white pl-2.5 pr-1 text-[11px] font-semibold text-[#14362B] transition-all duration-200"
+                    key={chip.id}
+                  >
+                    <span className="truncate">{chip.etiqueta}</span>
+                    <button
+                      aria-label={`${t("Quitar filtro")}: ${chip.etiqueta}`}
+                      className="grid size-5 shrink-0 place-items-center rounded-full text-[#6B6962] transition-all duration-200 hover:bg-[#14362B] hover:text-white"
+                      onClick={chip.quitar}
+                      type="button"
+                    >
+                      <X size={11} />
+                    </button>
+                  </span>
+                ))}
+                {chipsActivos.length > 1 && (
+                  <button
+                    className="h-7 rounded-full px-2 text-[11px] font-medium text-[#8C8A82] underline-offset-2 transition-all duration-200 hover:text-[#14362B] hover:underline"
+                    onClick={quitarTodosLosFiltros}
+                    type="button"
+                  >
+                    {t("Limpiar todo")}
+                  </button>
+                )}
+              </div>
+            )}
+
             {mostrarFiltrosMovil && (
               <div className="mt-2.5 rounded-xl border border-[#E7E5E0] bg-white p-3" id="filtros-avanzados">
                 <p className="mb-1.5 text-[9px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">{t("Técnicos y logísticos")}</p>
@@ -2151,7 +2241,7 @@ function ExploradorInterno({
                       <article
                         aria-current={activa ? "true" : undefined}
                         aria-label={`Abrir ficha técnica de ${localizacion.nombre}`}
-                        className={`group flex w-full scroll-mt-48 cursor-pointer flex-col rounded-2xl border bg-white p-2 text-left transition-all duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14362B] ${
+                        className={`group flex w-full scroll-mt-48 cursor-pointer flex-col rounded-2xl border bg-white p-2 text-left transition-all duration-200 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14362B] ${
                           activa
                             ? "border-[#14362B] shadow-md ring-2 ring-[#14362B]/20"
                             : localizacionResaltadaId === localizacion.id
@@ -2467,7 +2557,7 @@ function ExploradorInterno({
 
       {/* Ficha técnica: panel lateral deslizable (slide-over) en escritorio / bottom sheet en móvil */}
       {localizacionActiva && (
-        <div className="locamad-detail-overlay fixed inset-x-0 top-0 bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] z-[1000] flex items-end justify-center bg-[#0E1A15]/35 backdrop-blur-[2px] lg:inset-0 lg:items-stretch lg:justify-end" role="presentation">
+        <div className="locamad-detail-overlay fixed inset-x-0 top-0 bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] z-[1000] flex items-end justify-center bg-[#0E1A15]/35 backdrop-blur-[2px] transition-all duration-200 lg:inset-0 lg:items-stretch lg:justify-end" role="presentation">
           <button
             className="locamad-no-print absolute inset-0 size-full cursor-default"
             aria-label={t("Cerrar ficha")}
@@ -2478,7 +2568,7 @@ function ExploradorInterno({
           <aside
             aria-labelledby="ficha-titulo"
             aria-modal="true"
-            className="locamad-detail-panel relative z-10 flex h-[90%] max-h-full w-full flex-col overflow-y-auto overscroll-contain rounded-t-3xl bg-white shadow-[0_0_80px_-12px_rgba(14,26,21,0.55)] lg:h-full lg:max-w-2xl lg:rounded-l-3xl lg:rounded-tr-none"
+            className="locamad-detail-panel relative z-10 flex h-[90%] max-h-full w-full flex-col overflow-y-auto overscroll-contain rounded-t-3xl bg-white transition-all duration-200 ease-out shadow-[0_0_80px_-12px_rgba(14,26,21,0.55)] lg:h-full lg:max-w-2xl lg:rounded-l-3xl lg:rounded-tr-none"
             role="dialog"
           >
             <button
@@ -2608,7 +2698,7 @@ function ExploradorInterno({
                   <button
                     aria-controls={`ficha-panel-${id}`}
                     aria-selected={pestanaFichaActual === id}
-                    className={`min-h-9 rounded-xl px-2 py-1.5 text-[11px] font-semibold leading-tight transition-colors sm:text-xs ${
+                    className={`min-h-9 rounded-xl px-2 py-1.5 text-[11px] font-semibold leading-tight transition-all duration-200 sm:text-xs ${
                       pestanaFichaActual === id
                         ? "bg-white text-[#14362B] shadow-sm ring-1 ring-[#E7E5E0]"
                         : "text-[#6B6962] hover:text-[#14362B]"
@@ -2626,7 +2716,7 @@ function ExploradorInterno({
 
               <div
                 aria-labelledby={`ficha-tab-tecnica`}
-                className={`${pestanaFichaActual === "tecnica" ? "block" : "hidden"} space-y-5 pt-5 print:block`}
+                className={`${pestanaFichaActual === "tecnica" ? "block locamad-tab-panel" : "hidden"} space-y-5 pt-5 print:block`}
                 id="ficha-panel-tecnica"
                 role="tabpanel"
               >
@@ -2748,7 +2838,7 @@ function ExploradorInterno({
 
               <div
                 aria-labelledby={`ficha-tab-permisos`}
-                className={`${pestanaFichaActual === "permisos" ? "block" : "hidden"} space-y-5 pt-5 print:block`}
+                className={`${pestanaFichaActual === "permisos" ? "block locamad-tab-panel" : "hidden"} space-y-5 pt-5 print:block`}
                 id="ficha-panel-permisos"
                 role="tabpanel"
               >
@@ -2974,7 +3064,7 @@ function ExploradorInterno({
 
               <div
                 aria-labelledby={`ficha-tab-propiedad`}
-                className={`${pestanaFichaActual === "propiedad" ? "block" : "hidden"} space-y-5 pt-5 print:block`}
+                className={`${pestanaFichaActual === "propiedad" ? "block locamad-tab-panel" : "hidden"} space-y-5 pt-5 print:block`}
                 id="ficha-panel-propiedad"
                 role="tabpanel"
               >
@@ -3271,16 +3361,6 @@ function ExploradorInterno({
             .filter((localizacion): localizacion is Localizacion => Boolean(localizacion))}
           onClose={() => setModalRuta(false)}
         />
-      )}
-
-      {notificacion && (
-        <div className="fixed bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))] right-5 z-[1200] flex max-w-[calc(100vw-2.5rem)] items-center gap-3 border border-[#b8d2bf] bg-white px-4 py-3 text-sm text-[#285c3e] shadow-xl lg:bottom-5" role="status">
-          <CircleCheck size={18} className="shrink-0" />
-          <span>{notificacion}</span>
-          <button aria-label="Cerrar notificación" className="ml-2 text-[#627266] hover:text-[#20251f]" onClick={() => setNotificacion("")} type="button">
-            <X size={15} />
-          </button>
-        </div>
       )}
 
       {modalCalculadora && (
@@ -4487,7 +4567,9 @@ function DossierScouting({
 export default function ExploradorLocalizaciones(props: ComponentProps<typeof ExploradorInterno>) {
   return (
     <IdiomaProvider>
-      <ExploradorInterno {...props} />
+      <ToastProvider>
+        <ExploradorInterno {...props} />
+      </ToastProvider>
     </IdiomaProvider>
   );
 }

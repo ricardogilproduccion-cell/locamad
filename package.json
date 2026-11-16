@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "tema:generar": "node scripts/generar-tema-oscuro.mjs",
     "seed:auth": "tsx prisma/seed-auth.ts",
     "seed:projects": "tsx prisma/seed-projects.ts",
     "postinstall": "prisma skills sync || exit 0"
