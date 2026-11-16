@@ -1,4 +1,4 @@
-import { PrismaClient, RolUsuario, EstadoProyecto, EstadoLocalizacion, TipoAparcamiento, TipoPermiso, EstadoPermiso } from '@prisma/client';
+import { PrismaClient, RolUsuario, EstadoProyecto, EstadoLocalizacion, TipoAparcamiento } from '@prisma/client';
 
 const prisma = new PrismaClient();
 
@@ -14,7 +14,7 @@ async function main() {
   await prisma.usuario.deleteMany();
 
   console.log('Creando usuario y proyecto base...');
-  const usuario = await prisma.usuario.create({
+  await prisma.usuario.create({
     data: {
       email: 'locamad@madridfilm.es',
       nombre: 'Ricardo Gil',

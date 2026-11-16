@@ -142,9 +142,9 @@ export default function CalculadoraLogistica({
     }
   }
   const claseAlerta: Record<Alerta['nivel'], string> = {
-    roja: 'bg-red-500/10 border-red-500/40 text-red-300',
-    ambar: 'bg-amber-500/10 border-amber-500/30 text-amber-300',
-    info: 'bg-sky-500/10 border-sky-500/30 text-sky-300',
+    roja: 'bg-[#FBEDEA] border-[#EBC2B9] text-[#9A3B2C]',
+    ambar: 'bg-[#FBF3E6] border-[#EBD3AE] text-[#8A5A1C]',
+    info: 'bg-[#EEF3F6] border-[#C9D8E2] text-[#2F5872]',
   };
 
   const datosDocumento: DatosDocumento | null =
@@ -295,17 +295,17 @@ export default function CalculadoraLogistica({
         </div>,
         document.body
       )}
-    <div className="print:hidden bg-slate-900 text-slate-100 p-3 md:p-4 rounded-xl border border-slate-800 max-w-2xl mx-auto shadow-xl">
-      <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-800">
+    <div className="print:hidden bg-white text-[#1F2420] p-4 md:p-6 rounded-2xl border border-[#E7E5E0] max-w-2xl mx-auto shadow-2xl">
+      <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#F0EEE9]">
         <div className="min-w-0">
-          <h2 className="text-lg font-bold text-amber-400 leading-tight">Calculadora Logística de Rodaje</h2>
-          <p className="text-xs text-slate-400">Reserva de vía pública según dotación técnica</p>
+          <h2 className="text-lg font-semibold tracking-tight text-[#14362B] leading-tight">Calculadora Logística de Rodaje</h2>
+          <p className="text-xs text-[#6B6962]">Reserva de vía pública según dotación técnica</p>
         </div>
         <div className="flex shrink-0 items-center gap-2 print:hidden">
           <button
             onClick={imprimirDosier}
             type="button"
-            className="bg-amber-500 hover:bg-amber-600 text-slate-950 font-semibold px-3 py-1.5 rounded-lg text-sm transition-colors cursor-pointer"
+            className="bg-[#14362B] hover:bg-[#0E271F] text-white font-semibold px-4 py-2 rounded-full text-sm shadow-sm transition-colors cursor-pointer"
           >
             Exportar Dossier PDF
           </button>
@@ -314,7 +314,7 @@ export default function CalculadoraLogistica({
               aria-label="Cerrar"
               onClick={onClose}
               type="button"
-              className="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+              className="w-9 h-9 rounded-full border border-[#E7E5E0] bg-white hover:bg-[#F8F8F6] text-[#6B6962] hover:text-[#14362B] flex items-center justify-center transition-colors cursor-pointer"
             >
               ✕
             </button>
@@ -322,8 +322,8 @@ export default function CalculadoraLogistica({
         </div>
       </div>
 
-      <div className="py-2 space-y-2 border-b border-slate-800">
-        <label className="block text-xs text-slate-400">
+      <div className="py-2 space-y-2 border-b border-[#F0EEE9]">
+        <label className="block text-xs text-[#6B6962]">
           Vincular a localización del catálogo - opcional
           <select
             value={localizacionId}
@@ -332,7 +332,7 @@ export default function CalculadoraLogistica({
               const elegida = localizaciones.find((l) => l.id === e.target.value);
               if (elegida) setCategoria(categoriaFiscalPorDistrito(elegida));
             }}
-            className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-sm text-slate-100"
+            className="mt-1 w-full rounded-lg border border-[#E7E5E0] bg-white px-2.5 py-2 text-sm text-[#1F2420] outline-none focus:border-[#14362B]"
           >
             <option value="">Sin vincular</option>
             {localizaciones.map((l) => (
@@ -343,27 +343,27 @@ export default function CalculadoraLogistica({
           </select>
         </label>
         {localizacion && (
-          <div className="rounded-lg border border-slate-800 bg-slate-950 p-2.5 text-xs text-slate-300">
-            <p className="text-sm font-semibold text-slate-100">{localizacion.nombre}</p>
-            <p className="text-slate-400">{localizacion.direccion}</p>
+          <div className="rounded-xl border border-[#E7E5E0] bg-[#F8F8F6] p-3 text-xs text-[#4A4842]">
+            <p className="text-sm font-semibold text-[#1F2420]">{localizacion.nombre}</p>
+            <p className="text-[#6B6962]">{localizacion.direccion}</p>
             <div className="mt-1 grid grid-cols-2 gap-x-3 gap-y-0.5">
-              <span>Distrito: <span className="text-slate-100">{localizacion.distritoBarrio ?? '—'}</span></span>
-              <span>Gálibo máx.: <span className="text-slate-100">{localizacion.galiboCamionesM !== null ? `${localizacion.galiboCamionesM} m` : '—'}</span></span>
-              <span>Potencia: <span className="text-slate-100">{localizacion.potenciaElectricaKw !== null ? `${localizacion.potenciaElectricaKw} kW` : '—'}</span></span>
-              <span>Base de producción: <span className="text-slate-100">{localizacion.espacioBaseProd ? 'Sí' : 'Sin base'}</span></span>
+              <span>Distrito: <span className="text-[#1F2420]">{localizacion.distritoBarrio ?? '—'}</span></span>
+              <span>Gálibo máx.: <span className="text-[#1F2420]">{localizacion.galiboCamionesM !== null ? `${localizacion.galiboCamionesM} m` : '—'}</span></span>
+              <span>Potencia: <span className="text-[#1F2420]">{localizacion.potenciaElectricaKw !== null ? `${localizacion.potenciaElectricaKw} kW` : '—'}</span></span>
+              <span>Base de producción: <span className="text-[#1F2420]">{localizacion.espacioBaseProd ? 'Sí' : 'Sin base'}</span></span>
             </div>
           </div>
         )}
         {alertas.map((a, i) => (
-          <div key={i} className={`p-2 border rounded text-xs leading-relaxed ${claseAlerta[a.nivel]}`}>
+          <div key={i} className={`p-2.5 border rounded-lg text-xs leading-relaxed ${claseAlerta[a.nivel]}`}>
             {a.nivel === 'roja' ? '⛔ ' : a.nivel === 'ambar' ? '⚠️ ' : 'ℹ️ '}
             {a.texto}
           </div>
         ))}
       </div>
 
-      <div className="grid grid-cols-2 gap-2 py-2 border-b border-slate-800 print:hidden">
-        <label className="block text-xs text-slate-400">
+      <div className="grid grid-cols-2 gap-2 py-2 border-b border-[#F0EEE9] print:hidden">
+        <label className="block text-xs text-[#6B6962]">
           Número de jornadas de ocupación (días)
           <input
             type="number"
@@ -371,15 +371,15 @@ export default function CalculadoraLogistica({
             max={60}
             value={jornadas}
             onChange={(e) => setJornadas(Math.min(60, Math.max(1, Math.floor(Number(e.target.value)) || 1)))}
-            className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-sm text-slate-100"
+            className="mt-1 w-full rounded-lg border border-[#E7E5E0] bg-white px-2.5 py-2 text-sm text-[#1F2420] outline-none focus:border-[#14362B]"
           />
         </label>
-        <label className="block text-xs text-slate-400">
+        <label className="block text-xs text-[#6B6962]">
           Categoría fiscal de la calle
           <select
             value={categoria}
             onChange={(e) => setCategoria(Number(e.target.value) as CategoriaFiscal)}
-            className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-sm text-slate-100"
+            className="mt-1 w-full rounded-lg border border-[#E7E5E0] bg-white px-2.5 py-2 text-sm text-[#1F2420] outline-none focus:border-[#14362B]"
           >
             {([1, 2, 3] as CategoriaFiscal[]).map((c) => (
               <option key={c} value={c}>
@@ -388,12 +388,12 @@ export default function CalculadoraLogistica({
             ))}
           </select>
         </label>
-        <label className="col-span-2 block text-xs text-slate-400">
+        <label className="col-span-2 block text-xs text-[#6B6962]">
           Suplemento opcional por corte de carril
           <select
             value={corte}
             onChange={(e) => setCorte(e.target.value as CorteCarril)}
-            className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-sm text-slate-100"
+            className="mt-1 w-full rounded-lg border border-[#E7E5E0] bg-white px-2.5 py-2 text-sm text-[#1F2420] outline-none focus:border-[#14362B]"
           >
             {(Object.keys(ETIQUETA_CORTE) as CorteCarril[]).map((c) => (
               <option key={c} value={c}>
@@ -404,18 +404,18 @@ export default function CalculadoraLogistica({
         </label>
       </div>
 
-      <div className="divide-y divide-slate-800 my-2">
+      <div className="divide-y divide-[#F0EEE9] my-2">
         {vehiculos.map((v) => (
           <div key={v.id} className="py-1.5 flex items-center justify-between">
             <div>
               <p className="text-sm font-medium">{v.nombre}</p>
-              <p className="text-xs text-slate-400">{v.longitud} m / unidad</p>
+              <p className="text-xs text-[#6B6962]">{v.longitud} m / unidad</p>
             </div>
             <div className="flex items-center gap-3">
               <button
                 type="button"
                 onClick={() => actualizarCantidad(v.id, -1)}
-                className="w-8 h-8 rounded bg-slate-800 hover:bg-slate-700 text-lg flex items-center justify-center font-bold"
+                className="w-8 h-8 rounded-full border border-[#E7E5E0] bg-white text-[#14362B] hover:border-[#14362B] text-lg flex items-center justify-center font-bold"
               >
                 -
               </button>
@@ -423,7 +423,7 @@ export default function CalculadoraLogistica({
               <button
                 type="button"
                 onClick={() => actualizarCantidad(v.id, 1)}
-                className="w-8 h-8 rounded bg-slate-800 hover:bg-slate-700 text-lg flex items-center justify-center font-bold"
+                className="w-8 h-8 rounded-full border border-[#E7E5E0] bg-white text-[#14362B] hover:border-[#14362B] text-lg flex items-center justify-center font-bold"
               >
                 +
               </button>
@@ -432,50 +432,50 @@ export default function CalculadoraLogistica({
         ))}
       </div>
 
-      <div className="bg-slate-950 p-3 rounded-lg border border-slate-800 space-y-1.5">
-        <div className="flex justify-between text-sm text-slate-400">
+      <div className="bg-[#F8F8F6] p-4 rounded-xl border border-[#E7E5E0] space-y-1.5">
+        <div className="flex justify-between text-sm text-[#6B6962]">
           <span>Metros lineales netos:</span>
-          <span className="font-mono text-slate-200">{metrosNetos} m</span>
+          <span className="font-mono text-[#2B2F2A]">{metrosNetos} m</span>
         </div>
-        <div className="flex justify-between text-sm text-slate-400">
+        <div className="flex justify-between text-sm text-[#6B6962]">
           <span>Margen maniobra (+15%):</span>
-          <span className="font-mono text-slate-200">{margenSeguridad} m</span>
+          <span className="font-mono text-[#2B2F2A]">{margenSeguridad} m</span>
         </div>
-        <div className="flex justify-between text-base font-bold text-amber-400 border-t border-slate-800 pt-2">
+        <div className="flex justify-between text-base font-bold text-[#14362B] border-t border-[#F0EEE9] pt-2">
           <span>Total reserva recomendada:</span>
           <span className="font-mono">{metrosTotales} m</span>
         </div>
-        <div className="flex justify-between text-xs text-slate-400">
+        <div className="flex justify-between text-xs text-[#6B6962]">
           <span>Equivalencia aproximada:</span>
-          <span className="font-mono text-slate-300">~{plazasEquivalentes} plazas en línea</span>
+          <span className="font-mono text-[#4A4842]">~{plazasEquivalentes} plazas en línea</span>
         </div>
 
-        <div className="border-t border-slate-800 pt-1.5 space-y-1">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+        <div className="border-t border-[#F0EEE9] pt-1.5 space-y-1">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-[#A0784A]">
             Tasas municipales estimadas (orientativo)
           </p>
-          <div className="flex justify-between text-xs text-slate-400">
+          <div className="flex justify-between text-xs text-[#6B6962]">
             <span>Tasa base por expediente:</span>
-            <span className="font-mono text-slate-200">{formatearEuros(tasaBase)}</span>
+            <span className="font-mono text-[#2B2F2A]">{formatearEuros(tasaBase)}</span>
           </div>
-          <div className="flex justify-between text-xs text-slate-400">
+          <div className="flex justify-between text-xs text-[#6B6962]">
             <span>
               Reserva de aparcamiento ({metrosTotales} m × {formatearEuros(tarifaMDia)} × {jornadas} d):
             </span>
-            <span className="font-mono text-slate-200">{formatearEuros(reservaAparcamiento)}</span>
+            <span className="font-mono text-[#2B2F2A]">{formatearEuros(reservaAparcamiento)}</span>
           </div>
-          <div className="flex justify-between text-xs text-slate-400">
+          <div className="flex justify-between text-xs text-[#6B6962]">
             <span>Suplemento por corte de carril:</span>
-            <span className="font-mono text-slate-200">{formatearEuros(suplementoCorte)}</span>
+            <span className="font-mono text-[#2B2F2A]">{formatearEuros(suplementoCorte)}</span>
           </div>
-          <div className="flex justify-between text-sm font-bold text-amber-400">
+          <div className="flex justify-between text-sm font-bold text-[#14362B]">
             <span>Presupuesto estimado:</span>
             <span className="font-mono">{formatearEuros(totalEstimado)}</span>
           </div>
         </div>
 
-        <div className="mt-2 border-t border-slate-800 pt-2 print:hidden">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Documentación operativa</p>
+        <div className="mt-2 border-t border-[#F0EEE9] pt-2 print:hidden">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-[#A0784A]">Documentación operativa</p>
           <div className="mt-1.5 flex flex-wrap gap-1.5">
             {([
               ['aviso', 'Aviso Vecinos'],
@@ -488,19 +488,19 @@ export default function CalculadoraLogistica({
                 disabled={!datosDocumento}
                 onClick={() => setDocumento(id)}
                 title={datosDocumento ? undefined : 'Vincula una localización del catálogo para generar el documento'}
-                className="rounded border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs font-medium text-slate-200 hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
+                className="rounded-full border border-[#E7E5E0] bg-white px-3 py-1.5 text-xs font-semibold text-[#14362B] hover:bg-[#F1F4F1] disabled:cursor-not-allowed disabled:opacity-40"
               >
                 {etiqueta}
               </button>
             ))}
           </div>
           {!datosDocumento && (
-            <p className="mt-1 text-[10px] text-slate-500">Vincula una localización para generar los documentos.</p>
+            <p className="mt-1 text-[10px] text-[#A0784A]">Vincula una localización para generar los documentos.</p>
           )}
         </div>
 
         {metrosTotales > 50 && (
-          <div className="mt-2 p-2 bg-amber-500/10 border border-amber-500/30 rounded text-amber-300 text-xs leading-relaxed">
+          <div className="mt-2 p-2 bg-[#FBF3E6] border border-[#EBD3AE] rounded-lg text-[#8A5A1C] text-xs leading-relaxed">
             ⚠️ <strong>Atención:</strong> Supera los 50 metros lineales. Requiere tramitación con mayor antelación en el Ayuntamiento de Madrid al afectar a la movilidad urbana.
           </div>
         )}

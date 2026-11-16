@@ -171,10 +171,10 @@ function placeholderCategoria(tipoEspacio: string) {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
-const esPlaceholder = (foto: string) => foto.startsWith("data:image/svg+xml");
+export const esPlaceholder = (foto: string) => foto.startsWith("data:image/svg+xml");
 
 // Reduce la imagen (máx. 1280 px, JPEG) para que quepa en localStorage.
-function comprimirImagen(archivo: File, ladoMaximo = 1280, calidad = 0.72): Promise<string> {
+export function comprimirImagen(archivo: File, ladoMaximo = 1280, calidad = 0.72): Promise<string> {
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(archivo);
     const imagen = new window.Image();

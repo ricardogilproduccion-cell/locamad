@@ -193,35 +193,35 @@ export default function PlanificadorRuta({
     }
   };
 
-  const campo = "h-9 w-full border border-[#dfe3db] bg-white px-2.5 text-sm text-[#20251f] outline-none focus:border-[#718a72]";
-  const etiqueta = "block text-[10px] font-bold uppercase tracking-[0.08em] text-[#71806f]";
+  const campo = "h-9 w-full rounded-lg border border-[#E7E5E0] bg-white px-2.5 text-sm text-[#20251f] outline-none focus:border-[#14362B]";
+  const etiqueta = "block text-[10px] font-bold uppercase tracking-[0.08em] text-[#A0784A]";
 
   return (
     <>
       <div
         aria-label="Planificador de ruta de scouting"
         aria-modal="true"
-        className="fixed inset-0 z-[3000] flex items-center justify-center bg-black/60 p-0 sm:p-4 print:hidden"
+        className="fixed inset-0 z-[3000] flex items-center justify-center bg-[#0E1A15]/45 p-0 backdrop-blur-[2px] sm:p-4 print:hidden"
         onClick={onClose}
         role="dialog"
       >
         <div
-          className="flex h-full max-h-[100dvh] w-full max-w-5xl flex-col overflow-hidden bg-[#f8f9f6] shadow-2xl sm:h-auto sm:max-h-[94dvh]"
+          className="flex h-full max-h-[100dvh] w-full max-w-5xl flex-col overflow-hidden border border-[#E7E5E0] bg-[#F8F8F6] shadow-2xl sm:h-auto sm:max-h-[94dvh] sm:rounded-2xl"
           onClick={(event) => event.stopPropagation()}
         >
-          <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#dfe3db] bg-white px-4 py-3 sm:px-6">
+          <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#F0EEE9] bg-white px-4 py-4 sm:px-6">
             <div className="min-w-0">
-              <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#728071]">Jornada de scouting · Recce sheet</p>
-              <h2 className="text-lg font-semibold capitalize text-[#20251f]">{fechaLarga}</h2>
+              <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">Jornada de scouting · Recce sheet</p>
+              <h2 className="text-lg font-semibold capitalize tracking-tight text-[#14362B]">{fechaLarga}</h2>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <button className="flex h-9 items-center gap-1.5 border border-[#315d48] bg-white px-3 text-xs font-semibold text-[#315d48] hover:bg-[#f5f6f3]" onClick={() => void copiarWhatsApp()} type="button">
+              <button className="flex h-9 items-center gap-1.5 rounded-full border border-[#14362B]/25 bg-white px-3.5 text-xs font-semibold text-[#14362B] hover:bg-[#f5f6f3]" onClick={() => void copiarWhatsApp()} type="button">
                 <Copy size={14} /> Copiar ruta para WhatsApp
               </button>
-              <button className="flex h-9 items-center gap-1.5 bg-[#315d48] px-3 text-xs font-semibold text-white hover:bg-[#244b39]" onClick={() => window.print()} type="button">
+              <button className="flex h-9 items-center gap-1.5 rounded-full bg-[#14362B] px-4 text-xs font-semibold text-white shadow-sm hover:bg-[#0E271F]" onClick={() => window.print()} type="button">
                 <Printer size={14} /> Imprimir Hoja de Ruta PDF
               </button>
-              <button aria-label="Cerrar planificador" className="grid size-9 place-items-center text-[#596158] hover:bg-[#f0f2ed]" onClick={onClose} type="button">
+              <button aria-label="Cerrar planificador" className="grid size-9 place-items-center rounded-full border border-[#E7E5E0] text-[#596158] hover:bg-[#F8F8F6]" onClick={onClose} type="button">
                 <X size={18} />
               </button>
             </div>
@@ -270,7 +270,7 @@ export default function PlanificadorRuta({
                   )}
                   <article className="flex gap-3 border border-[#dfe3db] bg-white p-3">
                     <div className="flex shrink-0 flex-col items-center gap-1">
-                      <span className="grid size-8 place-items-center rounded-md bg-[#315d48] font-mono text-sm font-bold text-white">{indice + 1}</span>
+                      <span className="grid size-8 place-items-center rounded-md bg-[#14362B] font-mono text-sm font-bold text-white">{indice + 1}</span>
                       <button aria-label="Subir parada" className="grid size-7 place-items-center border border-[#dfe3db] text-[#596158] hover:bg-[#f5f6f3] disabled:opacity-30" disabled={indice === 0} onClick={() => mover(indice, -1)} type="button">
                         <ArrowUp size={14} />
                       </button>
@@ -293,7 +293,7 @@ export default function PlanificadorRuta({
                           Visita
                           <input
                             aria-label={`Minutos de visita en ${parada.localizacion.nombre}`}
-                            className="h-7 w-16 border border-[#dfe3db] bg-white px-1.5 text-xs outline-none focus:border-[#718a72]"
+                            className="h-7 w-16 border border-[#dfe3db] bg-white px-1.5 text-xs outline-none focus:border-[#14362B]"
                             max={480}
                             min={5}
                             onChange={(event) =>

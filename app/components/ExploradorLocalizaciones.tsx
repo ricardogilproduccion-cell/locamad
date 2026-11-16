@@ -40,7 +40,7 @@ import {
   Pencil,
   Check,
   CircleCheck,
-  CircleHelp,
+  ClipboardCopy,
   Calculator,
   ChevronDown,
   Compass,
@@ -51,12 +51,13 @@ import {
   Eye,
   ExternalLink,
   Globe2,
-  ImageOff,
   Landmark,
-  Layers,
+  ImagePlus,
   List as ListIcon,
   LogOut,
   LoaderCircle,
+  FileText,
+  Megaphone,
   Mail,
   Map as MapIcon,
   MapPin,
@@ -77,10 +78,13 @@ import {
 } from "lucide-react";
 import ModalProyectoLocal from "./ModalProyectoLocal";
 import PlanificadorRuta from "./PlanificadorRuta";
-import ModalFormularioLocalizacion, { type ResultadoFormularioLocalizacion } from "./ModalFormularioLocalizacion";
+import ModalFormularioLocalizacion, {
+  comprimirImagen,
+  esPlaceholder,
+  type ResultadoFormularioLocalizacion,
+} from "./ModalFormularioLocalizacion";
 import { guardarAsignacionProyecto } from "../actions/proyectos";
 import GaleriaFotosLocalizacion from "./GaleriaFotosLocalizacion";
-import AsignarProyectoLocalizacion from "./AsignarProyectoLocalizacion";
 import MapaLocalizacionesCliente from "./MapaLocalizacionesCliente";
 import CalculadoraLogistica, { categoriaFiscalPorDistrito } from "./CalculadoraLogistica";
 import DocumentacionOperativa, { type PestanaDocumento } from "./DocumentacionOperativa";
@@ -223,6 +227,14 @@ const estadoLabel: Record<string, string> = {
 };
 
 const CLAVE_ALMACEN = "locamad-explorador-v1";
+
+type PestanaFicha = "tecnica" | "permisos" | "propiedad";
+
+const PESTANAS_FICHA: ReadonlyArray<readonly [PestanaFicha, string]> = [
+  ["tecnica", "Técnica y Logística"],
+  ["permisos", "Permisos, Luz y Checklist"],
+  ["propiedad", "Propiedad y Notas"],
+];
 
 interface AlmacenLocal {
   proyectos: ProyectoCatalogo[];
@@ -454,6 +466,12 @@ export default function ExploradorLocalizaciones({
   const [soloBase, setSoloBase] = useState(false);
   const [estadosLocales, setEstadosLocales] = useState<Record<string, string>>({});
   const [menuEstadoId, setMenuEstadoId] = useState<string | null>(null);
+  // Pestaña visible de la ficha lateral (vuelve a "Técnica y Logística" al cambiar de localización).
+  const [pestanaFicha, setPestanaFicha] = useState<{ id: string; pestana: PestanaFicha }>({ id: "", pestana: "tecnica" });
+  // Subida rápida de foto de portada (se guarda en este navegador, como el resto de ediciones locales).
+  const inputFotoRapidaRef = useRef<HTMLInputElement | null>(null);
+  const fotoRapidaDestinoRef = useRef<string | null>(null);
+  const [subiendoFotoId, setSubiendoFotoId] = useState<string | null>(null);
   const [modalComparar, setModalComparar] = useState(false);
   const [localizacionEditando, setLocalizacionEditando] = useState<Localizacion | null>(null);
   const [modalRuta, setModalRuta] = useState(false);
@@ -1362,8 +1380,55 @@ export default function ExploradorLocalizaciones({
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
+  const abrirSubidaFoto = (localizacionId: string) => {
+    fotoRapidaDestinoRef.current = localizacionId;
+    inputFotoRapidaRef.current?.click();
+  };
+
+  const asignarFotoRapida = async (archivo: File) => {
+    const id = fotoRapidaDestinoRef.current;
+    fotoRapidaDestinoRef.current = null;
+    if (!id) return;
+    if (!archivo.type.startsWith("image/")) {
+      setNotificacion("Selecciona un archivo de imagen (JPG, PNG o WebP).");
+      return;
+    }
+    const localizacion = localizacionesCatalogo.find((item) => item.id === id);
+    if (!localizacion) return;
+    setSubiendoFotoId(id);
+    try {
+      const foto = await comprimirImagen(archivo);
+      const reales = localizacion.fotos.filter((actual) => !esPlaceholder(actual));
+      setEdicionesLocales((actuales) => ({
+        ...actuales,
+        [id]: { ...actuales[id], fotos: [foto, ...reales].slice(0, 8) },
+      }));
+      setNotificacion(`Foto de portada asignada a «${localizacion.nombre}» (guardada en este navegador).`);
+    } catch {
+      setNotificacion("No se pudo procesar la imagen seleccionada.");
+    } finally {
+      setSubiendoFotoId(null);
+    }
+  };
+
+  const pestanaFichaActual: PestanaFicha =
+    localizacionActiva && pestanaFicha.id === localizacionActiva.id ? pestanaFicha.pestana : "tecnica";
+
   return (
     <div className="min-h-screen bg-[#F8F8F6] text-[#1F2420] pb-[calc(4rem+env(safe-area-inset-bottom,0px))] lg:h-screen lg:overflow-hidden lg:pb-0 print:h-auto print:overflow-visible">
+      {/* Input oculto para asignar en 1 clic la foto de portada de cualquier localización */}
+      <input
+        accept="image/jpeg,image/png,image/webp"
+        className="hidden"
+        onChange={(event) => {
+          const archivo = event.target.files?.[0];
+          event.target.value = "";
+          if (archivo) void asignarFotoRapida(archivo);
+          else fotoRapidaDestinoRef.current = null;
+        }}
+        ref={inputFotoRapidaRef}
+        type="file"
+      />
       {/* Input de cámara nativo oculto para disparar foto en campo */}
       <input
         accept="image/*"
@@ -1859,7 +1924,7 @@ export default function ExploradorLocalizaciones({
           <div aria-label="Resultados de localizaciones" className="min-h-[240px] flex-1 overflow-y-auto px-4 py-4 sm:px-5 lg:flex-none lg:overflow-visible lg:pb-24">
             {ambitoBusqueda !== "catalogo" && (busqueda.trim() || presetActivo) && (
               <section aria-labelledby="resultados-internet-titulo" className="mb-3 border border-[#dfe3db] bg-white p-3">
-                <h2 className="text-xs font-bold text-[#315d48]" id="resultados-internet-titulo">
+                <h2 className="text-xs font-bold text-[#14362B]" id="resultados-internet-titulo">
                   Opciones en internet
                 </h2>
                 {buscando && (
@@ -1889,7 +1954,7 @@ export default function ExploradorLocalizaciones({
                           <p className="mt-0.5 text-[11px] leading-4 text-[#747b72]">{lugar.direccion}</p>
                           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
                             <a
-                              className="inline-flex items-center gap-1 text-[11px] font-medium text-[#315d48] underline underline-offset-2"
+                              className="inline-flex items-center gap-1 text-[11px] font-medium text-[#14362B] underline underline-offset-2"
                               href={mapsUrl}
                               rel="noreferrer"
                               target="_blank"
@@ -1897,8 +1962,8 @@ export default function ExploradorLocalizaciones({
                               <ExternalLink size={12} /> Ver en Maps
                             </a>
                             <EnlacesMapa
-                              claseCatastro="text-[11px] font-medium text-[#858b82] underline underline-offset-2 hover:text-[#315d48]"
-                              claseEnlace="inline-flex items-center gap-1 text-[11px] font-medium text-[#315d48] underline underline-offset-2"
+                              claseCatastro="text-[11px] font-medium text-[#858b82] underline underline-offset-2 hover:text-[#14362B]"
+                              claseEnlace="inline-flex items-center gap-1 text-[11px] font-medium text-[#14362B] underline underline-offset-2"
                               incluirMaps={false}
                               lugar={{ ...lugar, latitud: lugar.lat, longitud: lugar.lng }}
                               onCatastro={() => setNotificacion("Coordenadas copiadas: pégalas en el buscador del visor del Catastro.")}
@@ -1908,7 +1973,7 @@ export default function ExploradorLocalizaciones({
                               className={`inline-flex h-8 items-center gap-1.5 border px-2.5 text-[11px] font-semibold transition-colors disabled:cursor-not-allowed ${
                                 añadido
                                   ? "border-[#b8d2bf] bg-[#edf5ee] text-[#285c3e]"
-                                  : "border-[#315d48] bg-[#315d48] text-white hover:bg-[#244b39]"
+                                  : "border-[#14362B] bg-[#14362B] text-white hover:bg-[#0E271F]"
                               } disabled:opacity-70`}
                               disabled={!puedeGestionar || añadido || guardando}
                               onClick={() => void añadirAlCatalogo(lugar)}
@@ -1954,7 +2019,7 @@ export default function ExploradorLocalizaciones({
                     <p className="mt-3 text-sm font-medium">No hay resultados</p>
                     <p className="mt-1 text-xs text-[#7b8179]">Prueba a cambiar los filtros de búsqueda.</p>
                     <button
-                      className="mt-3 text-xs font-semibold text-[#315d48] underline underline-offset-2"
+                      className="mt-3 text-xs font-semibold text-[#14362B] underline underline-offset-2"
                       onClick={() => {
                         setBusqueda("");
                         setSoloZbedep(false);
@@ -1989,6 +2054,7 @@ export default function ExploradorLocalizaciones({
                         (nivel) => nivel.id === nivelVerificacion(gestionLocal[localizacion.id]?.verificacion),
                       ) ?? NIVELES_VERIFICACION[0];
                     const baseCercana = textoBaseCercana(localizacion);
+                    const portada = localizacion.fotos.find((foto) => !esPlaceholder(foto));
                     return (
                       <article
                         aria-current={activa ? "true" : undefined}
@@ -2010,21 +2076,35 @@ export default function ExploradorLocalizaciones({
                         {/* Fotografía panorámica 16:9 con controles flotantes */}
                         <div className="relative">
                           <div className="relative aspect-video overflow-hidden rounded-xl bg-[#EDECE8]">
-                            {localizacion.fotos[0] ? (
+                            {portada ? (
                               <Image
                                 alt={`Foto de portada: ${localizacion.nombre}`}
                                 className="object-cover transition-transform duration-500 ease-out group-hover:scale-105"
                                 fill
                                 sizes="(min-width: 1536px) 22vw, (min-width: 1024px) 42vw, (min-width: 640px) 50vw, 100vw"
-                                src={localizacion.fotos[0]}
+                                src={portada}
                                 unoptimized
                               />
                             ) : (
-                              <span className="absolute inset-0 grid place-items-center text-[#A09E96]">
-                                <span className="flex flex-col items-center gap-1.5">
-                                  <ImageOff size={22} strokeWidth={1.5} />
-                                  <span className="text-[10px] font-medium uppercase tracking-[0.14em]">Sin fotografía</span>
-                                </span>
+                              <span className="absolute inset-0 transition-transform duration-500 ease-out group-hover:scale-105">
+                                <PortadaSinFoto categoria={localizacion.tipoEspacio} />
+                              </span>
+                            )}
+                            {!portada && puedeGestionar && (
+                              <span className="absolute inset-0 grid place-items-center opacity-100 transition-opacity duration-200 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
+                                <button
+                                  aria-label={`Añadir foto a ${localizacion.nombre}`}
+                                  className="flex h-9 items-center gap-1.5 rounded-full bg-white/95 px-4 text-xs font-semibold text-[#14362B] shadow-lg backdrop-blur-sm transition-transform hover:scale-[1.04] disabled:cursor-wait"
+                                  disabled={subiendoFotoId === localizacion.id}
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    abrirSubidaFoto(localizacion.id);
+                                  }}
+                                  type="button"
+                                >
+                                  {subiendoFotoId === localizacion.id ? <LoaderCircle className="animate-spin" size={14} /> : <Plus size={14} />}
+                                  Añadir foto
+                                </button>
                               </span>
                             )}
                             <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-black/30 to-transparent" />
@@ -2254,7 +2334,7 @@ export default function ExploradorLocalizaciones({
             </button>
             <button
               aria-label="Tomar fotografía con cámara en campo"
-              className="grid size-12 place-items-center rounded-full border border-[#dfe2db] bg-white text-[#315d48] shadow-lg transition-transform active:scale-95 hover:bg-[#f0f4ef] sm:hidden"
+              className="grid size-12 place-items-center rounded-full border border-[#dfe2db] bg-white text-[#14362B] shadow-lg transition-transform active:scale-95 hover:bg-[#f0f4ef] sm:hidden"
               onClick={() => camaraInputRef.current?.click()}
               title="Cámara rápida"
               type="button"
@@ -2278,9 +2358,9 @@ export default function ExploradorLocalizaciones({
         </section>
       </main>
 
-      {/* Ficha técnica adaptativa: Bottom Sheet deslizable en móvil / Panel lateral en escritorio */}
+      {/* Ficha técnica: panel lateral deslizable (slide-over) en escritorio / bottom sheet en móvil */}
       {localizacionActiva && (
-        <div className="locamad-detail-overlay fixed inset-x-0 top-0 bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] z-[1000] flex items-end justify-center bg-[#17201b]/50 lg:inset-0 lg:items-stretch lg:justify-end" role="presentation">
+        <div className="locamad-detail-overlay fixed inset-x-0 top-0 bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] z-[1000] flex items-end justify-center bg-[#0E1A15]/35 backdrop-blur-[2px] lg:inset-0 lg:items-stretch lg:justify-end" role="presentation">
           <button
             className="locamad-no-print absolute inset-0 size-full cursor-default"
             aria-label="Cerrar ficha"
@@ -2291,43 +2371,39 @@ export default function ExploradorLocalizaciones({
           <aside
             aria-labelledby="ficha-titulo"
             aria-modal="true"
-            className="locamad-detail-panel relative z-10 flex h-[88%] max-h-full w-full flex-col overflow-y-auto rounded-t-2xl border-t border-[#dfe2db] bg-[#f8f9f6] shadow-2xl lg:h-full lg:max-w-[490px] lg:rounded-none lg:border-l lg:border-t-0"
+            className="locamad-detail-panel relative z-10 flex h-[90%] max-h-full w-full flex-col overflow-y-auto overscroll-contain rounded-t-3xl bg-white shadow-[0_0_80px_-12px_rgba(14,26,21,0.55)] lg:h-full lg:max-w-2xl lg:rounded-l-3xl lg:rounded-tr-none"
             role="dialog"
           >
             <button
               aria-label="Cerrar ficha"
-              className="locamad-no-print flex w-full items-center justify-center pt-2.5 pb-2 lg:hidden"
+              className="locamad-no-print flex w-full shrink-0 items-center justify-center pb-1 pt-2.5 lg:hidden"
               onClick={() => setLocalizacionActivaId(null)}
               type="button"
             >
-              <span className="h-1.5 w-12 rounded-full bg-[#cfd5cb]" />
+              <span className="h-1.5 w-12 rounded-full bg-[#DAD7CF]" />
             </button>
 
-            <div className="border-b border-[#e1e4dd] bg-white px-5 pb-5 pt-3 sm:px-7">
+            {/* Cabecera fija con acciones principales */}
+            <div className="sticky top-0 z-20 shrink-0 border-b border-[#F0EEE9] bg-white/95 px-5 pb-3 pt-3 backdrop-blur-md sm:px-7 sm:pt-5 print:static">
               <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0">
-                  <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#71806f]">Ficha de localización</p>
-                  <h2 className="mt-2 text-xl font-semibold leading-tight" id="ficha-titulo">{localizacionActiva.nombre}</h2>
-                  <p className="mt-2 flex items-start gap-1.5 text-xs leading-5 text-[#737a71]">
-                    <MapPin className="mt-0.5 shrink-0" size={14} />
-                    {localizacionActiva.direccion}, {localizacionActiva.distritoBarrio || localizacionActiva.municipio}
+                  <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-[#A0784A]">
+                    Ficha de localización · {localizacionActiva.tipoEspacio}
+                  </p>
+                  <h2 className="mt-1 truncate text-xl font-semibold leading-tight tracking-tight text-[#14362B] sm:text-2xl" id="ficha-titulo">
+                    {localizacionActiva.nombre}
+                  </h2>
+                  <p className="mt-1 flex items-start gap-1.5 text-xs leading-5 text-[#6B6962]">
+                    <MapPin className="mt-0.5 shrink-0 text-[#A0784A]" size={13} />
+                    <span className="line-clamp-1">
+                      {localizacionActiva.direccion}, {localizacionActiva.distritoBarrio || localizacionActiva.municipio}
+                    </span>
                   </p>
                 </div>
-                <div className="locamad-no-print flex shrink-0 items-center gap-2">
-                  {puedeGestionar && (
-                    <button
-                      aria-label="Editar localización"
-                      className="flex h-9 items-center gap-1.5 border border-[#315d48] bg-white px-2.5 text-xs font-semibold text-[#315d48] hover:bg-[#edf5ee]"
-                      onClick={() => setLocalizacionEditando(localizacionActiva)}
-                      title="Editar localización"
-                      type="button"
-                    >
-                      <Pencil size={14} /> <span className="hidden sm:inline">Editar localización</span>
-                    </button>
-                  )}
+                <div className="locamad-no-print flex shrink-0 items-center gap-1.5">
                   <button
                     aria-label="Disparar foto con cámara"
-                    className="grid size-9 place-items-center border border-[#dfe2db] bg-[#f8f9f6] text-[#315d48] hover:bg-[#edf5ee]"
+                    className="grid size-9 place-items-center rounded-full border border-[#E7E5E0] text-[#14362B] transition-colors hover:bg-[#F8F8F6]"
                     onClick={() => camaraInputRef.current?.click()}
                     title="Hacer foto en campo"
                     type="button"
@@ -2335,16 +2411,17 @@ export default function ExploradorLocalizaciones({
                     <Camera size={16} />
                   </button>
                   <button
-                    aria-label="Imprimir dossier"
-                    className="hidden sm:grid size-9 place-items-center border border-[#e1e4dd] text-[#596158] hover:bg-[#f5f6f3]"
+                    aria-label="Imprimir ficha"
+                    className="hidden size-9 place-items-center rounded-full border border-[#E7E5E0] text-[#6B6962] transition-colors hover:bg-[#F8F8F6] sm:grid"
                     onClick={() => window.print()}
+                    title="Imprimir ficha"
                     type="button"
                   >
                     <Printer size={16} />
                   </button>
                   <button
                     aria-label="Cerrar ficha"
-                    className="grid size-9 place-items-center border border-[#e1e4dd] text-[#596158] hover:bg-[#f5f6f3]"
+                    className="grid size-9 place-items-center rounded-full bg-[#F1F0EC] text-[#2B2F2A] transition-colors hover:bg-[#E7E5E0]"
                     onClick={() => setLocalizacionActivaId(null)}
                     type="button"
                   >
@@ -2352,507 +2429,581 @@ export default function ExploradorLocalizaciones({
                   </button>
                 </div>
               </div>
-              <div className="mt-4 flex flex-wrap gap-1.5">
-                <span className="bg-[#f0f2ed] px-2 py-1 text-[10px] font-medium text-[#5d675b]">{estadoLabel[localizacionActiva.estado] ?? localizacionActiva.estado}</span>
-                {localizacionActiva.esZbedepCentro && <span className="bg-[#f9e9df] px-2 py-1 text-[10px] font-semibold text-[#a24e32]">ZBEDEP Centro</span>}
-                {localizacionActiva.esZbe && <span className="bg-[#f4f0dc] px-2 py-1 text-[10px] font-semibold text-[#826a2c]">ZBE Madrid</span>}
+
+              <div className="locamad-no-print mt-3 flex gap-1.5 overflow-x-auto pb-0.5">
+                {puedeGestionar && (
+                  <button
+                    className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[#14362B] px-4 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-[#0E271F]"
+                    onClick={() => setLocalizacionEditando(localizacionActiva)}
+                    title="Editar localización"
+                    type="button"
+                  >
+                    <Pencil size={13} /> Editar
+                  </button>
+                )}
+                {([
+                  ["aviso", "Aviso Vecinos", Megaphone],
+                  ["memoria", "Memoria Ayuntamiento", FileText],
+                  ["orden", "Copiar Orden Rodaje", ClipboardCopy],
+                ] as const).map(([pestana, etiqueta, Icono]) => (
+                  <button
+                    className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#14362B]/20 bg-white px-3.5 text-xs font-semibold text-[#14362B] transition-colors hover:bg-[#F1F4F1]"
+                    key={pestana}
+                    onClick={() => setDocumentoActivo({ id: localizacionActiva.id, pestana })}
+                    title="Plantilla lista para copiar o imprimir en PDF a partir de los datos de esta ficha"
+                    type="button"
+                  >
+                    <Icono size={13} /> {etiqueta}
+                  </button>
+                ))}
               </div>
             </div>
 
-            <div className="px-5 pt-5 sm:px-7">
-              <CarruselFotos fotos={localizacionActiva.fotos} nombre={localizacionActiva.nombre} />
+            {/* Galería fotográfica amplia */}
+            <div className="shrink-0 px-5 pt-5 sm:px-7">
+              {(() => {
+                const fotosReales = localizacionActiva.fotos.filter((foto) => !esPlaceholder(foto));
+                return (
+                  <div className="relative">
+                    <CarruselFotos
+                      categoria={localizacionActiva.tipoEspacio}
+                      fotos={fotosReales}
+                      key={`${localizacionActiva.id}-${fotosReales.length}`}
+                      nombre={localizacionActiva.nombre}
+                      onAñadirFoto={puedeGestionar ? () => abrirSubidaFoto(localizacionActiva.id) : undefined}
+                    />
+                    {puedeGestionar && fotosReales.length > 0 && (
+                      <button
+                        className="locamad-no-print absolute right-3 top-3 flex h-8 items-center gap-1.5 rounded-full bg-white/95 px-3 text-[11px] font-semibold text-[#14362B] shadow-md backdrop-blur-sm transition-transform hover:scale-[1.03] disabled:cursor-wait"
+                        disabled={subiendoFotoId === localizacionActiva.id}
+                        onClick={() => abrirSubidaFoto(localizacionActiva.id)}
+                        type="button"
+                      >
+                        {subiendoFotoId === localizacionActiva.id ? <LoaderCircle className="animate-spin" size={13} /> : <ImagePlus size={13} />}
+                        Cambiar portada
+                      </button>
+                    )}
+                  </div>
+                );
+              })()}
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${colorEstadoLocalizacion(estadoActual(localizacionActiva))}`}>
+                  {estadoLabel[estadoActual(localizacionActiva)] ?? estadoActual(localizacionActiva)}
+                </span>
+                {localizacionActiva.esZbedepCentro && <span className="rounded-full border border-[#E9C9B8] bg-[#FBF1EB] px-2.5 py-1 text-[10px] font-bold text-[#A24E32]">ZBEDEP Centro</span>}
+                {localizacionActiva.esZbe && <span className="rounded-full border border-[#E8DDB5] bg-[#FAF6E6] px-2.5 py-1 text-[10px] font-bold text-[#826A2C]">ZBE Madrid</span>}
+                <BadgesSemaforo gestion={gestionLocal[localizacionActiva.id]} />
+              </div>
             </div>
+            <div className="px-5 pb-10 pt-5 sm:px-7">
+              <div aria-label="Secciones de la ficha" className="locamad-no-print grid grid-cols-3 gap-1 rounded-2xl border border-[#E7E5E0] bg-[#F8F8F6] p-1" role="tablist">
+                {PESTANAS_FICHA.map(([id, etiqueta]) => (
+                  <button
+                    aria-controls={`ficha-panel-${id}`}
+                    aria-selected={pestanaFichaActual === id}
+                    className={`min-h-9 rounded-xl px-2 py-1.5 text-[11px] font-semibold leading-tight transition-colors sm:text-xs ${
+                      pestanaFichaActual === id
+                        ? "bg-white text-[#14362B] shadow-sm ring-1 ring-[#E7E5E0]"
+                        : "text-[#6B6962] hover:text-[#14362B]"
+                    }`}
+                    id={`ficha-tab-${id}`}
+                    key={id}
+                    onClick={() => setPestanaFicha({ id: localizacionActiva.id, pestana: id })}
+                    role="tab"
+                    type="button"
+                  >
+                    {etiqueta}
+                  </button>
+                ))}
+              </div>
 
-            <div className="space-y-5 px-5 py-5 pb-7 sm:px-7">
-              <section>
-                <h3 className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#71806f]">Espacio</h3>
-                <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3">
-                  <Detail label="Tipo" value={localizacionActiva.tipoEspacio} />
-                  <Detail label="Estilo" value={localizacionActiva.estilo} />
-                  <Detail label="Titularidad" value={localizacionActiva.titularidad} />
-                  <Detail label="Municipio" value={localizacionActiva.municipio} />
-                  <Detail label="Distrito / barrio" value={localizacionActiva.distritoBarrio} />
-                  <Detail label="Coordenadas" value={`${localizacionActiva.latitud.toFixed(5)}, ${localizacionActiva.longitud.toFixed(5)}`} />
-                  <Detail label="Valoración" value={`${localizacionActiva.valoracion} / 5`} />
-                </dl>
-              </section>
+              <div
+                aria-labelledby={`ficha-tab-tecnica`}
+                className={`${pestanaFichaActual === "tecnica" ? "block" : "hidden"} space-y-5 pt-5 print:block`}
+                id="ficha-panel-tecnica"
+                role="tabpanel"
+              >
+                <section>
+                  <h3 className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0784A]">Espacio</h3>
+                  <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3">
+                    <Detail label="Tipo" value={localizacionActiva.tipoEspacio} />
+                    <Detail label="Estilo" value={localizacionActiva.estilo} />
+                    <Detail label="Titularidad" value={localizacionActiva.titularidad} />
+                    <Detail label="Municipio" value={localizacionActiva.municipio} />
+                    <Detail label="Distrito / barrio" value={localizacionActiva.distritoBarrio} />
+                    <Detail label="Coordenadas" value={`${localizacionActiva.latitud.toFixed(5)}, ${localizacionActiva.longitud.toFixed(5)}`} />
+                    <Detail label="Valoración" value={`${localizacionActiva.valoracion} / 5`} />
+                  </dl>
+                </section>
 
-              <section className="border-t border-[#e1e4dd] pt-5">
-                <h3 className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#71806f]">Proyectos</h3>
-                {proyectos.length === 0 ? (
-                  <p className="mt-3 text-xs text-[#747b72]">Crea un proyecto con «+ Nuevo proyecto» para asignarle localizaciones.</p>
-                ) : (
-                  <ul className="mt-3 space-y-1.5">
-                    {proyectos.map((proyecto) => {
-                      const asignado = localizacionActiva.asignaciones.some((asignacion) => asignacion.proyectoId === proyecto.id);
-                      return (
-                        <li key={proyecto.id}>
-                          <label className="flex cursor-pointer items-center gap-2 text-xs text-[#31382f]">
-                            <input
-                              checked={asignado}
-                              className="size-4 accent-[#315d48]"
-                              disabled={!puedeGestionar}
-                              onChange={() => alternarProyectoEnLocalizacion(localizacionActiva, proyecto.id)}
-                              type="checkbox"
-                            />
-                            <span className="min-w-0 truncate">{proyecto.nombre}</span>
-                            <span className="shrink-0 text-[10px] text-[#7b8179]">
-                              {estadoGeneralProyectoLabel[proyecto.estado ?? ""] ?? "Activo"}
-                            </span>
-                          </label>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                )}
-              </section>
+                <section className="border-t border-[#F0EEE9] pt-5">
+                  <h3 className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0784A]">
+                    Logística y accesos
+                    {gestionLocal[localizacionActiva.id]?.estimado && (
+                      <span className="ml-2 font-semibold normal-case tracking-normal text-[#8a6410]">{ETIQUETA_ESTIMADO}</span>
+                    )}
+                  </h3>
+                  <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3">
+                    <Detail icon={<Zap size={14} />} label="Potencia eléctrica" value={localizacionActiva.potenciaElectricaKw != null ? `${localizacionActiva.potenciaElectricaKw} kW` : null} />
+                    <Detail
+                      icon={<Route size={14} />}
+                      label="Acceso de camiones / gálibo"
+                      value={localizacionActiva.galiboCamionesM != null ? `Gálibo registrado: ${localizacionActiva.galiboCamionesM} m` : null}
+                    />
+                    <Detail label="Grupo electrógeno" value="Acceso por verificar en visita técnica" />
+                    <Detail icon={<Droplets size={14} />} label="Toma de agua" value={localizacionActiva.tomaAgua ? "Disponible" : "No disponible"} />
+                    <Detail icon={<Check size={14} />} label="Aseos" value={localizacionActiva.aseosDisponibles ? "Disponibles" : "No disponibles"} />
+                    <Detail icon={<Building2 size={14} />} label="Base de producción" value={localizacionActiva.espacioBaseProd ? "Disponible" : "No disponible"} />
+                    {textoBaseCercana(localizacionActiva) && (
+                      <Detail icon={<Route size={14} />} label="Proximidad de base" value={textoBaseCercana(localizacionActiva)} />
+                    )}
+                    <Detail label="Aparcamiento SER" value={aparcamientoLabel[localizacionActiva.aparcamientoSer] ?? localizacionActiva.aparcamientoSer} />
+                  </dl>
+                  
+                  {/* Calculadora Reserva de Espacio */}
+                  <div className="my-4 rounded-xl border border-[#E7E5E0] bg-[#F8F8F6] p-3.5">
+                    <div className="mb-2 text-[10px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">
+                      Calculadora Reserva de Espacio (Vía Pública)
+                    </div>
 
-              <section className="border-t border-[#e1e4dd] pt-5">
-                <h3 className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#71806f]">
-                  Tramitación y Permisos Municipales (Madrid)
-                </h3>
-                <TramitacionMunicipal localizacion={localizacionActiva} />
-              </section>
-
-              <section className="border-t border-[#e1e4dd] pt-5">
-                <h3 className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#71806f]">
-                  Documentación operativa de rodaje
-                </h3>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {([
-                    ["aviso", "Generar Aviso Vecinos"],
-                    ["memoria", "Memoria Técnica Ayuntamiento"],
-                    ["orden", "Copiar Bloque Orden de Rodaje"],
-                  ] as const).map(([pestana, etiqueta]) => (
-                    <button
-                      className="border border-[#dfe3db] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#315d48] transition-colors hover:bg-[#f5f6f3]"
-                      key={pestana}
-                      onClick={() => setDocumentoActivo({ id: localizacionActiva.id, pestana })}
-                      type="button"
-                    >
-                      {etiqueta}
-                    </button>
-                  ))}
-                </div>
-                <p className="mt-2 text-[10px] text-[#7b8179]">Plantillas listas para copiar o imprimir en PDF a partir de los datos de esta ficha.</p>
-              </section>
-
-              <section className="border-t border-[#e1e4dd] pt-5">
-                <h3 className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#71806f]">
-                  Luz Solar en Madrid (Fecha actual)
-                </h3>
-                <LuzSolarMadrid tipoEspacio={localizacionActiva.tipoEspacio} />
-              </section>
-
-              <section className="border-t border-[#e1e4dd] pt-5">
-                <h3 className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#71806f]">
-                  Grado de verificación y scouting técnico
-                </h3>
-                {(() => {
-                  const gestion = gestionLocal[localizacionActiva.id];
-                  const nivel = nivelVerificacion(gestion?.verificacion);
-                  const marcadas = checklistMarcada(gestion?.checklist);
-                  const progreso = Math.round((marcadas.length / CHECKLIST_SCOUTING.length) * 100);
-                  return (
-                    <div className="mt-3 space-y-3">
-                      <div aria-label="Grado de verificación técnica" className="grid gap-1" role="radiogroup">
-                        {NIVELES_VERIFICACION.map((opcion) => {
-                          const activa = nivel === opcion.id;
-                          return (
-                            <button
-                              aria-checked={activa}
-                              className={`flex items-center gap-2 border px-2.5 py-1.5 text-left text-[11px] transition-colors ${
-                                activa
-                                  ? `border-current font-semibold ${opcion.tono === "neutro" ? "bg-[#eceee9] text-[#31382f]" : clasesTonoSemaforo[opcion.tono]}`
-                                  : "border-[#dfe3db] bg-white text-[#596158] hover:border-[#9eac9d]"
-                              }`}
-                              key={opcion.id}
-                              onClick={() => fijarVerificacion(localizacionActiva.id, opcion.id)}
-                              role="radio"
-                              type="button"
-                            >
-                              <span className={`size-2.5 shrink-0 rounded-full ${activa ? "bg-current" : "border border-[#b9c2b6]"}`} />
-                              {opcion.etiqueta}
-                            </button>
-                          );
-                        })}
+                    <div className="space-y-2 text-sm text-[#2B2F2A]">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs sm:text-sm">Camión pesado / Grupo (14m)</span>
+                        <div className="flex items-center gap-2">
+                          <button type="button" onClick={() => setCamionesPesados(Math.max(0, camionesPesados - 1))} className="grid size-7 place-items-center rounded-full border border-[#E7E5E0] bg-white text-[#14362B] hover:border-[#14362B]">-</button>
+                          <span className="w-6 text-center font-bold">{camionesPesados}</span>
+                          <button type="button" onClick={() => setCamionesPesados(camionesPesados + 1)} className="grid size-7 place-items-center rounded-full border border-[#E7E5E0] bg-white text-[#14362B] hover:border-[#14362B]">+</button>
+                        </div>
                       </div>
-                      <div>
-                        <div className="flex items-center justify-between text-[11px] font-semibold text-[#31382f]">
-                          <span>Scouting técnico: {marcadas.length}/{CHECKLIST_SCOUTING.length} completado</span>
-                          <span className="text-[#788276]">{progreso}%</span>
+
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs sm:text-sm">Camión medio / Grip (10m)</span>
+                        <div className="flex items-center gap-2">
+                          <button type="button" onClick={() => setCamionesMedios(Math.max(0, camionesMedios - 1))} className="grid size-7 place-items-center rounded-full border border-[#E7E5E0] bg-white text-[#14362B] hover:border-[#14362B]">-</button>
+                          <span className="w-6 text-center font-bold">{camionesMedios}</span>
+                          <button type="button" onClick={() => setCamionesMedios(camionesMedios + 1)} className="grid size-7 place-items-center rounded-full border border-[#E7E5E0] bg-white text-[#14362B] hover:border-[#14362B]">+</button>
                         </div>
-                        <div aria-hidden="true" className="mt-1 h-1.5 w-full bg-[#e3e6df]">
-                          <div className={`h-full transition-all ${progreso === 100 ? "bg-[#3f9a5f]" : "bg-[#b68a3a]"}`} style={{ width: `${progreso}%` }} />
+                      </div>
+
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs sm:text-sm">Furgonetas rodaje (6m)</span>
+                        <div className="flex items-center gap-2">
+                          <button type="button" onClick={() => setFurgonetas(Math.max(0, furgonetas - 1))} className="grid size-7 place-items-center rounded-full border border-[#E7E5E0] bg-white text-[#14362B] hover:border-[#14362B]">-</button>
+                          <span className="w-6 text-center font-bold">{furgonetas}</span>
+                          <button type="button" onClick={() => setFurgonetas(furgonetas + 1)} className="grid size-7 place-items-center rounded-full border border-[#E7E5E0] bg-white text-[#14362B] hover:border-[#14362B]">+</button>
                         </div>
-                        <ul className="mt-2.5 space-y-1.5">
-                          {CHECKLIST_SCOUTING.map((item) => (
-                            <li key={item.id}>
-                              <label className="flex cursor-pointer items-start gap-2 text-xs leading-4 text-[#31382f]">
-                                <input
-                                  checked={marcadas.includes(item.id)}
-                                  className="mt-0.5 size-4 shrink-0 accent-[#315d48]"
-                                  onChange={() => alternarChecklist(localizacionActiva.id, item.id)}
-                                  type="checkbox"
-                                />
-                                {item.etiqueta}
-                              </label>
-                            </li>
-                          ))}
-                        </ul>
                       </div>
                     </div>
-                  );
-                })()}
-              </section>
 
-              <section className="border-t border-[#e1e4dd] pt-5">
-                <h3 className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#71806f]">
-                  Evaluación rápida de rodaje
-                </h3>
-                <div className="mt-3 space-y-3">
-                  <SemaforoSelector
-                    etiqueta="Sonido directo"
-                    onChange={(valor) => actualizarGestion(localizacionActiva.id, { sonido: valor })}
-                    opciones={OPCIONES_SONIDO}
-                    valor={gestionLocal[localizacionActiva.id]?.sonido ?? ""}
-                  />
-                  <SemaforoSelector
-                    etiqueta="Ambientación de época"
-                    onChange={(valor) => actualizarGestion(localizacionActiva.id, { epoca: valor })}
-                    opciones={OPCIONES_EPOCA}
-                    valor={gestionLocal[localizacionActiva.id]?.epoca ?? ""}
-                  />
-                </div>
-              </section>
+                    <div className="mt-3 flex items-center justify-between border-t border-[#E7E5E0] pt-3 text-xs">
+                      <div>
+                        <span className="text-[#6B6962]">Total: </span>
+                        <span className="text-sm font-bold text-[#14362B]">
+                          {(camionesPesados * 14) + (camionesMedios * 10) + (furgonetas * 6)} m
+                        </span>
+                      </div>
+                      <div className="text-[#6B6962]">
+                        ~{Math.ceil(((camionesPesados * 14) + (camionesMedios * 10) + (furgonetas * 6)) / 5)} plazas cordón
+                      </div>
+                    </div>
 
-              <section className="border-t border-[#e1e4dd] pt-5">
-                <h3 className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#71806f]">
-                  Gestión de Propiedad y Contratación
-                </h3>
-                {(() => {
-                  const gestion = gestionLocal[localizacionActiva.id] ?? {};
-                  const campo = "mt-1 w-full border border-[#dfe3db] bg-white px-2 py-1.5 text-xs text-[#20251f] outline-none focus:border-[#718a72]";
-                  const etiqueta = "block text-[10px] font-semibold uppercase tracking-[0.06em] text-[#788276]";
-                  return (
-                    <div className="mt-3 grid grid-cols-2 gap-3">
-                      <label className={`col-span-2 ${etiqueta}`}>
-                        Contacto / Administrador
-                        <input
-                          className={campo}
-                          maxLength={200}
-                          onChange={(event) => actualizarGestion(localizacionActiva.id, { contacto: event.target.value })}
-                          placeholder="Nombre, teléfono o email"
-                          type="text"
-                          value={gestion.contacto ?? ""}
-                        />
-                      </label>
-                      <label className={etiqueta}>
-                        Tarifa jornada de rodaje (€/día)
-                        <input
-                          className={campo}
-                          inputMode="decimal"
-                          min={0}
-                          onChange={(event) => actualizarGestion(localizacionActiva.id, { tarifaRodaje: event.target.value })}
-                          step="any"
-                          type="number"
-                          value={gestion.tarifaRodaje ?? ""}
-                        />
-                      </label>
-                      <label className={etiqueta}>
-                        Montaje / desmontaje (€/día)
-                        <div className="flex gap-1">
+                    <div className="mt-3 flex items-center justify-between gap-2">
+                      <p aria-live="polite" className="text-xs text-[#6B6962]">{mensajeReserva}</p>
+                      {puedeGestionar && (
+                        <button
+                          className="rounded-full bg-[#14362B] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#0E271F] disabled:cursor-wait disabled:opacity-60"
+                          disabled={guardandoReserva}
+                          onClick={guardarReserva}
+                          type="button"
+                        >
+                          {guardandoReserva ? "Guardando..." : "Guardar reserva"}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </section>
+              </div>
+
+              <div
+                aria-labelledby={`ficha-tab-permisos`}
+                className={`${pestanaFichaActual === "permisos" ? "block" : "hidden"} space-y-5 pt-5 print:block`}
+                id="ficha-panel-permisos"
+                role="tabpanel"
+              >
+                <section>
+                  <h3 className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0784A]">
+                    Tramitación y Permisos Municipales (Madrid)
+                  </h3>
+                  <TramitacionMunicipal localizacion={localizacionActiva} />
+                </section>
+
+                <section className="border-t border-[#F0EEE9] pt-5">
+                  <h3 className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0784A]">
+                    Permisos y gestión
+                  </h3>
+                  {localizacionActiva.permisos.length > 0 ? (
+                    <div className="mt-3 space-y-2">
+                      {localizacionActiva.permisos.map((permiso) => (
+                        <article className="rounded-xl border border-[#E7E5E0] bg-white p-3" key={permiso.id}>
+                          <p className="text-xs font-semibold">{permiso.tipo.replaceAll("_", " ")}</p>
+                          <p className="mt-1 text-[11px] text-[#737a71]">
+                            {permiso.organismo} · {permiso.estado.replaceAll("_", " ")}
+                            {permiso.numeroRegistro ? ` · ${permiso.numeroRegistro}` : ""}
+                          </p>
+                          <p className="mt-1 text-[11px] text-[#737a71]">
+                            Rodaje: {new Date(permiso.fechaRodajeInicio).toLocaleDateString("es-ES")} – {new Date(permiso.fechaRodajeFin).toLocaleDateString("es-ES")}
+                          </p>
+                        </article>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="mt-2 text-xs text-[#737a71]">No hay permisos registrados para esta localización.</p>
+                  )}
+                  {localizacionActiva.asignaciones.some((asignacion) => asignacion.notasProduccion) ||
+                  localizacionActiva.contactos.some((contacto) => contacto.notasTrato) ? (
+                    <div className="mt-3 space-y-2">
+                      {localizacionActiva.asignaciones
+                        .filter((asignacion) => asignacion.notasProduccion)
+                        .map((asignacion) => (
+                          <p className="border-l-2 border-[#b88b43] bg-[#faf8f0] px-3 py-2 text-xs leading-5 text-[#5f6258]" key={asignacion.id}>
+                            {asignacion.notasProduccion}
+                          </p>
+                        ))}
+                      {localizacionActiva.contactos
+                        .filter((contacto) => contacto.notasTrato)
+                        .map((contacto) => (
+                          <p className="border-l-2 border-[#b88b43] bg-[#faf8f0] px-3 py-2 text-xs leading-5 text-[#5f6258]" key={contacto.id}>
+                            {contacto.notasTrato}
+                          </p>
+                        ))}
+                    </div>
+                  ) : (
+                    <p className="mt-2 text-xs text-[#737a71]">Sin notas de permisos o producción.</p>
+                  )}
+                </section>
+
+                <section className="border-t border-[#F0EEE9] pt-5">
+                  <h3 className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0784A]">
+                    Luz Solar en Madrid (Fecha actual)
+                  </h3>
+                  <LuzSolarMadrid tipoEspacio={localizacionActiva.tipoEspacio} />
+                </section>
+
+                <section className="border-t border-[#F0EEE9] pt-5">
+                  <h3 className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0784A]">Luz y sonido</h3>
+                  <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3">
+                    <Detail icon={<Sun size={14} />} label="Orientación solar" value={localizacionActiva.orientacionLuz} />
+                    <Detail
+                      icon={<Compass size={14} />}
+                      label="Azimut solar aprox. ahora"
+                      value={obtenerAzimutSolar(localizacionActiva.latitud, localizacionActiva.longitud)}
+                    />
+                    <Detail icon={<Volume2 size={14} />} label="Nivel de ruido" value={localizacionActiva.nivelRuidoDb != null ? `${localizacionActiva.nivelRuidoDb} dB` : null} />
+                  </dl>
+                  <div className="locamad-no-print mt-3 flex flex-wrap gap-2">
+                    <a
+                      className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#E7E5E0] bg-white px-3 text-[11px] font-semibold text-[#14362B] hover:bg-[#f5f6f3]"
+                      href={`https://www.sunsurveyor.com/?latitude=${localizacionActiva.latitud}&longitude=${localizacionActiva.longitud}`}
+                      rel="noreferrer"
+                      target="_blank"
+                    >
+                      <ExternalLink size={12} /> Sun Surveyor
+                    </a>
+                    <a
+                      className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#E7E5E0] bg-white px-3 text-[11px] font-semibold text-[#14362B] hover:bg-[#f5f6f3]"
+                      href={`https://app.photoephemeris.com/?ll=${localizacionActiva.latitud},${localizacionActiva.longitud}`}
+                      rel="noreferrer"
+                      target="_blank"
+                    >
+                      <ExternalLink size={12} /> Calcular luz solar
+                    </a>
+                    <a
+                      className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#E7E5E0] bg-white px-3 text-[11px] font-semibold text-[#14362B] hover:bg-[#f5f6f3]"
+                      href={`https://www.google.com/maps/@?api=1&map_action=map&center=${localizacionActiva.latitud},${localizacionActiva.longitud}&zoom=19&basemap=satellite&tilt=45`}
+                      rel="noreferrer"
+                      target="_blank"
+                    >
+                      <ExternalLink size={12} /> Google Maps 3D
+                    </a>
+                    <EnlacesMapa
+                      claseCatastro="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#E7E5E0] bg-white px-3 text-[11px] font-semibold text-[#747b72] hover:bg-[#f5f6f3]"
+                      claseEnlace="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#E7E5E0] bg-white px-3 text-[11px] font-semibold text-[#14362B] hover:bg-[#f5f6f3]"
+                      lugar={localizacionActiva}
+                      onCatastro={() => setNotificacion("Coordenadas copiadas: pégalas en el buscador del visor del Catastro.")}
+                    />
+                  </div>
+                </section>
+
+                <section className="border-t border-[#F0EEE9] pt-5">
+                  <h3 className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0784A]">
+                    Grado de verificación y scouting técnico
+                  </h3>
+                  {(() => {
+                    const gestion = gestionLocal[localizacionActiva.id];
+                    const nivel = nivelVerificacion(gestion?.verificacion);
+                    const marcadas = checklistMarcada(gestion?.checklist);
+                    const progreso = Math.round((marcadas.length / CHECKLIST_SCOUTING.length) * 100);
+                    return (
+                      <div className="mt-3 space-y-3">
+                        <div aria-label="Grado de verificación técnica" className="grid gap-1" role="radiogroup">
+                          {NIVELES_VERIFICACION.map((opcion) => {
+                            const activa = nivel === opcion.id;
+                            return (
+                              <button
+                                aria-checked={activa}
+                                className={`flex items-center gap-2 border px-2.5 py-1.5 text-left text-[11px] transition-colors ${
+                                  activa
+                                    ? `border-current font-semibold ${opcion.tono === "neutro" ? "bg-[#eceee9] text-[#31382f]" : clasesTonoSemaforo[opcion.tono]}`
+                                    : "border-[#dfe3db] bg-white text-[#596158] hover:border-[#9eac9d]"
+                                }`}
+                                key={opcion.id}
+                                onClick={() => fijarVerificacion(localizacionActiva.id, opcion.id)}
+                                role="radio"
+                                type="button"
+                              >
+                                <span className={`size-2.5 shrink-0 rounded-full ${activa ? "bg-current" : "border border-[#b9c2b6]"}`} />
+                                {opcion.etiqueta}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <div>
+                          <div className="flex items-center justify-between text-[11px] font-semibold text-[#31382f]">
+                            <span>Scouting técnico: {marcadas.length}/{CHECKLIST_SCOUTING.length} completado</span>
+                            <span className="text-[#788276]">{progreso}%</span>
+                          </div>
+                          <div aria-hidden="true" className="mt-1 h-1.5 w-full bg-[#e3e6df]">
+                            <div className={`h-full transition-all ${progreso === 100 ? "bg-[#3f9a5f]" : "bg-[#b68a3a]"}`} style={{ width: `${progreso}%` }} />
+                          </div>
+                          <ul className="mt-2.5 space-y-1.5">
+                            {CHECKLIST_SCOUTING.map((item) => (
+                              <li key={item.id}>
+                                <label className="flex cursor-pointer items-start gap-2 text-xs leading-4 text-[#31382f]">
+                                  <input
+                                    checked={marcadas.includes(item.id)}
+                                    className="mt-0.5 size-4 shrink-0 accent-[#14362B]"
+                                    onChange={() => alternarChecklist(localizacionActiva.id, item.id)}
+                                    type="checkbox"
+                                  />
+                                  {item.etiqueta}
+                                </label>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      </div>
+                    );
+                  })()}
+                </section>
+
+                <section className="border-t border-[#F0EEE9] pt-5">
+                  <h3 className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0784A]">
+                    Evaluación rápida de rodaje
+                  </h3>
+                  <div className="mt-3 space-y-3">
+                    <SemaforoSelector
+                      etiqueta="Sonido directo"
+                      onChange={(valor) => actualizarGestion(localizacionActiva.id, { sonido: valor })}
+                      opciones={OPCIONES_SONIDO}
+                      valor={gestionLocal[localizacionActiva.id]?.sonido ?? ""}
+                    />
+                    <SemaforoSelector
+                      etiqueta="Ambientación de época"
+                      onChange={(valor) => actualizarGestion(localizacionActiva.id, { epoca: valor })}
+                      opciones={OPCIONES_EPOCA}
+                      valor={gestionLocal[localizacionActiva.id]?.epoca ?? ""}
+                    />
+                  </div>
+                </section>
+              </div>
+
+              <div
+                aria-labelledby={`ficha-tab-propiedad`}
+                className={`${pestanaFichaActual === "propiedad" ? "block" : "hidden"} space-y-5 pt-5 print:block`}
+                id="ficha-panel-propiedad"
+                role="tabpanel"
+              >
+                <section>
+                  <h3 className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0784A]">
+                    Gestión de Propiedad y Contratación
+                  </h3>
+                  {(() => {
+                    const gestion = gestionLocal[localizacionActiva.id] ?? {};
+                    const campo = "mt-1 w-full rounded-lg border border-[#E7E5E0] bg-white px-2.5 py-1.5 text-xs text-[#20251f] outline-none focus:border-[#718a72]";
+                    const etiqueta = "block text-[10px] font-semibold uppercase tracking-[0.06em] text-[#788276]";
+                    return (
+                      <div className="mt-3 grid grid-cols-2 gap-3">
+                        <label className={`col-span-2 ${etiqueta}`}>
+                          Contacto / Administrador
+                          <input
+                            className={campo}
+                            maxLength={200}
+                            onChange={(event) => actualizarGestion(localizacionActiva.id, { contacto: event.target.value })}
+                            placeholder="Nombre, teléfono o email"
+                            type="text"
+                            value={gestion.contacto ?? ""}
+                          />
+                        </label>
+                        <label className={etiqueta}>
+                          Tarifa jornada de rodaje (€/día)
                           <input
                             className={campo}
                             inputMode="decimal"
                             min={0}
-                            onChange={(event) => actualizarGestion(localizacionActiva.id, { tarifaMontaje: event.target.value })}
+                            onChange={(event) => actualizarGestion(localizacionActiva.id, { tarifaRodaje: event.target.value })}
                             step="any"
                             type="number"
-                            value={gestion.tarifaMontaje ?? ""}
+                            value={gestion.tarifaRodaje ?? ""}
                           />
-                          <button
-                            className="mt-1 shrink-0 border border-[#315d48] px-2 text-[10px] font-semibold text-[#315d48] hover:bg-[#f5f6f3] disabled:opacity-40"
-                            disabled={parseImporte(gestion.tarifaRodaje) === null}
-                            onClick={() => {
-                              const rodaje = parseImporte(gestion.tarifaRodaje);
-                              if (rodaje !== null) {
-                                actualizarGestion(localizacionActiva.id, { tarifaMontaje: String(rodaje / 2) });
-                              }
-                            }}
-                            title="Rellena la tarifa de montaje con el 50% de la de rodaje"
-                            type="button"
-                          >
-                            50% de rodaje
-                          </button>
-                        </div>
-                      </label>
-                      <label className={etiqueta}>
-                        Seguro de RC mínimo exigido
-                        <select
-                          className={campo}
-                          onChange={(event) => actualizarGestion(localizacionActiva.id, { seguro: event.target.value })}
-                          value={gestion.seguro ?? SEGUROS_RC[0]}
-                        >
-                          {SEGUROS_RC.map((seguro) => (
-                            <option key={seguro} value={seguro}>
-                              {seguro}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      <label className={etiqueta}>
-                        Horario de carga/descarga o ruido
-                        <input
-                          className={campo}
-                          maxLength={200}
-                          onChange={(event) => actualizarGestion(localizacionActiva.id, { horario: event.target.value })}
-                          placeholder="Ej. 8:00-20:00, sin ruido tras 22:00"
-                          type="text"
-                          value={gestion.horario ?? ""}
-                        />
-                      </label>
-                    </div>
-                  );
-                })()}
-              </section>
-
-              <section className="border-t border-[#e1e4dd] pt-5">
-                <label className="block">
-                  <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#71806f]">
-                    Notas de jefatura de localizaciones
-                  </span>
-                  <textarea
-                    className="mt-3 min-h-20 w-full resize-y border border-[#dfe3db] bg-white p-2.5 text-xs text-[#20251f] outline-none focus:border-[#718a72]"
-                    maxLength={1500}
-                    onChange={(event) =>
-                      setNotasJefatura((notas) => ({ ...notas, [localizacionActiva.id]: event.target.value }))
-                    }
-                    placeholder="Notas rápidas de scouting (se incluyen en la ficha del dossier)"
-                    value={notasJefatura[localizacionActiva.id] ?? ""}
-                  />
-                </label>
-              </section>
-
-              <section className="border-t border-[#e1e4dd] pt-5">
-                <h3 className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#71806f]">
-                  Logística y accesos
-                  {gestionLocal[localizacionActiva.id]?.estimado && (
-                    <span className="ml-2 font-semibold normal-case tracking-normal text-[#8a6410]">{ETIQUETA_ESTIMADO}</span>
-                  )}
-                </h3>
-                <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3">
-                  <Detail icon={<Zap size={14} />} label="Potencia eléctrica" value={localizacionActiva.potenciaElectricaKw != null ? `${localizacionActiva.potenciaElectricaKw} kW` : null} />
-                  <Detail
-                    icon={<Route size={14} />}
-                    label="Acceso de camiones / gálibo"
-                    value={localizacionActiva.galiboCamionesM != null ? `Gálibo registrado: ${localizacionActiva.galiboCamionesM} m` : null}
-                  />
-                  <Detail label="Grupo electrógeno" value="Acceso por verificar en visita técnica" />
-                  <Detail icon={<Droplets size={14} />} label="Toma de agua" value={localizacionActiva.tomaAgua ? "Disponible" : "No disponible"} />
-                  <Detail icon={<Check size={14} />} label="Aseos" value={localizacionActiva.aseosDisponibles ? "Disponibles" : "No disponibles"} />
-                  <Detail icon={<Building2 size={14} />} label="Base de producción" value={localizacionActiva.espacioBaseProd ? "Disponible" : "No disponible"} />
-                  {textoBaseCercana(localizacionActiva) && (
-                    <Detail icon={<Route size={14} />} label="Proximidad de base" value={textoBaseCercana(localizacionActiva)} />
-                  )}
-                  <Detail label="Aparcamiento SER" value={aparcamientoLabel[localizacionActiva.aparcamientoSer] ?? localizacionActiva.aparcamientoSer} />
-                </dl>
-                
-                {/* Calculadora Reserva de Espacio */}
-                <div className="my-4 rounded-lg border border-neutral-700 bg-neutral-900 p-3">
-                  <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-neutral-400">
-                    Calculadora Reserva de Espacio (Vía Pública)
-                  </div>
-
-                  <div className="space-y-2 text-sm text-neutral-200">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs sm:text-sm">Camión pesado / Grupo (14m)</span>
-                      <div className="flex items-center gap-2">
-                        <button type="button" onClick={() => setCamionesPesados(Math.max(0, camionesPesados - 1))} className="rounded border border-neutral-600 bg-neutral-800 px-2 py-1">-</button>
-                        <span className="w-6 text-center font-bold">{camionesPesados}</span>
-                        <button type="button" onClick={() => setCamionesPesados(camionesPesados + 1)} className="rounded border border-neutral-600 bg-neutral-800 px-2 py-1">+</button>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs sm:text-sm">Camión medio / Grip (10m)</span>
-                      <div className="flex items-center gap-2">
-                        <button type="button" onClick={() => setCamionesMedios(Math.max(0, camionesMedios - 1))} className="rounded border border-neutral-600 bg-neutral-800 px-2 py-1">-</button>
-                        <span className="w-6 text-center font-bold">{camionesMedios}</span>
-                        <button type="button" onClick={() => setCamionesMedios(camionesMedios + 1)} className="rounded border border-neutral-600 bg-neutral-800 px-2 py-1">+</button>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs sm:text-sm">Furgonetas rodaje (6m)</span>
-                      <div className="flex items-center gap-2">
-                        <button type="button" onClick={() => setFurgonetas(Math.max(0, furgonetas - 1))} className="rounded border border-neutral-600 bg-neutral-800 px-2 py-1">-</button>
-                        <span className="w-6 text-center font-bold">{furgonetas}</span>
-                        <button type="button" onClick={() => setFurgonetas(furgonetas + 1)} className="rounded border border-neutral-600 bg-neutral-800 px-2 py-1">+</button>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="mt-3 flex items-center justify-between border-t border-neutral-700 pt-3 text-xs">
-                    <div>
-                      <span className="text-neutral-400">Total: </span>
-                      <span className="text-sm font-bold text-emerald-400">
-                        {(camionesPesados * 14) + (camionesMedios * 10) + (furgonetas * 6)} m
-                      </span>
-                    </div>
-                    <div className="text-neutral-400">
-                      ~{Math.ceil(((camionesPesados * 14) + (camionesMedios * 10) + (furgonetas * 6)) / 5)} plazas cordón
-                    </div>
-                  </div>
-
-                  <div className="mt-3 flex items-center justify-between gap-2">
-                    <p aria-live="polite" className="text-xs text-neutral-400">{mensajeReserva}</p>
-                    {puedeGestionar && (
-                      <button
-                        className="rounded bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-600 disabled:cursor-wait disabled:opacity-60"
-                        disabled={guardandoReserva}
-                        onClick={guardarReserva}
-                        type="button"
-                      >
-                        {guardandoReserva ? "Guardando..." : "Guardar reserva"}
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </section>
-
-              <section className="border-t border-[#e1e4dd] pt-5">
-                <h3 className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#71806f]">Luz y sonido</h3>
-                <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3">
-                  <Detail icon={<Sun size={14} />} label="Orientación solar" value={localizacionActiva.orientacionLuz} />
-                  <Detail
-                    icon={<Compass size={14} />}
-                    label="Azimut solar aprox. ahora"
-                    value={obtenerAzimutSolar(localizacionActiva.latitud, localizacionActiva.longitud)}
-                  />
-                  <Detail icon={<Volume2 size={14} />} label="Nivel de ruido" value={localizacionActiva.nivelRuidoDb != null ? `${localizacionActiva.nivelRuidoDb} dB` : null} />
-                </dl>
-                <div className="locamad-no-print mt-3 flex flex-wrap gap-2">
-                  <a
-                    className="inline-flex h-8 items-center gap-1.5 border border-[#dfe3db] bg-white px-2.5 text-[11px] font-semibold text-[#315d48] hover:bg-[#f5f6f3]"
-                    href={`https://www.sunsurveyor.com/?latitude=${localizacionActiva.latitud}&longitude=${localizacionActiva.longitud}`}
-                    rel="noreferrer"
-                    target="_blank"
-                  >
-                    <ExternalLink size={12} /> Sun Surveyor
-                  </a>
-                  <a
-                    className="inline-flex h-8 items-center gap-1.5 border border-[#dfe3db] bg-white px-2.5 text-[11px] font-semibold text-[#315d48] hover:bg-[#f5f6f3]"
-                    href={`https://app.photoephemeris.com/?ll=${localizacionActiva.latitud},${localizacionActiva.longitud}`}
-                    rel="noreferrer"
-                    target="_blank"
-                  >
-                    <ExternalLink size={12} /> Calcular luz solar
-                  </a>
-                  <a
-                    className="inline-flex h-8 items-center gap-1.5 border border-[#dfe3db] bg-white px-2.5 text-[11px] font-semibold text-[#315d48] hover:bg-[#f5f6f3]"
-                    href={`https://www.google.com/maps/@?api=1&map_action=map&center=${localizacionActiva.latitud},${localizacionActiva.longitud}&zoom=19&basemap=satellite&tilt=45`}
-                    rel="noreferrer"
-                    target="_blank"
-                  >
-                    <ExternalLink size={12} /> Google Maps 3D
-                  </a>
-                  <EnlacesMapa
-                    claseCatastro="inline-flex h-8 items-center gap-1.5 border border-[#dfe3db] bg-white px-2.5 text-[11px] font-semibold text-[#747b72] hover:bg-[#f5f6f3]"
-                    claseEnlace="inline-flex h-8 items-center gap-1.5 border border-[#dfe3db] bg-white px-2.5 text-[11px] font-semibold text-[#315d48] hover:bg-[#f5f6f3]"
-                    lugar={localizacionActiva}
-                    onCatastro={() => setNotificacion("Coordenadas copiadas: pégalas en el buscador del visor del Catastro.")}
-                  />
-                </div>
-              </section>
-
-              <section className="border-t border-[#e1e4dd] pt-5">
-                <h3 className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#71806f]">
-                  Permisos y gestión
-                </h3>
-                {localizacionActiva.permisos.length > 0 ? (
-                  <div className="mt-3 space-y-2">
-                    {localizacionActiva.permisos.map((permiso) => (
-                      <article className="border border-[#e1e4dd] bg-white p-3" key={permiso.id}>
-                        <p className="text-xs font-semibold">{permiso.tipo.replaceAll("_", " ")}</p>
-                        <p className="mt-1 text-[11px] text-[#737a71]">
-                          {permiso.organismo} · {permiso.estado.replaceAll("_", " ")}
-                          {permiso.numeroRegistro ? ` · ${permiso.numeroRegistro}` : ""}
-                        </p>
-                        <p className="mt-1 text-[11px] text-[#737a71]">
-                          Rodaje: {new Date(permiso.fechaRodajeInicio).toLocaleDateString("es-ES")} – {new Date(permiso.fechaRodajeFin).toLocaleDateString("es-ES")}
-                        </p>
-                      </article>
-                    ))}
-                  </div>
-                ) : (
-                  <p className="mt-2 text-xs text-[#737a71]">No hay permisos registrados para esta localización.</p>
-                )}
-                {localizacionActiva.asignaciones.some((asignacion) => asignacion.notasProduccion) ||
-                localizacionActiva.contactos.some((contacto) => contacto.notasTrato) ? (
-                  <div className="mt-3 space-y-2">
-                    {localizacionActiva.asignaciones
-                      .filter((asignacion) => asignacion.notasProduccion)
-                      .map((asignacion) => (
-                        <p className="border-l-2 border-[#b88b43] bg-[#faf8f0] px-3 py-2 text-xs leading-5 text-[#5f6258]" key={asignacion.id}>
-                          {asignacion.notasProduccion}
-                        </p>
-                      ))}
-                    {localizacionActiva.contactos
-                      .filter((contacto) => contacto.notasTrato)
-                      .map((contacto) => (
-                        <p className="border-l-2 border-[#b88b43] bg-[#faf8f0] px-3 py-2 text-xs leading-5 text-[#5f6258]" key={contacto.id}>
-                          {contacto.notasTrato}
-                        </p>
-                      ))}
-                  </div>
-                ) : (
-                  <p className="mt-2 text-xs text-[#737a71]">Sin notas de permisos o producción.</p>
-                )}
-              </section>
-
-              <section className="border-t border-[#e1e4dd] pt-5">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#71806f]">Contactos responsables</h3>
-                  <span className="font-mono text-[11px] text-[#798176]">{localizacionActiva.contactos.length}</span>
-                </div>
-                {localizacionActiva.contactos.length === 0 ? (
-                  <p className="mt-3 text-xs text-[#737a71]">No hay contactos registrados.</p>
-                ) : (
-                  <div className="mt-3 space-y-2">
-                    {localizacionActiva.contactos.map((contacto) => (
-                      <article className="border border-[#e1e4dd] bg-white p-3.5" key={contacto.id}>
-                        <p className="text-sm font-semibold">{contacto.nombre}</p>
-                        {contacto.rolCargo && <p className="mt-0.5 text-xs text-[#737a71]">{contacto.rolCargo}</p>}
-                        {contacto.telefono && (
-                          <a className="mt-2 flex items-center gap-2 text-xs text-[#315d48] hover:underline" href={`tel:${contacto.telefono}`}>
-                            <Phone size={13} /> {contacto.telefono}
-                          </a>
-                        )}
-                        {contacto.email && (
-                          <a className="mt-1.5 flex items-center gap-2 text-xs text-[#315d48] hover:underline" href={`mailto:${contacto.email}`}>
-                            <Mail size={13} /> {contacto.email}
-                          </a>
-                        )}
-                        {contacto.notasTrato && (
-                          <div className="mt-3 border-l-2 border-[#b88b43] bg-[#faf8f0] px-3 py-2">
-                            <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#84724b]">Notas de acceso / acometida</p>
-                            <p className="mt-1 text-xs leading-5 text-[#5f6258]">{contacto.notasTrato}</p>
+                        </label>
+                        <label className={etiqueta}>
+                          Montaje / desmontaje (€/día)
+                          <div className="flex gap-1">
+                            <input
+                              className={campo}
+                              inputMode="decimal"
+                              min={0}
+                              onChange={(event) => actualizarGestion(localizacionActiva.id, { tarifaMontaje: event.target.value })}
+                              step="any"
+                              type="number"
+                              value={gestion.tarifaMontaje ?? ""}
+                            />
+                            <button
+                              className="mt-1 shrink-0 border border-[#14362B] px-2 text-[10px] font-semibold text-[#14362B] hover:bg-[#f5f6f3] disabled:opacity-40"
+                              disabled={parseImporte(gestion.tarifaRodaje) === null}
+                              onClick={() => {
+                                const rodaje = parseImporte(gestion.tarifaRodaje);
+                                if (rodaje !== null) {
+                                  actualizarGestion(localizacionActiva.id, { tarifaMontaje: String(rodaje / 2) });
+                                }
+                              }}
+                              title="Rellena la tarifa de montaje con el 50% de la de rodaje"
+                              type="button"
+                            >
+                              50% de rodaje
+                            </button>
                           </div>
-                        )}
-                      </article>
-                    ))}
-                  </div>
-                )}
-              </section>
+                        </label>
+                        <label className={etiqueta}>
+                          Seguro de RC mínimo exigido
+                          <select
+                            className={campo}
+                            onChange={(event) => actualizarGestion(localizacionActiva.id, { seguro: event.target.value })}
+                            value={gestion.seguro ?? SEGUROS_RC[0]}
+                          >
+                            {SEGUROS_RC.map((seguro) => (
+                              <option key={seguro} value={seguro}>
+                                {seguro}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        <label className={etiqueta}>
+                          Horario de carga/descarga o ruido
+                          <input
+                            className={campo}
+                            maxLength={200}
+                            onChange={(event) => actualizarGestion(localizacionActiva.id, { horario: event.target.value })}
+                            placeholder="Ej. 8:00-20:00, sin ruido tras 22:00"
+                            type="text"
+                            value={gestion.horario ?? ""}
+                          />
+                        </label>
+                      </div>
+                    );
+                  })()}
+                </section>
 
-              {puedeGestionar && (
-                <GaleriaFotosLocalizacion
-                  fotosIniciales={localizacionActiva.fotos}
-                  key={localizacionActiva.id}
-                  localizacionId={localizacionActiva.id}
-                />
-              )}
+                <section className="border-t border-[#F0EEE9] pt-5">
+                  <label className="block">
+                    <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0784A]">
+                      Notas de jefatura de localizaciones
+                    </span>
+                    <textarea
+                      className="mt-3 min-h-20 w-full resize-y rounded-xl border border-[#E7E5E0] bg-white p-2.5 text-xs text-[#20251f] outline-none focus:border-[#718a72]"
+                      maxLength={1500}
+                      onChange={(event) =>
+                        setNotasJefatura((notas) => ({ ...notas, [localizacionActiva.id]: event.target.value }))
+                      }
+                      placeholder="Notas rápidas de scouting (se incluyen en la ficha del dossier)"
+                      value={notasJefatura[localizacionActiva.id] ?? ""}
+                    />
+                  </label>
+                </section>
+
+                <section className="border-t border-[#F0EEE9] pt-5">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0784A]">Contactos responsables</h3>
+                    <span className="font-mono text-[11px] text-[#798176]">{localizacionActiva.contactos.length}</span>
+                  </div>
+                  {localizacionActiva.contactos.length === 0 ? (
+                    <p className="mt-3 text-xs text-[#737a71]">No hay contactos registrados.</p>
+                  ) : (
+                    <div className="mt-3 space-y-2">
+                      {localizacionActiva.contactos.map((contacto) => (
+                        <article className="rounded-xl border border-[#E7E5E0] bg-white p-3.5" key={contacto.id}>
+                          <p className="text-sm font-semibold">{contacto.nombre}</p>
+                          {contacto.rolCargo && <p className="mt-0.5 text-xs text-[#737a71]">{contacto.rolCargo}</p>}
+                          {contacto.telefono && (
+                            <a className="mt-2 flex items-center gap-2 text-xs text-[#14362B] hover:underline" href={`tel:${contacto.telefono}`}>
+                              <Phone size={13} /> {contacto.telefono}
+                            </a>
+                          )}
+                          {contacto.email && (
+                            <a className="mt-1.5 flex items-center gap-2 text-xs text-[#14362B] hover:underline" href={`mailto:${contacto.email}`}>
+                              <Mail size={13} /> {contacto.email}
+                            </a>
+                          )}
+                          {contacto.notasTrato && (
+                            <div className="mt-3 border-l-2 border-[#b88b43] bg-[#faf8f0] px-3 py-2">
+                              <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#84724b]">Notas de acceso / acometida</p>
+                              <p className="mt-1 text-xs leading-5 text-[#5f6258]">{contacto.notasTrato}</p>
+                            </div>
+                          )}
+                        </article>
+                      ))}
+                    </div>
+                  )}
+                </section>
+
+                <section className="border-t border-[#F0EEE9] pt-5">
+                  <h3 className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0784A]">Proyectos</h3>
+                  {proyectos.length === 0 ? (
+                    <p className="mt-3 text-xs text-[#747b72]">Crea un proyecto con «+ Nuevo proyecto» para asignarle localizaciones.</p>
+                  ) : (
+                    <ul className="mt-3 space-y-1.5">
+                      {proyectos.map((proyecto) => {
+                        const asignado = localizacionActiva.asignaciones.some((asignacion) => asignacion.proyectoId === proyecto.id);
+                        return (
+                          <li key={proyecto.id}>
+                            <label className="flex cursor-pointer items-center gap-2 text-xs text-[#31382f]">
+                              <input
+                                checked={asignado}
+                                className="size-4 accent-[#14362B]"
+                                disabled={!puedeGestionar}
+                                onChange={() => alternarProyectoEnLocalizacion(localizacionActiva, proyecto.id)}
+                                type="checkbox"
+                              />
+                              <span className="min-w-0 truncate">{proyecto.nombre}</span>
+                              <span className="shrink-0 text-[10px] text-[#7b8179]">
+                                {estadoGeneralProyectoLabel[proyecto.estado ?? ""] ?? "Activo"}
+                              </span>
+                            </label>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </section>
+
+                {puedeGestionar && (
+                  <GaleriaFotosLocalizacion
+                    fotosIniciales={localizacionActiva.fotos}
+                    key={localizacionActiva.id}
+                    localizacionId={localizacionActiva.id}
+                  />
+                )}
+              </div>
             </div>
           </aside>
         </div>
@@ -2979,11 +3130,11 @@ export default function ExploradorLocalizaciones({
 
       {modalCalculadora && (
         <div
-          className="fixed inset-0 z-[3000] flex items-center justify-center bg-black/60 p-4"
+          className="fixed inset-0 z-[3000] flex items-center justify-center bg-[#0E1A15]/45 p-4 backdrop-blur-[2px]"
           onClick={() => setModalCalculadora(false)}
         >
           <div
-            className="max-h-[95dvh] w-full max-w-2xl overflow-y-auto"
+            className="max-h-[95dvh] w-full max-w-2xl overflow-y-auto rounded-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <CalculadoraLogistica
@@ -3015,22 +3166,25 @@ export default function ExploradorLocalizaciones({
           <div
             aria-label="Vista previa del dossier de scouting"
             aria-modal="true"
-            className="locamad-dossier-modal fixed inset-0 z-[3000] flex items-center justify-center bg-black/60 p-2 sm:p-4"
+            className="locamad-dossier-modal fixed inset-0 z-[3000] flex items-center justify-center bg-[#0E1A15]/45 p-2 backdrop-blur-[2px] sm:p-4"
             onClick={() => setDossierLocalizaciones(null)}
             role="dialog"
           >
             <div
-              className="locamad-dossier-frame flex max-h-[95dvh] w-full max-w-[900px] flex-col overflow-hidden bg-[#eef0ec] shadow-xl"
+              className="locamad-dossier-frame flex max-h-[95dvh] w-full max-w-[900px] flex-col overflow-hidden rounded-2xl border border-[#E7E5E0] bg-[#F1F0EC] shadow-2xl"
               onClick={(event) => event.stopPropagation()}
             >
-              <div className="locamad-dossier-toolbar flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#dfe3db] bg-white px-3 py-2">
-                <p className="min-w-0 truncate text-xs font-semibold text-[#31382f] sm:text-sm">
-                  Vista previa · Dossier de scouting ({dossierLocalizaciones.length})
-                </p>
+              <div className="locamad-dossier-toolbar flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-[#F0EEE9] bg-white px-4 py-3 sm:px-5">
+                <div className="min-w-0">
+                  <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-[#A0784A]">Vista previa</p>
+                  <p className="truncate text-sm font-semibold tracking-tight text-[#14362B] sm:text-base">
+                    Dossier de scouting ({dossierLocalizaciones.length})
+                  </p>
+                </div>
                 <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-[11px] font-medium text-[#465344]">
                   <input
                     checked={ocultarImportes}
-                    className="size-3.5 accent-[#315d48]"
+                    className="size-3.5 accent-[#14362B]"
                     onChange={(event) => setOcultarImportes(event.target.checked)}
                     type="checkbox"
                   />
@@ -3039,7 +3193,7 @@ export default function ExploradorLocalizaciones({
                 <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-[11px] font-medium text-[#465344]">
                   <input
                     checked={incluirChecklist}
-                    className="size-3.5 accent-[#315d48]"
+                    className="size-3.5 accent-[#14362B]"
                     onChange={(event) => setIncluirChecklist(event.target.checked)}
                     type="checkbox"
                   />
@@ -3047,7 +3201,7 @@ export default function ExploradorLocalizaciones({
                 </label>
                 <div className="flex shrink-0 items-center gap-2">
                   <button
-                    className="flex h-9 items-center gap-1.5 bg-[#315d48] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#244b39]"
+                    className="flex h-9 items-center gap-1.5 rounded-full bg-[#14362B] px-4 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-[#0E271F]"
                     onClick={exportarDossierPdf}
                     type="button"
                   >
@@ -3055,7 +3209,7 @@ export default function ExploradorLocalizaciones({
                   </button>
                   <button
                     aria-label="Cerrar vista previa"
-                    className="flex h-9 w-9 items-center justify-center text-[#465344] transition-colors hover:bg-[#f5f6f3]"
+                    className="flex h-9 w-9 items-center justify-center rounded-full border border-[#E7E5E0] text-[#465344] transition-colors hover:bg-[#F8F8F6]"
                     onClick={() => setDossierLocalizaciones(null)}
                     type="button"
                   >
@@ -3105,7 +3259,52 @@ function Detail({
   );
 }
 
-function CarruselFotos({ fotos, nombre }: { fotos: string[]; nombre: string }) {
+// Portada editorial para localizaciones sin fotografía: degradado verde bosque, retícula de plano y categoría.
+function PortadaSinFoto({ categoria, grande = false }: { categoria: string; grande?: boolean }) {
+  return (
+    <span aria-hidden="true" className="absolute inset-0 overflow-hidden bg-gradient-to-br from-[#14362B] via-[#193F32] to-[#234E3F]">
+      <span
+        className="absolute inset-0 opacity-[0.16]"
+        style={{
+          backgroundImage:
+            "linear-gradient(rgba(255,255,255,0.9) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.9) 1px, transparent 1px), linear-gradient(rgba(255,255,255,0.35) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.35) 1px, transparent 1px)",
+          backgroundSize: grande ? "96px 96px, 96px 96px, 24px 24px, 24px 24px" : "64px 64px, 64px 64px, 16px 16px, 16px 16px",
+          backgroundPosition: "-1px -1px",
+        }}
+      />
+      <span className="absolute -right-6 -top-10 size-48 rounded-full border border-white/10" />
+      <span className="absolute -right-2 -top-6 size-32 rounded-full border border-dashed border-white/10" />
+      <Building2
+        className={`absolute text-white/[0.09] ${grande ? "-bottom-6 right-6 size-56" : "-bottom-4 right-3 size-32"}`}
+        strokeWidth={0.9}
+      />
+      <span className={`absolute left-0 top-0 flex items-center gap-1.5 text-white/55 ${grande ? "p-5" : "p-3 pt-14"}`}>
+        <Camera size={grande ? 18 : 14} strokeWidth={1.6} />
+        <span className="text-[9px] font-semibold uppercase tracking-[0.22em]">Pendiente de foto</span>
+      </span>
+      <span className={`absolute inset-x-0 bottom-0 ${grande ? "p-6" : "p-3.5"}`}>
+        <span className="block text-[9px] font-semibold uppercase tracking-[0.28em] text-[#D9B98C]">LocaMAD · Localización</span>
+        <span
+          className={`mt-1 line-clamp-2 block font-serif italic leading-tight text-white ${grande ? "text-3xl" : "text-xl"}`}
+        >
+          {categoria || "Localización"}
+        </span>
+      </span>
+    </span>
+  );
+}
+
+function CarruselFotos({
+  fotos,
+  nombre,
+  categoria,
+  onAñadirFoto,
+}: {
+  fotos: string[];
+  nombre: string;
+  categoria: string;
+  onAñadirFoto?: () => void;
+}) {
   const [indice, setIndice] = useState(0);
   const [visorAbierto, setVisorAbierto] = useState(false);
 
@@ -3120,8 +3319,18 @@ function CarruselFotos({ fotos, nombre }: { fotos: string[]; nombre: string }) {
 
   if (fotos.length === 0) {
     return (
-      <div className="grid aspect-[16/8] place-items-center border border-dashed border-[#cfd5cb] bg-white text-xs text-[#7b8179]">
-        No hay fotografías registradas
+      <div className="relative aspect-[16/8] overflow-hidden rounded-2xl">
+        <PortadaSinFoto categoria={categoria} grande />
+        <span className="sr-only">No hay fotografías registradas</span>
+        {onAñadirFoto && (
+          <button
+            className="locamad-no-print absolute bottom-4 right-4 flex h-9 items-center gap-1.5 rounded-full bg-white px-4 text-xs font-semibold text-[#14362B] shadow-lg transition-transform hover:scale-[1.03]"
+            onClick={onAñadirFoto}
+            type="button"
+          >
+            <ImagePlus size={14} /> Subir foto de portada
+          </button>
+        )}
       </div>
     );
   }
@@ -3129,7 +3338,7 @@ function CarruselFotos({ fotos, nombre }: { fotos: string[]; nombre: string }) {
   const indiceVisible = indice % fotos.length;
 
   return (
-    <figure className="relative overflow-hidden border border-[#dfe3db] bg-white">
+    <figure className="relative overflow-hidden rounded-2xl bg-[#EDECE8]">
       <button
         aria-label={`Ampliar fotografía ${indiceVisible + 1} de ${nombre}`}
         className="block w-full cursor-zoom-in"
@@ -3150,7 +3359,7 @@ function CarruselFotos({ fotos, nombre }: { fotos: string[]; nombre: string }) {
         <>
           <button
             aria-label="Fotografía anterior"
-            className="absolute left-2 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-full bg-white/90 text-[#315d48] shadow"
+            className="absolute left-2 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-full bg-white/90 text-[#14362B] shadow"
             onClick={() => setIndice((actual) => (actual - 1 + fotos.length) % fotos.length)}
             type="button"
           >
@@ -3158,13 +3367,13 @@ function CarruselFotos({ fotos, nombre }: { fotos: string[]; nombre: string }) {
           </button>
           <button
             aria-label="Fotografía siguiente"
-            className="absolute right-2 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-full bg-white/90 text-[#315d48] shadow"
+            className="absolute right-2 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-full bg-white/90 text-[#14362B] shadow"
             onClick={() => setIndice((actual) => (actual + 1) % fotos.length)}
             type="button"
           >
             ›
           </button>
-          <figcaption className="absolute bottom-2 right-2 bg-[#17201b]/75 px-2 py-1 text-[10px] text-white">
+          <figcaption className="absolute bottom-3 left-3 rounded-full bg-[#0E1A15]/70 px-2.5 py-1 text-[10px] font-semibold text-white backdrop-blur-sm">
             {indiceVisible + 1} / {fotos.length}
           </figcaption>
         </>
@@ -3463,19 +3672,22 @@ function ComparadorLocalizaciones({
     <div
       aria-label="Comparador técnico de localizaciones"
       aria-modal="true"
-      className="fixed inset-0 z-[3000] flex items-center justify-center bg-black/60 p-2 sm:p-4 print:hidden"
+      className="fixed inset-0 z-[3000] flex items-center justify-center bg-[#0E1A15]/45 p-2 backdrop-blur-[2px] sm:p-4 print:hidden"
       onClick={onClose}
       role="dialog"
     >
       <div
-        className="flex max-h-[95dvh] w-full max-w-[1000px] flex-col overflow-hidden bg-white shadow-xl"
+        className="flex max-h-[95dvh] w-full max-w-[1000px] flex-col overflow-hidden rounded-2xl border border-[#E7E5E0] bg-white shadow-2xl"
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#dfe3db] px-3 py-2">
-          <p className="text-sm font-semibold text-[#31382f]">Comparador técnico · Matriz de viabilidad</p>
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#F0EEE9] px-4 py-3 sm:px-5">
+          <div className="min-w-0">
+            <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-[#A0784A]">Comparador cara a cara</p>
+            <p className="truncate text-sm font-semibold tracking-tight text-[#14362B] sm:text-base">Matriz técnica de viabilidad</p>
+          </div>
           <button
             aria-label="Cerrar comparador"
-            className="flex h-9 w-9 items-center justify-center text-[#465344] hover:bg-[#f5f6f3]"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#E7E5E0] text-[#465344] hover:bg-[#F8F8F6]"
             onClick={onClose}
             type="button"
           >
@@ -3489,11 +3701,18 @@ function ComparadorLocalizaciones({
                 <th className="w-36 p-2 text-[10px] font-bold uppercase tracking-wider text-[#788276]">Localización</th>
                 {datos.map(({ localizacion }) => (
                   <th className="p-2 align-top" key={localizacion.id}>
-                    <div className="relative mb-2 aspect-[4/3] w-full overflow-hidden border border-[#e1e4dd] bg-[#edf1ea]">
-                      {localizacion.fotos[0] ? (
-                        <Image alt={`Foto de ${localizacion.nombre}`} className="object-cover" fill sizes="300px" src={localizacion.fotos[0]} unoptimized />
+                    <div className="relative mb-2 aspect-[4/3] w-full overflow-hidden rounded-xl bg-[#EDECE8]">
+                      {localizacion.fotos.some((foto) => !esPlaceholder(foto)) ? (
+                        <Image
+                          alt={`Foto de ${localizacion.nombre}`}
+                          className="object-cover"
+                          fill
+                          sizes="300px"
+                          src={localizacion.fotos.find((foto) => !esPlaceholder(foto)) ?? ""}
+                          unoptimized
+                        />
                       ) : (
-                        <span className="grid size-full place-items-center text-[11px] text-[#7b8179]">Sin foto</span>
+                        <PortadaSinFoto categoria={localizacion.tipoEspacio} />
                       )}
                     </div>
                     <p className="text-sm font-semibold text-[#20251f]">{localizacion.nombre}</p>
@@ -3591,7 +3810,7 @@ function LuzSolarMadrid({ tipoEspacio, impresion = false }: { tipoEspacio: strin
         ))}
       </div>
       <p className="text-[11px] text-[#596158]">
-        <span className="mr-1.5 border border-[#315d48] px-1.5 py-0.5 text-[10px] font-bold text-[#315d48]">
+        <span className="mr-1.5 border border-[#14362B] px-1.5 py-0.5 text-[10px] font-bold text-[#14362B]">
           {exterior ? "EXTERIOR" : "INTERIOR"}
         </span>
         {nota}
