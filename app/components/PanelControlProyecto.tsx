@@ -26,17 +26,6 @@ import { useIdioma } from "./IdiomaContexto";
 
 type Pestana = "plazos" | "presupuesto";
 
-const CLAVE_OBJETIVO = "locamad-presupuesto-objetivo-v1";
-
-const leerObjetivos = (): Record<string, number> => {
-  try {
-    const bruto = JSON.parse(window.localStorage.getItem(CLAVE_OBJETIVO) ?? "{}") as Record<string, unknown>;
-    return Object.fromEntries(Object.entries(bruto).filter(([, valor]) => typeof valor === "number" && Number.isFinite(valor) && valor >= 0)) as Record<string, number>;
-  } catch {
-    return {};
-  }
-};
-
 const ETIQUETA_ESTADO: Record<string, string> = {
   PROPUESTA: "Propuesta",
   PENDIENTE: "En gestión",
@@ -50,18 +39,19 @@ interface Props {
   nombreProyecto: string | null;
   entradas: EntradaPresupuesto[];
   gestion: Record<string, Partial<GestionLocalizacion>>;
+  /** Presupuesto previsto del proyecto (€); se guarda con el resto de datos y entra en el backup. */
+  objetivo: number | null;
+  onCambiarObjetivo: (valor: number | null) => void;
   onCambiarGestion: (id: string, cambios: Partial<GestionLocalizacion>) => void;
   onNotificar: (mensaje: string) => void;
   onClose: () => void;
 }
 
-export default function PanelControlProyecto({ proyectoId, nombreProyecto, entradas, gestion, onCambiarGestion, onNotificar, onClose }: Props) {
+export default function PanelControlProyecto({ proyectoId, nombreProyecto, entradas, gestion, objetivo, onCambiarObjetivo, onCambiarGestion, onNotificar, onClose }: Props) {
   const { t, locale } = useIdioma();
   const [pestana, setPestana] = useState<Pestana>("plazos");
   const [incluirPropuestas, setIncluirPropuestas] = useState(false);
   const [hoy] = useState(() => fechaMadridIso());
-  const [objetivos, setObjetivos] = useState<Record<string, number>>(leerObjetivos);
-  const objetivo = objetivos[proyectoId] ?? null;
 
   useEffect(() => {
     const cerrar = (evento: KeyboardEvent) => {
@@ -100,17 +90,7 @@ export default function PanelControlProyecto({ proyectoId, nombreProyecto, entra
 
   const guardarObjetivo = (valor: string) => {
     const numero = valor.trim() === "" ? null : Number(valor);
-    setObjetivos((actuales) => {
-      const siguientes = { ...actuales };
-      if (numero === null || !Number.isFinite(numero) || numero < 0) delete siguientes[proyectoId];
-      else siguientes[proyectoId] = numero;
-      try {
-        window.localStorage.setItem(CLAVE_OBJETIVO, JSON.stringify(siguientes));
-      } catch {
-        // Sin almacenamiento: el objetivo solo dura mientras el panel está abierto.
-      }
-      return siguientes;
-    });
+    onCambiarObjetivo(numero === null || !Number.isFinite(numero) || numero < 0 ? null : numero);
   };
 
   const jornadas = (valor: string): number | undefined => {

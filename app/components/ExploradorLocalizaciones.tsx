@@ -237,6 +237,8 @@ const estadoLabel: Record<string, string> = {
 };
 
 const CLAVE_ALMACEN = "locamad-explorador-v1";
+// Clave antigua del presupuesto previsto (guardado aparte); se migra al almacén principal al cargar.
+const CLAVE_PRESUPUESTO_ANTIGUA = "locamad-presupuesto-objetivo-v1";
 
 type PestanaFicha = "tecnica" | "permisos" | "propiedad";
 
@@ -255,7 +257,15 @@ interface AlmacenLocal {
   notas: Record<string, string>;
   nuevas: Localizacion[];
   seleccion: string[];
+  /** Presupuesto previsto de localizaciones (€) por proyecto. */
+  presupuestos: Record<string, number>;
 }
+
+const esMapaDeImportes = (valor: unknown): valor is Record<string, number> =>
+  typeof valor === "object" &&
+  valor !== null &&
+  !Array.isArray(valor) &&
+  Object.values(valor).every((importe) => typeof importe === "number" && Number.isFinite(importe) && importe >= 0);
 
 const esMapaDeTexto = (valor: unknown): valor is Record<string, string> =>
   typeof valor === "object" &&
@@ -279,6 +289,7 @@ function leerAlmacen(bruto: unknown): Partial<AlmacenLocal> {
   if (esMapaDeObjetos<GestionLocalizacion>(datos.gestion)) resultado.gestion = datos.gestion;
   if (esMapaDeObjetos<Localizacion>(datos.ediciones)) resultado.ediciones = datos.ediciones;
   if (esMapaDeListas(datos.asignaciones)) resultado.asignaciones = datos.asignaciones;
+  if (esMapaDeImportes(datos.presupuestos)) resultado.presupuestos = datos.presupuestos;
   if (
     Array.isArray(datos.nuevas) &&
     datos.nuevas.every((item) => typeof item?.id === "string" && typeof item?.nombre === "string")
@@ -507,6 +518,7 @@ function ExploradorInterno({
   const [modalNuevoProyecto, setModalNuevoProyecto] = useState(false);
   const [modalCalculadora, setModalCalculadora] = useState(false);
   const [modalPanelProyecto, setModalPanelProyecto] = useState(false);
+  const [presupuestosPrevistos, setPresupuestosPrevistos] = useState<Record<string, number>>({});
   const [notificacion, setNotificacion] = useState("");
   const [proyectoActivoId, setProyectoActivoId] = useState("todos");
   const [localizacionesSeleccionadas, setLocalizacionesSeleccionadas] = useState<string[]>([]);
@@ -534,6 +546,7 @@ function ExploradorInterno({
       });
     }
     if (datos.asignaciones) setAsignacionesLocales((actual) => ({ ...actual, ...datos.asignaciones }));
+    if (datos.presupuestos) setPresupuestosPrevistos((actual) => ({ ...actual, ...datos.presupuestos }));
     if (datos.nuevas) {
       const nuevas = datos.nuevas;
       setLocalizacionesNuevas((actual) => fusionarPorId(actual, nuevas));
@@ -553,6 +566,13 @@ function ExploradorInterno({
     try {
       const bruto = window.localStorage.getItem(CLAVE_ALMACEN);
       if (bruto) fusionarAlmacen(leerAlmacen(JSON.parse(bruto)));
+      // Migra el presupuesto previsto guardado con la clave antigua, si existe.
+      const antiguo = window.localStorage.getItem(CLAVE_PRESUPUESTO_ANTIGUA);
+      if (antiguo) {
+        const presupuestos = JSON.parse(antiguo) as unknown;
+        if (esMapaDeImportes(presupuestos)) fusionarAlmacen({ presupuestos });
+        window.localStorage.removeItem(CLAVE_PRESUPUESTO_ANTIGUA);
+      }
     } catch {
       // Almacenamiento no disponible o datos corruptos: se arranca con el catálogo por defecto.
     }
@@ -571,12 +591,13 @@ function ExploradorInterno({
         notas: notasJefatura,
         nuevas: localizacionesNuevas,
         seleccion: localizacionesSeleccionadas,
+        presupuestos: presupuestosPrevistos,
       };
       window.localStorage.setItem(CLAVE_ALMACEN, JSON.stringify(datos));
     } catch {
       setNotificacion("No se pudo guardar en este navegador: el almacenamiento está lleno. Reduce el número de fotos.");
     }
-  }, [almacenCargado, asignacionesLocales, edicionesLocales, estadosLocales, gestionLocal, notasJefatura, localizacionesNuevas, localizacionesSeleccionadas, proyectosLocales]);
+  }, [almacenCargado, asignacionesLocales, edicionesLocales, estadosLocales, gestionLocal, notasJefatura, localizacionesNuevas, localizacionesSeleccionadas, presupuestosPrevistos, proyectosLocales]);
 
   // Descarta de la selección restaurada las localizaciones que ya no existen en el catálogo.
   useEffect(() => {
@@ -606,6 +627,7 @@ function ExploradorInterno({
       notas: notasJefatura,
       nuevas: localizacionesNuevas,
       seleccion: localizacionesSeleccionadas,
+      presupuestos: presupuestosPrevistos,
     };
     const contenido = JSON.stringify({ app: "locamad", version: 1, exportadoEn: new Date().toISOString(), datos }, null, 2);
     const url = URL.createObjectURL(new Blob([contenido], { type: "application/json" }));
@@ -714,9 +736,11 @@ function ExploradorInterno({
     }
     try {
       window.localStorage.removeItem(CLAVE_ALMACEN);
+      window.localStorage.removeItem(CLAVE_PRESUPUESTO_ANTIGUA);
     } catch {
       // Se ignora.
     }
+    setPresupuestosPrevistos({});
     setEstadosLocales({});
     setProyectosLocales([]);
     setAsignacionesLocales({});
@@ -3288,7 +3312,16 @@ function ExploradorInterno({
             .map(entradaPresupuesto)}
           gestion={gestionLocal}
           nombreProyecto={proyectos.find((proyecto) => proyecto.id === proyectoActivoId)?.nombre ?? null}
+          objetivo={presupuestosPrevistos[proyectoActivoId] ?? null}
           onCambiarGestion={actualizarGestion}
+          onCambiarObjetivo={(valor) =>
+            setPresupuestosPrevistos((actuales) => {
+              const siguientes = { ...actuales };
+              if (valor === null) delete siguientes[proyectoActivoId];
+              else siguientes[proyectoActivoId] = valor;
+              return siguientes;
+            })
+          }
           onClose={() => setModalPanelProyecto(false)}
           onNotificar={setNotificacion}
           proyectoId={proyectoActivoId}
