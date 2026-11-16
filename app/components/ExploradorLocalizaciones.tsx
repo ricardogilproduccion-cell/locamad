@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  type ComponentProps,
   useCallback,
   useEffect,
   useMemo,
@@ -33,6 +34,8 @@ import {
   type TonoSemaforo,
 } from "@/lib/gestion-localizacion";
 import { nombreRol, puedeGestionarLocalizaciones } from "@/lib/roles";
+import { IdiomaProvider, useIdioma } from "./IdiomaContexto";
+import SunTrack, { SunTrackImpresion } from "./SunTrack";
 import {
   ArrowUpRight,
   Building2,
@@ -363,13 +366,14 @@ function normalizar(texto: string) {
 }
 
 function obtenerAzimutSolar(latitud: number, longitud: number) {
+  // suncalc 2.x ya devuelve el azimut en grados desde el norte (sentido horario).
   const posicion = SunCalc.getPosition(new Date(), latitud, longitud);
-  const azimut = (posicion.azimuth * 180 / Math.PI + 360) % 360;
+  const azimut = ((posicion.azimuth % 360) + 360) % 360;
   const cardinales = ["N", "NE", "E", "SE", "S", "SO", "O", "NO"];
   return `${azimut.toFixed(0)}° (${cardinales[Math.round(azimut / 45) % cardinales.length]})`;
 }
 
-export default function ExploradorLocalizaciones({
+function ExploradorInterno({
   localizaciones,
   proyectos: proyectosServidor,
   usuario,
@@ -379,6 +383,7 @@ export default function ExploradorLocalizaciones({
   usuario: { nombre: string; rol: string } | null;
 }) {
   const router = useRouter();
+  const { t, idioma, setIdioma, locale } = useIdioma();
   const puedeGestionar = puedeGestionarLocalizaciones(usuario?.rol);
 
   // Estados de vista móvil y utilidades en campo
@@ -1347,19 +1352,19 @@ export default function ExploradorLocalizaciones({
           localizacion.distritoBarrio || localizacion.municipio,
           localizacion.direccion,
           [localizacion.tipoEspacio, localizacion.estilo].filter(Boolean).join(" · "),
-          localizacion.esZbedepCentro ? "Sí" : "No",
+          localizacion.esZbedepCentro ? t("Sí") : "No",
           localizacion.potenciaElectricaKw,
           localizacion.galiboCamionesM,
-          localizacion.espacioBaseProd ? "Sí" : "No",
+          localizacion.espacioBaseProd ? t("Sí") : "No",
           localizacion.espacioBaseProd ? "Base propia" : base?.nombre ?? "Sin base en catálogo",
           base ? base.km.toFixed(1).replace(".", ",") : "",
-          localizacion.tomaAgua ? "Sí" : "No",
+          localizacion.tomaAgua ? t("Sí") : "No",
           antelacionDias > 0 ? `${antelacionDias} días hábiles` : "Sin plazo obligatorio",
           notasJefatura[localizacion.id] ?? "",
           localizacion.aparcamientoSer === "LIBRE"
             ? "No SER"
             : aparcamientoLabel[localizacion.aparcamientoSer] ?? localizacion.aparcamientoSer,
-          localizacion.esZbe ? "Sí" : "No",
+          localizacion.esZbe ? t("Sí") : "No",
           localizacion.contactos.map((contacto) => contacto.nombre).join(", "),
           localizacion.contactos.map((contacto) => contacto.telefono).filter(Boolean).join(", "),
           asignacion ? estadoProyectoLabel[asignacion.estadoScouting] ?? asignacion.estadoScouting : "",
@@ -1460,7 +1465,7 @@ export default function ExploradorLocalizaciones({
           </div>
           <div className="hidden sm:block">
             <p className="text-[14px] font-bold leading-none tracking-[0.18em] text-[#14362B]">LOCAMAD</p>
-            <p className="mt-1 text-[9px] font-medium uppercase tracking-[0.2em] text-[#8C8A82]">Estudio de localizaciones</p>
+            <p className="mt-1 text-[9px] font-medium uppercase tracking-[0.2em] text-[#8C8A82]">{t("Estudio de localizaciones")}</p>
           </div>
         </div>
 
@@ -1469,7 +1474,7 @@ export default function ExploradorLocalizaciones({
           <label className="hidden h-10 w-full max-w-[460px] items-center gap-2.5 rounded-md border border-[#E7E5E0] bg-[#F8F8F6] px-3 text-[#8C8A82] transition-colors focus-within:border-[#14362B] focus-within:bg-white md:flex">
             <Search aria-hidden="true" className="shrink-0" size={16} />
             <input
-              aria-label="Buscar negocios o localizaciones"
+              aria-label={t("Buscar negocios o localizaciones")}
               className="h-full min-w-0 flex-1 bg-transparent text-sm text-[#1F2420] outline-none placeholder:text-[#A09E96]"
               maxLength={120}
               onChange={(event) => {
@@ -1478,16 +1483,16 @@ export default function ExploradorLocalizaciones({
                 setFiltroProduccionActivo(null);
                 setLocalizacionActivaId(null);
               }}
-              placeholder="Busca un lugar, negocio o categoría..."
+              placeholder={t("Busca un lugar, negocio o categoría...")}
               type="search"
               value={busqueda}
             />
             {buscando && <LoaderCircle className="shrink-0 animate-spin text-[#14362B]" size={14} />}
           </label>
           <label className="flex h-10 min-w-0 max-w-[220px] items-center gap-2 rounded-md border border-[#E7E5E0] bg-white px-2.5 text-xs font-medium text-[#5E5C55] focus-within:border-[#14362B]">
-            <span className="hidden text-[9px] font-bold uppercase tracking-[0.14em] text-[#A0784A] xl:inline">Proyecto</span>
+            <span className="hidden text-[9px] font-bold uppercase tracking-[0.14em] text-[#A0784A] xl:inline">{t("Proyecto")}</span>
             <select
-              aria-label="Filtrar por proyecto"
+              aria-label={t("Filtrar por proyecto")}
               className="min-w-0 flex-1 bg-transparent text-[#2B2F2A] outline-none"
               onChange={(event) => {
                 setProyectoActivoId(event.target.value);
@@ -1495,10 +1500,10 @@ export default function ExploradorLocalizaciones({
               }}
               value={proyectoActivoId}
             >
-              <option value="todos">Todos los proyectos</option>
+              <option value="todos">{t("Todos los proyectos")}</option>
               {proyectos.map((proyecto) => (
                 <option key={proyecto.id} value={proyecto.id}>
-                  {proyecto.nombre} · {estadoGeneralProyectoLabel[proyecto.estado ?? ""] ?? "Activo"}
+                  {proyecto.nombre} · {t(estadoGeneralProyectoLabel[proyecto.estado ?? ""] ?? "Activo")}
                 </option>
               ))}
             </select>
@@ -1513,7 +1518,7 @@ export default function ExploradorLocalizaciones({
               onClick={() => setModalNuevaLocalizacion(true)}
               type="button"
             >
-              <Plus size={16} /> Nueva localización
+              <Plus size={16} /> {t("Nueva localización")}
             </button>
           )}
           <div className="relative">
@@ -1525,20 +1530,20 @@ export default function ExploradorLocalizaciones({
               type="button"
             >
               <Wrench size={15} className="text-[#A0784A]" />
-              <span className="hidden md:inline">Herramientas</span>
+              <span className="hidden md:inline">{t("Herramientas")}</span>
               <ChevronDown size={14} className={`transition-transform ${menuBackup ? "rotate-180" : ""}`} />
             </button>
             {menuBackup && (
               <>
                 <button
-                  aria-label="Cerrar menú de herramientas"
+                  aria-label={t("Cerrar menú de herramientas")}
                   className="fixed inset-0 z-10 cursor-default"
                   onClick={() => setMenuBackup(false)}
                   tabIndex={-1}
                   type="button"
                 />
                 <div className="absolute right-0 top-full z-20 mt-2 w-64 overflow-hidden rounded-lg border border-[#E7E5E0] bg-white py-1 shadow-xl" role="menu">
-                  <p className="px-3 pb-1 pt-2 text-[9px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">Producción</p>
+                  <p className="px-3 pb-1 pt-2 text-[9px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">{t("Producción")}</p>
                   <button
                     className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F8F8F6]"
                     onClick={() => {
@@ -1548,7 +1553,7 @@ export default function ExploradorLocalizaciones({
                     role="menuitem"
                     type="button"
                   >
-                    <Calculator size={15} className="text-[#14362B]" /> Calculadora Logística
+                    <Calculator size={15} className="text-[#14362B]" /> {t("Calculadora Logística")}
                   </button>
                   {puedeGestionar && (
                     <button
@@ -1560,10 +1565,10 @@ export default function ExploradorLocalizaciones({
                       role="menuitem"
                       type="button"
                     >
-                      <FolderPlus size={15} className="text-[#14362B]" /> Nuevo proyecto
+                      <FolderPlus size={15} className="text-[#14362B]" /> {t("Nuevo proyecto")}
                     </button>
                   )}
-                  <p className="mt-1 border-t border-[#F0EEE9] px-3 pb-1 pt-2.5 text-[9px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">Exportar</p>
+                  <p className="mt-1 border-t border-[#F0EEE9] px-3 pb-1 pt-2.5 text-[9px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">{t("Exportar")}</p>
                   <button
                     className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F8F8F6]"
                     onClick={() => {
@@ -1578,19 +1583,19 @@ export default function ExploradorLocalizaciones({
                     }
                     type="button"
                   >
-                    <Download size={15} className="text-[#14362B]" /> Descargar CSV
+                    <Download size={15} className="text-[#14362B]" /> {t("Descargar CSV")}
                     <span className="ml-auto font-mono text-[10px] text-[#8C8A82]">
                       {localizacionesSeleccionadas.length > 0 ? localizacionesSeleccionadas.length : filtradas.length}
                     </span>
                   </button>
-                  <p className="mt-1 border-t border-[#F0EEE9] px-3 pb-1 pt-2.5 text-[9px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">Datos / Backup JSON</p>
+                  <p className="mt-1 border-t border-[#F0EEE9] px-3 pb-1 pt-2.5 text-[9px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">{t("Datos / Backup JSON")}</p>
                   <button
                     className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F8F8F6]"
                     onClick={exportarCopia}
                     role="menuitem"
                     type="button"
                   >
-                    <Download size={15} className="text-[#14362B]" /> Exportar copia (.json)
+                    <Download size={15} className="text-[#14362B]" /> {t("Exportar copia (.json)")}
                   </button>
                   <button
                     className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F8F8F6]"
@@ -1601,11 +1606,27 @@ export default function ExploradorLocalizaciones({
                     role="menuitem"
                     type="button"
                   >
-                    <Upload size={15} className="text-[#14362B]" /> Importar copia (.json)
+                    <Upload size={15} className="text-[#14362B]" /> {t("Importar copia (.json)")}
                   </button>
                 </div>
               </>
             )}
+          </div>
+          <div aria-label={t("Idioma")} className="flex h-10 items-center rounded-full border border-[#E7E5E0] bg-white p-0.5" role="group">
+            {(["es", "en"] as const).map((codigo) => (
+              <button
+                aria-pressed={idioma === codigo}
+                className={`h-8 rounded-full px-2.5 text-[11px] font-bold tracking-wide transition-colors ${
+                  idioma === codigo ? "bg-[#14362B] text-white" : "text-[#6B6962] hover:text-[#14362B]"
+                }`}
+                key={codigo}
+                onClick={() => setIdioma(codigo)}
+                title={codigo === "es" ? "Español" : "English"}
+                type="button"
+              >
+                {codigo.toUpperCase()}
+              </button>
+            ))}
           </div>
           {usuario && (
             <div className="hidden min-w-0 border-l border-[#E7E5E0] pl-3 text-right xl:block">
@@ -1615,17 +1636,17 @@ export default function ExploradorLocalizaciones({
           )}
           {usuario ? (
             <button
-              aria-label="Cerrar sesión"
+              aria-label={t("Cerrar sesión")}
               className="grid size-10 place-items-center rounded-md border border-[#E7E5E0] text-[#5E5C55] transition-colors hover:bg-[#F8F8F6]"
               onClick={() => void signOut({ callbackUrl: "/login" })}
-              title="Cerrar sesión"
+              title={t("Cerrar sesión")}
               type="button"
             >
               <LogOut size={15} />
             </button>
           ) : (
             <Link className="flex h-10 items-center rounded-md border border-[#E7E5E0] px-3 text-xs font-medium text-[#5E5C55] hover:bg-[#F8F8F6]" href="/login">
-              Iniciar sesión
+              {t("Iniciar sesión")}
             </Link>
           )}
         </div>
@@ -1634,12 +1655,12 @@ export default function ExploradorLocalizaciones({
       {/* Barra contextual flotante: acciones sobre las localizaciones marcadas */}
       {localizacionesSeleccionadas.length > 0 && (
         <div
-          aria-label="Acciones sobre la selección"
+          aria-label={t("Acciones sobre la selección")}
           className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] left-1/2 z-[950] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-1.5 overflow-x-auto rounded-full border border-[#E7E5E0] bg-white/95 p-1.5 shadow-2xl backdrop-blur-sm lg:bottom-6 lg:left-[22.5vw] print:hidden"
           role="toolbar"
         >
           <span className="hidden shrink-0 pl-3 pr-1 text-[10px] font-bold uppercase tracking-[0.14em] text-[#A0784A] sm:inline">
-            {localizacionesSeleccionadas.length} {localizacionesSeleccionadas.length === 1 ? "marcada" : "marcadas"}
+            {localizacionesSeleccionadas.length} {localizacionesSeleccionadas.length === 1 ? t("marcada") : t("marcadas")}
           </span>
           <button
             className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#14362B] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#0E271F]"
@@ -1656,11 +1677,11 @@ export default function ExploradorLocalizaciones({
               setModalCalculadora(false);
               setDossierLocalizaciones(seleccionadas);
             }}
-            title="Vista previa del dossier de scouting"
+            title={t("Vista previa del dossier de scouting")}
             type="button"
           >
             <Printer size={14} />
-            <span>Dossier ({localizacionesSeleccionadas.length})</span>
+            <span>{t("Dossier")} ({localizacionesSeleccionadas.length})</span>
           </button>
           {localizacionesSeleccionadas.length >= 2 && localizacionesSeleccionadas.length <= 3 && (
             <button
@@ -1668,7 +1689,7 @@ export default function ExploradorLocalizaciones({
               onClick={() => setModalComparar(true)}
               type="button"
             >
-              <SlidersHorizontal size={14} /> Comparar ({localizacionesSeleccionadas.length})
+              <SlidersHorizontal size={14} /> {t("Comparar")} ({localizacionesSeleccionadas.length})
             </button>
           )}
           {localizacionesSeleccionadas.length >= 2 && (
@@ -1677,7 +1698,7 @@ export default function ExploradorLocalizaciones({
               onClick={() => setModalRuta(true)}
               type="button"
             >
-              <Route size={14} /> Planificar Ruta ({localizacionesSeleccionadas.length})
+              <Route size={14} /> {t("Planificar Ruta")} ({localizacionesSeleccionadas.length})
             </button>
           )}
         </div>
@@ -1690,7 +1711,7 @@ export default function ExploradorLocalizaciones({
             {/* Título + barra de métricas compacta en una sola línea */}
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
               <div className="flex items-baseline gap-2">
-                <h1 className="text-xl font-semibold tracking-tight text-[#14362B]">Localizaciones</h1>
+                <h1 className="text-xl font-semibold tracking-tight text-[#14362B]">{t("Localizaciones")}</h1>
                 <span className="font-mono text-xs text-[#8C8A82]">
                   {ambitoBusqueda === "internet"
                     ? String(resultadosInternet.length).padStart(2, "0")
@@ -1699,27 +1720,27 @@ export default function ExploradorLocalizaciones({
                 </span>
               </div>
               <div
-                aria-label="Métricas del catálogo"
+                aria-label={t("Métricas del catálogo")}
                 className="flex items-center divide-x divide-[#E7E5E0] rounded-full border border-[#E7E5E0] bg-white py-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#6B6962]"
               >
                 <span className="flex items-baseline gap-1 px-2.5">
-                  <b className="font-mono text-xs text-[#14362B]">{localizacionesCatalogo.length}</b> en catálogo
+                  <b className="font-mono text-xs text-[#14362B]">{localizacionesCatalogo.length}</b> {t("en catálogo")}
                 </span>
                 <span className="flex items-baseline gap-1 px-2.5">
-                  <b className="font-mono text-xs text-[#A0784A]">{enCentro}</b> ZBEDEP Centro
+                  <b className="font-mono text-xs text-[#A0784A]">{enCentro}</b> {t("ZBEDEP Centro")}
                 </span>
                 <span className="flex items-baseline gap-1 px-2.5">
-                  <b className="font-mono text-xs text-[#14362B]">{conBase}</b> base de prod.
+                  <b className="font-mono text-xs text-[#14362B]">{conBase}</b> {t("base de prod.")}
                 </span>
               </div>
             </div>
 
-            <div aria-label="Buscador global de localizaciones" className="mt-3">
+            <div aria-label={t("Buscador global de localizaciones")} className="mt-3">
               {/* En escritorio el buscador principal vive en la cabecera; aquí solo se muestra en móvil/tablet. */}
               <label className="mb-2.5 flex h-10 items-center gap-2.5 rounded-md border border-[#E7E5E0] bg-white px-3 text-[#8C8A82] focus-within:border-[#14362B] md:hidden">
                 <Search aria-hidden="true" size={16} />
                 <input
-                  aria-label="Buscar negocios o localizaciones"
+                  aria-label={t("Buscar negocios o localizaciones")}
                   className="h-full min-w-0 flex-1 bg-transparent text-sm text-[#1F2420] outline-none placeholder:text-[#A09E96]"
                   maxLength={120}
                   onChange={(event) => {
@@ -1728,7 +1749,7 @@ export default function ExploradorLocalizaciones({
                     setFiltroProduccionActivo(null);
                     setLocalizacionActivaId(null);
                   }}
-                  placeholder="Busca un lugar, negocio o categoría..."
+                  placeholder={t("Busca un lugar, negocio o categoría...")}
                   type="search"
                   value={busqueda}
                 />
@@ -1737,7 +1758,7 @@ export default function ExploradorLocalizaciones({
               {/* Barra de modo de búsqueda + zona */}
               <div className="flex flex-wrap items-center gap-2">
                 <fieldset>
-                  <legend className="sr-only">Ámbito de búsqueda</legend>
+                  <legend className="sr-only">{t("Ámbito de búsqueda")}</legend>
                   <div className="flex rounded-full border border-[#E7E5E0] bg-white p-0.5">
                     {([
                       ["todo", "Todo"],
@@ -1757,7 +1778,7 @@ export default function ExploradorLocalizaciones({
                         }}
                         type="button"
                       >
-                        {etiqueta}
+                        {t(etiqueta)}
                       </button>
                     ))}
                   </div>
@@ -1765,20 +1786,20 @@ export default function ExploradorLocalizaciones({
                 {ambitoBusqueda !== "catalogo" && (
                   <label className="flex h-8 min-w-[150px] flex-1 items-center gap-1.5 rounded-full border border-[#E7E5E0] bg-white px-3 text-[#6B6962] focus-within:border-[#14362B]">
                     <MapPin aria-hidden="true" className="shrink-0 text-[#A0784A]" size={13} />
-                    <span className="sr-only">Zona de búsqueda en internet</span>
+                    <span className="sr-only">{t("Zona de búsqueda en internet")}</span>
                     <select
-                      aria-label="Zona de búsqueda en internet"
+                      aria-label={t("Zona de búsqueda en internet")}
                       className="w-full min-w-0 bg-transparent text-[11px] text-[#1F2420] outline-none"
                       onChange={(event) => setZonaId(event.target.value)}
                       value={zonaId}
                     >
                       <option value={ZONA_CAM.id}>{ZONA_CAM.nombre}</option>
-                      <optgroup label="Distritos de Madrid">
+                      <optgroup label={t("Distritos de Madrid")}>
                         {DISTRITOS_MADRID.map((nombre) => (
                           <option key={nombre} value={`distrito:${nombre}`}>{nombre}</option>
                         ))}
                       </optgroup>
-                      <optgroup label="Municipios de la Comunidad de Madrid">
+                      <optgroup label={t("Municipios de la Comunidad de Madrid")}>
                         {MUNICIPIOS_CAM.map((nombre) => (
                           <option key={nombre} value={`municipio:${nombre}`}>{nombre}</option>
                         ))}
@@ -1811,7 +1832,7 @@ export default function ExploradorLocalizaciones({
                 type="button"
               >
                 <SlidersHorizontal size={13} />
-                Filtros avanzados{filtrosAvanzadosActivos > 0 ? ` (${filtrosAvanzadosActivos})` : ""}
+                {t("Filtros avanzados")}{filtrosAvanzadosActivos > 0 ? ` (${filtrosAvanzadosActivos})` : ""}
                 <ChevronDown size={12} className={`transition-transform ${mostrarFiltrosMovil ? "rotate-180" : ""}`} />
               </button>
               <span aria-hidden="true" className="mx-0.5 h-4 shrink-0 border-l border-[#E7E5E0]" />
@@ -1825,7 +1846,7 @@ export default function ExploradorLocalizaciones({
                 }}
                 type="button"
               >
-                <MapPin size={12} /> ZBEDEP Centro
+                <MapPin size={12} /> {t("ZBEDEP Centro")}
               </button>
               <button
                 aria-pressed={soloBase}
@@ -1836,7 +1857,7 @@ export default function ExploradorLocalizaciones({
                 }}
                 type="button"
               >
-                <Building2 size={12} /> Base prod.
+                <Building2 size={12} /> {t("Base prod.")}
               </button>
               {filtrosProduccion.map((filtro) => (
                 <button
@@ -1850,7 +1871,7 @@ export default function ExploradorLocalizaciones({
                   }}
                   type="button"
                 >
-                  {filtro.etiqueta}
+                  {t(filtro.etiqueta)}
                 </button>
               ))}
               {hayFiltrosActivos && (
@@ -1859,14 +1880,14 @@ export default function ExploradorLocalizaciones({
                   onClick={limpiarFiltros}
                   type="button"
                 >
-                  <X size={11} /> Limpiar
+                  <X size={11} /> {t("Limpiar")}
                 </button>
               )}
             </div>
 
             {mostrarFiltrosMovil && (
               <div className="mt-2.5 rounded-xl border border-[#E7E5E0] bg-white p-3" id="filtros-avanzados">
-                <p className="mb-1.5 text-[9px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">Técnicos y logísticos</p>
+                <p className="mb-1.5 text-[9px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">{t("Técnicos y logísticos")}</p>
                 <div className="flex flex-wrap items-center gap-1.5">
                   {filtrosLogisticos
                     .filter((filtro) => filtro.id !== "base")
@@ -1881,14 +1902,14 @@ export default function ExploradorLocalizaciones({
                         }}
                         type="button"
                       >
-                        {filtro.etiqueta}
+                        {t(filtro.etiqueta)}
                       </button>
                     ))}
                   <label className="flex h-8 w-[130px] items-center gap-1.5 rounded-full border border-[#E7E5E0] bg-white px-3 text-[#6B6962] focus-within:border-[#14362B]">
                     <Zap size={12} className="shrink-0 text-[#A0784A]" />
-                    <span className="shrink-0 text-[11px]">Mín.</span>
+                    <span className="shrink-0 text-[11px]">{t("Mín.")}</span>
                     <input
-                      aria-label="Potencia eléctrica mínima en kilovatios"
+                      aria-label={t("Potencia eléctrica mínima en kilovatios")}
                       className="w-full min-w-0 bg-transparent text-[11px] text-[#1F2420] outline-none placeholder:text-[#A09E96]"
                       min="0"
                       onChange={(event) => {
@@ -1904,7 +1925,7 @@ export default function ExploradorLocalizaciones({
                   </label>
                 </div>
                 <p className="mb-1.5 mt-3 border-t border-[#F0EEE9] pt-2.5 text-[9px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">
-                  Búsqueda por tipología de rodaje
+                  {t("Búsqueda por tipología de rodaje")}
                 </p>
                 <div className="flex flex-wrap gap-1.5">
                   {PRESETS_TIPOLOGIA.map((preset) => (
@@ -1921,7 +1942,7 @@ export default function ExploradorLocalizaciones({
                       }}
                       type="button"
                     >
-                      {preset.etiqueta}
+                      {t(preset.etiqueta)}
                     </button>
                   ))}
                 </div>
@@ -1929,11 +1950,11 @@ export default function ExploradorLocalizaciones({
             )}
           </div>
 
-          <div aria-label="Resultados de localizaciones" className="min-h-[240px] flex-1 overflow-y-auto px-4 py-4 sm:px-5 lg:flex-none lg:overflow-visible lg:pb-24">
+          <div aria-label={t("Resultados de localizaciones")} className="min-h-[240px] flex-1 overflow-y-auto px-4 py-4 sm:px-5 lg:flex-none lg:overflow-visible lg:pb-24">
             {ambitoBusqueda !== "catalogo" && (busqueda.trim() || presetActivo) && (
               <section aria-labelledby="resultados-internet-titulo" className="mb-3 border border-[#dfe3db] bg-white p-3">
                 <h2 className="text-xs font-bold text-[#14362B]" id="resultados-internet-titulo">
-                  Opciones en internet
+                  {t("Opciones en internet")}
                 </h2>
                 {buscando && (
                   <p className="mt-2 flex items-center gap-2 text-xs text-[#687166]" role="status">
@@ -1942,7 +1963,7 @@ export default function ExploradorLocalizaciones({
                 )}
                 {errorInternet && <p className="mt-2 text-xs text-[#a33c32]" role="alert">{errorInternet}</p>}
                 {!buscando && !errorInternet && resultadosInternet.length === 0 && (
-                  <p className="mt-2 text-xs text-[#747b72]">No hay lugares encontrados en internet.</p>
+                  <p className="mt-2 text-xs text-[#747b72]">{t("No hay lugares encontrados en internet.")}</p>
                 )}
                 {resultadosInternet.length > 0 && (
                   <ul className="mt-2 space-y-2">
@@ -1967,7 +1988,7 @@ export default function ExploradorLocalizaciones({
                               rel="noreferrer"
                               target="_blank"
                             >
-                              <ExternalLink size={12} /> Ver en Maps
+                              <ExternalLink size={12} /> {t("Ver en Maps")}
                             </a>
                             <EnlacesMapa
                               claseCatastro="text-[11px] font-medium text-[#858b82] underline underline-offset-2 hover:text-[#14362B]"
@@ -1988,7 +2009,7 @@ export default function ExploradorLocalizaciones({
                               type="button"
                             >
                               {guardando ? <LoaderCircle className="animate-spin" size={13} /> : añadido ? <Check size={13} /> : null}
-                              {guardando ? "Guardando..." : añadido ? "En tu catálogo" : "+ Guardar en mi catálogo"}
+                              {guardando ? t("Guardando...") : añadido ? t("En tu catálogo") : t("+ Guardar en mi catálogo")}
                             </button>
                           </div>
                           {erroresGuardado[lugar.id] && (
@@ -2014,7 +2035,7 @@ export default function ExploradorLocalizaciones({
 
             {ambitoBusqueda === "internet" && !busqueda.trim() && !presetActivo && (
               <div className="grid min-h-48 place-items-center border border-dashed border-[#cfd5cb] bg-white p-8 text-center">
-                <p className="text-sm text-[#7b8179]">Escribe en el buscador para ver lugares en internet.</p>
+                <p className="text-sm text-[#7b8179]">{t("Escribe en el buscador para ver lugares en internet.")}</p>
               </div>
             )}
 
@@ -2024,8 +2045,8 @@ export default function ExploradorLocalizaciones({
                 <div className="grid min-h-48 place-items-center border border-dashed border-[#cfd5cb] bg-white p-8 text-center">
                   <div>
                     <MapPin className="mx-auto text-[#8b9788]" size={22} />
-                    <p className="mt-3 text-sm font-medium">No hay resultados</p>
-                    <p className="mt-1 text-xs text-[#7b8179]">Prueba a cambiar los filtros de búsqueda.</p>
+                    <p className="mt-3 text-sm font-medium">{t("No hay resultados")}</p>
+                    <p className="mt-1 text-xs text-[#7b8179]">{t("Prueba a cambiar los filtros de búsqueda.")}</p>
                     <button
                       className="mt-3 text-xs font-semibold text-[#14362B] underline underline-offset-2"
                       onClick={() => {
@@ -2042,7 +2063,7 @@ export default function ExploradorLocalizaciones({
                       }}
                       type="button"
                     >
-                      Limpiar filtros
+                      {t("Limpiar filtros")}
                     </button>
                   </div>
                 </div>
@@ -2111,7 +2132,7 @@ export default function ExploradorLocalizaciones({
                                   type="button"
                                 >
                                   {subiendoFotoId === localizacion.id ? <LoaderCircle className="animate-spin" size={14} /> : <Plus size={14} />}
-                                  Añadir foto
+                                  {t("Añadir foto")}
                                 </button>
                               </span>
                             )}
@@ -2164,12 +2185,12 @@ export default function ExploradorLocalizaciones({
                                 }}
                                 type="button"
                               >
-                                {estadoLabel[estadoActual(localizacion)] ?? estadoActual(localizacion)}
+                                {t(estadoLabel[estadoActual(localizacion)] ?? estadoActual(localizacion))}
                                 <ChevronDown size={11} />
                               </button>
                             ) : (
                               <span className={`flex h-8 items-center rounded-full px-3 text-[10px] font-bold shadow-sm ${colorEstadoLocalizacion(estadoActual(localizacion))}`}>
-                                {estadoLabel[estadoActual(localizacion)] ?? estadoActual(localizacion)}
+                                {t(estadoLabel[estadoActual(localizacion)] ?? estadoActual(localizacion))}
                               </span>
                             )}
                             {menuEstadoId === localizacion.id && (
@@ -2186,7 +2207,7 @@ export default function ExploradorLocalizaciones({
                                     type="button"
                                   >
                                     <span className={`size-2 rounded-full ${colorEstadoLocalizacion(opcion)}`} />
-                                    {estadoLabel[opcion]}
+                                    {t(estadoLabel[opcion])}
                                     {estadoActual(localizacion) === opcion && <Check className="ml-auto text-[#14362B]" size={12} />}
                                   </button>
                                 ))}
@@ -2221,17 +2242,17 @@ export default function ExploradorLocalizaciones({
                           </p>
 
                           <div className="mt-3 flex flex-wrap items-center gap-x-3.5 gap-y-1.5 border-t border-[#F0EEE9] pt-2.5 text-[11px] text-[#4A4842]">
-                            <span className="flex items-center gap-1" title="Potencia eléctrica">
+                            <span className="flex items-center gap-1" title={t("Potencia eléctrica")}>
                               <Zap size={13} className="text-[#C27A2C]" />
                               <span className="font-mono">{localizacion.potenciaElectricaKw ?? "—"}</span> kW
                             </span>
-                            <span className="flex items-center gap-1" title="Gálibo para camiones">
+                            <span className="flex items-center gap-1" title={t("Gálibo para camiones")}>
                               <Truck size={13} className="text-[#14362B]" />
                               <span className="font-mono">{localizacion.galiboCamionesM ?? "—"}</span> m
                             </span>
                             <span className="flex items-center gap-1" title={localizacion.espacioBaseProd ? "Con base de producción" : "Sin base de producción"}>
                               <Building2 size={13} className={localizacion.espacioBaseProd ? "text-[#14362B]" : "text-[#BDBAB2]"} />
-                              {localizacion.espacioBaseProd ? "Base" : "Sin base"}
+                              {localizacion.espacioBaseProd ? "Base" : t("Sin base")}
                             </span>
                             <span className="flex items-center gap-1" title={localizacion.tomaAgua ? "Toma de agua disponible" : "Sin toma de agua"}>
                               <Droplets size={13} className={localizacion.tomaAgua ? "text-[#3D6F8A]" : "text-[#BDBAB2]"} />
@@ -2241,9 +2262,9 @@ export default function ExploradorLocalizaciones({
                               className={`flex items-center gap-1 rounded-full px-1.5 py-px text-[10px] font-bold ${
                                 verificacion.tono === "neutro" ? "bg-[#F0EEE9] text-[#6B6962]" : clasesTonoSemaforo[verificacion.tono]
                               }`}
-                              title={verificacion.etiqueta}
+                              title={t(verificacion.etiqueta)}
                             >
-                              <ShieldCheck size={12} /> {verificacion.corta}
+                              <ShieldCheck size={12} /> {t(verificacion.corta)}
                             </span>
                           </div>
 
@@ -2258,7 +2279,7 @@ export default function ExploradorLocalizaciones({
                             <BadgesSemaforo gestion={gestionLocal[localizacion.id]} sinVerificacion />
                             {asignacionActiva && (
                               <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${colorEstadoProyecto(asignacionActiva.estadoScouting)}`}>
-                                {estadoProyectoLabel[asignacionActiva.estadoScouting] ?? asignacionActiva.estadoScouting}
+                                {t(estadoProyectoLabel[asignacionActiva.estadoScouting] ?? asignacionActiva.estadoScouting)}
                               </span>
                             )}
                           </div>
@@ -2280,7 +2301,7 @@ export default function ExploradorLocalizaciones({
                               }}
                               type="button"
                             >
-                              Ver ficha <ArrowUpRight size={14} />
+                              {t("Ver ficha")} <ArrowUpRight size={14} />
                             </button>
                           </div>
                         </div>
@@ -2303,19 +2324,19 @@ export default function ExploradorLocalizaciones({
               ref={inputImportarRef}
               type="file"
             />
-            <span className="text-[10px] text-[#A09E96]">Copias JSON en Herramientas</span>
+            <span className="text-[10px] text-[#A09E96]">{t("Copias JSON en Herramientas")}</span>
             <button
               className="text-[10px] font-medium text-[#8a9188] underline-offset-2 transition-colors hover:text-[#a33c32] hover:underline"
               onClick={restaurarCatalogoOriginal}
               type="button"
             >
-              Restaurar catálogo original
+              {t("Restaurar catálogo original")}
             </button>
           </div>
         </section>
 
         {/* Sección de Mapa: Visible en desktop o si en móvil se pulsa 'Mapa' */}
-        <section aria-label="Mapa de localizaciones" className={`${vistaMovil === "mapa" ? "flex" : "hidden lg:flex"} relative h-[calc(100vh-64px-4rem-env(safe-area-inset-bottom,0px))] min-h-0 flex-col overflow-hidden bg-[#EDECE8] lg:h-full`}>
+        <section aria-label={t("Mapa de localizaciones")} className={`${vistaMovil === "mapa" ? "flex" : "hidden lg:flex"} relative h-[calc(100vh-64px-4rem-env(safe-area-inset-bottom,0px))] min-h-0 flex-col overflow-hidden bg-[#EDECE8] lg:h-full`}>
           {/* Indicador superior del mapa */}
           <div className="absolute left-4 top-4 z-[400] flex items-center gap-2 border border-[#dfe2db] bg-white/95 px-3 py-1.5 shadow-sm backdrop-blur-sm sm:left-6 sm:top-6">
             <span className="size-2 rounded-full bg-[#4b8c68]" />
@@ -2327,11 +2348,11 @@ export default function ExploradorLocalizaciones({
           {/* Botones flotantes de campo sobre el mapa (GPS y cámara rápida) */}
           <div className="absolute right-4 bottom-6 lg:bottom-auto lg:top-6 z-[400] flex flex-col gap-2.5">
             <button
-              aria-label="Ubicar mi posición actual con GPS"
+              aria-label={t("Ubicar mi posición actual con GPS")}
               className="grid size-12 place-items-center rounded-full border border-[#dfe2db] bg-white text-[#183d32] shadow-lg transition-transform active:scale-95 hover:bg-[#f0f4ef]"
               disabled={obteniendoGps}
               onClick={activarGpsEnCampo}
-              title="Mi posición GPS"
+              title={t("Mi posición GPS")}
               type="button"
             >
               {obteniendoGps ? (
@@ -2341,10 +2362,10 @@ export default function ExploradorLocalizaciones({
               )}
             </button>
             <button
-              aria-label="Tomar fotografía con cámara en campo"
+              aria-label={t("Tomar fotografía con cámara en campo")}
               className="grid size-12 place-items-center rounded-full border border-[#dfe2db] bg-white text-[#14362B] shadow-lg transition-transform active:scale-95 hover:bg-[#f0f4ef] sm:hidden"
               onClick={() => camaraInputRef.current?.click()}
-              title="Cámara rápida"
+              title={t("Cámara rápida")}
               type="button"
             >
               <Camera size={22} />
@@ -2371,7 +2392,7 @@ export default function ExploradorLocalizaciones({
         <div className="locamad-detail-overlay fixed inset-x-0 top-0 bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] z-[1000] flex items-end justify-center bg-[#0E1A15]/35 backdrop-blur-[2px] lg:inset-0 lg:items-stretch lg:justify-end" role="presentation">
           <button
             className="locamad-no-print absolute inset-0 size-full cursor-default"
-            aria-label="Cerrar ficha"
+            aria-label={t("Cerrar ficha")}
             onClick={() => setLocalizacionActivaId(null)}
             tabIndex={-1}
             type="button"
@@ -2383,7 +2404,7 @@ export default function ExploradorLocalizaciones({
             role="dialog"
           >
             <button
-              aria-label="Cerrar ficha"
+              aria-label={t("Cerrar ficha")}
               className="locamad-no-print flex w-full shrink-0 items-center justify-center pb-1 pt-2.5 lg:hidden"
               onClick={() => setLocalizacionActivaId(null)}
               type="button"
@@ -2396,7 +2417,7 @@ export default function ExploradorLocalizaciones({
               <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0">
                   <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-[#A0784A]">
-                    Ficha de localización · {localizacionActiva.tipoEspacio}
+                    {t("Ficha de localización")} · {localizacionActiva.tipoEspacio}
                   </p>
                   <h2 className="mt-1 truncate text-xl font-semibold leading-tight tracking-tight text-[#14362B] sm:text-2xl" id="ficha-titulo">
                     {localizacionActiva.nombre}
@@ -2410,25 +2431,25 @@ export default function ExploradorLocalizaciones({
                 </div>
                 <div className="locamad-no-print flex shrink-0 items-center gap-1.5">
                   <button
-                    aria-label="Disparar foto con cámara"
+                    aria-label={t("Disparar foto con cámara")}
                     className="grid size-9 place-items-center rounded-full border border-[#E7E5E0] text-[#14362B] transition-colors hover:bg-[#F8F8F6]"
                     onClick={() => camaraInputRef.current?.click()}
-                    title="Hacer foto en campo"
+                    title={t("Hacer foto en campo")}
                     type="button"
                   >
                     <Camera size={16} />
                   </button>
                   <button
-                    aria-label="Imprimir ficha"
+                    aria-label={t("Imprimir ficha")}
                     className="hidden size-9 place-items-center rounded-full border border-[#E7E5E0] text-[#6B6962] transition-colors hover:bg-[#F8F8F6] sm:grid"
                     onClick={() => window.print()}
-                    title="Imprimir ficha"
+                    title={t("Imprimir ficha")}
                     type="button"
                   >
                     <Printer size={16} />
                   </button>
                   <button
-                    aria-label="Cerrar ficha"
+                    aria-label={t("Cerrar ficha")}
                     className="grid size-9 place-items-center rounded-full bg-[#F1F0EC] text-[#2B2F2A] transition-colors hover:bg-[#E7E5E0]"
                     onClick={() => setLocalizacionActivaId(null)}
                     type="button"
@@ -2443,10 +2464,10 @@ export default function ExploradorLocalizaciones({
                   <button
                     className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[#14362B] px-4 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-[#0E271F]"
                     onClick={() => setLocalizacionEditando(localizacionActiva)}
-                    title="Editar localización"
+                    title={t("Editar localización")}
                     type="button"
                   >
-                    <Pencil size={13} /> Editar
+                    <Pencil size={13} /> {t("Editar")}
                   </button>
                 )}
                 {([
@@ -2458,10 +2479,10 @@ export default function ExploradorLocalizaciones({
                     className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#14362B]/20 bg-white px-3.5 text-xs font-semibold text-[#14362B] transition-colors hover:bg-[#F1F4F1]"
                     key={pestana}
                     onClick={() => setDocumentoActivo({ id: localizacionActiva.id, pestana })}
-                    title="Plantilla lista para copiar o imprimir en PDF a partir de los datos de esta ficha"
+                    title={t("Plantilla lista para copiar o imprimir en PDF a partir de los datos de esta ficha")}
                     type="button"
                   >
-                    <Icono size={13} /> {etiqueta}
+                    <Icono size={13} /> {t(etiqueta)}
                   </button>
                 ))}
               </div>
@@ -2488,7 +2509,7 @@ export default function ExploradorLocalizaciones({
                         type="button"
                       >
                         {subiendoFotoId === localizacionActiva.id ? <LoaderCircle className="animate-spin" size={13} /> : <ImagePlus size={13} />}
-                        Cambiar portada
+                        {t("Cambiar portada")}
                       </button>
                     )}
                   </div>
@@ -2496,15 +2517,15 @@ export default function ExploradorLocalizaciones({
               })()}
               <div className="mt-3 flex flex-wrap gap-1.5">
                 <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${colorEstadoLocalizacion(estadoActual(localizacionActiva))}`}>
-                  {estadoLabel[estadoActual(localizacionActiva)] ?? estadoActual(localizacionActiva)}
+                  {t(estadoLabel[estadoActual(localizacionActiva)] ?? estadoActual(localizacionActiva))}
                 </span>
-                {localizacionActiva.esZbedepCentro && <span className="rounded-full border border-[#E9C9B8] bg-[#FBF1EB] px-2.5 py-1 text-[10px] font-bold text-[#A24E32]">ZBEDEP Centro</span>}
-                {localizacionActiva.esZbe && <span className="rounded-full border border-[#E8DDB5] bg-[#FAF6E6] px-2.5 py-1 text-[10px] font-bold text-[#826A2C]">ZBE Madrid</span>}
+                {localizacionActiva.esZbedepCentro && <span className="rounded-full border border-[#E9C9B8] bg-[#FBF1EB] px-2.5 py-1 text-[10px] font-bold text-[#A24E32]">{t("ZBEDEP Centro")}</span>}
+                {localizacionActiva.esZbe && <span className="rounded-full border border-[#E8DDB5] bg-[#FAF6E6] px-2.5 py-1 text-[10px] font-bold text-[#826A2C]">{t("ZBE Madrid")}</span>}
                 <BadgesSemaforo gestion={gestionLocal[localizacionActiva.id]} />
               </div>
             </div>
             <div className="px-5 pb-10 pt-5 sm:px-7">
-              <div aria-label="Secciones de la ficha" className="locamad-no-print grid grid-cols-3 gap-1 rounded-2xl border border-[#E7E5E0] bg-[#F8F8F6] p-1" role="tablist">
+              <div aria-label={t("Secciones de la ficha")} className="locamad-no-print grid grid-cols-3 gap-1 rounded-2xl border border-[#E7E5E0] bg-[#F8F8F6] p-1" role="tablist">
                 {PESTANAS_FICHA.map(([id, etiqueta]) => (
                   <button
                     aria-controls={`ficha-panel-${id}`}
@@ -2520,7 +2541,7 @@ export default function ExploradorLocalizaciones({
                     role="tab"
                     type="button"
                   >
-                    {etiqueta}
+                    {t(etiqueta)}
                   </button>
                 ))}
               </div>
@@ -2532,51 +2553,51 @@ export default function ExploradorLocalizaciones({
                 role="tabpanel"
               >
                 <section>
-                  <h3 className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0784A]">Espacio</h3>
+                  <h3 className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0784A]">{t("Espacio")}</h3>
                   <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3">
-                    <Detail label="Tipo" value={localizacionActiva.tipoEspacio} />
-                    <Detail label="Estilo" value={localizacionActiva.estilo} />
-                    <Detail label="Titularidad" value={localizacionActiva.titularidad} />
-                    <Detail label="Municipio" value={localizacionActiva.municipio} />
-                    <Detail label="Distrito / barrio" value={localizacionActiva.distritoBarrio} />
-                    <Detail label="Coordenadas" value={`${localizacionActiva.latitud.toFixed(5)}, ${localizacionActiva.longitud.toFixed(5)}`} />
-                    <Detail label="Valoración" value={`${localizacionActiva.valoracion} / 5`} />
+                    <Detail label={t("Tipo")} value={localizacionActiva.tipoEspacio} />
+                    <Detail label={t("Estilo")} value={localizacionActiva.estilo} />
+                    <Detail label={t("Titularidad")} value={localizacionActiva.titularidad} />
+                    <Detail label={t("Municipio")} value={localizacionActiva.municipio} />
+                    <Detail label={t("Distrito / barrio")} value={localizacionActiva.distritoBarrio} />
+                    <Detail label={t("Coordenadas")} value={`${localizacionActiva.latitud.toFixed(5)}, ${localizacionActiva.longitud.toFixed(5)}`} />
+                    <Detail label={t("Valoración")} value={`${localizacionActiva.valoracion} / 5`} />
                   </dl>
                 </section>
 
                 <section className="border-t border-[#F0EEE9] pt-5">
                   <h3 className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0784A]">
-                    Logística y accesos
+                    {t("Logística y accesos")}
                     {gestionLocal[localizacionActiva.id]?.estimado && (
                       <span className="ml-2 font-semibold normal-case tracking-normal text-[#8a6410]">{ETIQUETA_ESTIMADO}</span>
                     )}
                   </h3>
                   <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3">
-                    <Detail icon={<Zap size={14} />} label="Potencia eléctrica" value={localizacionActiva.potenciaElectricaKw != null ? `${localizacionActiva.potenciaElectricaKw} kW` : null} />
+                    <Detail icon={<Zap size={14} />} label={t("Potencia eléctrica")} value={localizacionActiva.potenciaElectricaKw != null ? `${localizacionActiva.potenciaElectricaKw} kW` : null} />
                     <Detail
                       icon={<Route size={14} />}
-                      label="Acceso de camiones / gálibo"
+                      label={t("Acceso de camiones / gálibo")}
                       value={localizacionActiva.galiboCamionesM != null ? `Gálibo registrado: ${localizacionActiva.galiboCamionesM} m` : null}
                     />
-                    <Detail label="Grupo electrógeno" value="Acceso por verificar en visita técnica" />
-                    <Detail icon={<Droplets size={14} />} label="Toma de agua" value={localizacionActiva.tomaAgua ? "Disponible" : "No disponible"} />
-                    <Detail icon={<Check size={14} />} label="Aseos" value={localizacionActiva.aseosDisponibles ? "Disponibles" : "No disponibles"} />
-                    <Detail icon={<Building2 size={14} />} label="Base de producción" value={localizacionActiva.espacioBaseProd ? "Disponible" : "No disponible"} />
+                    <Detail label={t("Grupo electrógeno")} value="Acceso por verificar en visita técnica" />
+                    <Detail icon={<Droplets size={14} />} label={t("Toma de agua")} value={localizacionActiva.tomaAgua ? t("Disponible") : t("No disponible")} />
+                    <Detail icon={<Check size={14} />} label={t("Aseos")} value={localizacionActiva.aseosDisponibles ? t("Disponibles") : t("No disponibles")} />
+                    <Detail icon={<Building2 size={14} />} label={t("Base de producción")} value={localizacionActiva.espacioBaseProd ? t("Disponible") : t("No disponible")} />
                     {textoBaseCercana(localizacionActiva) && (
-                      <Detail icon={<Route size={14} />} label="Proximidad de base" value={textoBaseCercana(localizacionActiva)} />
+                      <Detail icon={<Route size={14} />} label={t("Proximidad de base")} value={textoBaseCercana(localizacionActiva)} />
                     )}
-                    <Detail label="Aparcamiento SER" value={aparcamientoLabel[localizacionActiva.aparcamientoSer] ?? localizacionActiva.aparcamientoSer} />
+                    <Detail label={t("Aparcamiento SER")} value={t(aparcamientoLabel[localizacionActiva.aparcamientoSer] ?? localizacionActiva.aparcamientoSer)} />
                   </dl>
                   
                   {/* Calculadora Reserva de Espacio */}
                   <div className="my-4 rounded-xl border border-[#E7E5E0] bg-[#F8F8F6] p-3.5">
                     <div className="mb-2 text-[10px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">
-                      Calculadora Reserva de Espacio (Vía Pública)
+                      {t("Calculadora Reserva de Espacio (Vía Pública)")}
                     </div>
 
                     <div className="space-y-2 text-sm text-[#2B2F2A]">
                       <div className="flex items-center justify-between">
-                        <span className="text-xs sm:text-sm">Camión pesado / Grupo (14m)</span>
+                        <span className="text-xs sm:text-sm">{t("Camión pesado / Grupo (14m)")}</span>
                         <div className="flex items-center gap-2">
                           <button type="button" onClick={() => setCamionesPesados(Math.max(0, camionesPesados - 1))} className="grid size-7 place-items-center rounded-full border border-[#E7E5E0] bg-white text-[#14362B] hover:border-[#14362B]">-</button>
                           <span className="w-6 text-center font-bold">{camionesPesados}</span>
@@ -2585,7 +2606,7 @@ export default function ExploradorLocalizaciones({
                       </div>
 
                       <div className="flex items-center justify-between">
-                        <span className="text-xs sm:text-sm">Camión medio / Grip (10m)</span>
+                        <span className="text-xs sm:text-sm">{t("Camión medio / Grip (10m)")}</span>
                         <div className="flex items-center gap-2">
                           <button type="button" onClick={() => setCamionesMedios(Math.max(0, camionesMedios - 1))} className="grid size-7 place-items-center rounded-full border border-[#E7E5E0] bg-white text-[#14362B] hover:border-[#14362B]">-</button>
                           <span className="w-6 text-center font-bold">{camionesMedios}</span>
@@ -2594,7 +2615,7 @@ export default function ExploradorLocalizaciones({
                       </div>
 
                       <div className="flex items-center justify-between">
-                        <span className="text-xs sm:text-sm">Furgonetas rodaje (6m)</span>
+                        <span className="text-xs sm:text-sm">{t("Furgonetas rodaje (6m)")}</span>
                         <div className="flex items-center gap-2">
                           <button type="button" onClick={() => setFurgonetas(Math.max(0, furgonetas - 1))} className="grid size-7 place-items-center rounded-full border border-[#E7E5E0] bg-white text-[#14362B] hover:border-[#14362B]">-</button>
                           <span className="w-6 text-center font-bold">{furgonetas}</span>
@@ -2605,7 +2626,7 @@ export default function ExploradorLocalizaciones({
 
                     <div className="mt-3 flex items-center justify-between border-t border-[#E7E5E0] pt-3 text-xs">
                       <div>
-                        <span className="text-[#6B6962]">Total: </span>
+                        <span className="text-[#6B6962]">{t("Total")}: </span>
                         <span className="text-sm font-bold text-[#14362B]">
                           {(camionesPesados * 14) + (camionesMedios * 10) + (furgonetas * 6)} m
                         </span>
@@ -2624,7 +2645,7 @@ export default function ExploradorLocalizaciones({
                           onClick={guardarReserva}
                           type="button"
                         >
-                          {guardandoReserva ? "Guardando..." : "Guardar reserva"}
+                          {guardandoReserva ? t("Guardando...") : t("Guardar reserva")}
                         </button>
                       )}
                     </div>
@@ -2640,14 +2661,14 @@ export default function ExploradorLocalizaciones({
               >
                 <section>
                   <h3 className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0784A]">
-                    Tramitación y Permisos Municipales (Madrid)
+                    {t("Tramitación y Permisos Municipales (Madrid)")}
                   </h3>
                   <TramitacionMunicipal localizacion={localizacionActiva} />
                 </section>
 
                 <section className="border-t border-[#F0EEE9] pt-5">
                   <h3 className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0784A]">
-                    Permisos y gestión
+                    {t("Permisos y gestión")}
                   </h3>
                   {localizacionActiva.permisos.length > 0 ? (
                     <div className="mt-3 space-y-2">
@@ -2659,13 +2680,13 @@ export default function ExploradorLocalizaciones({
                             {permiso.numeroRegistro ? ` · ${permiso.numeroRegistro}` : ""}
                           </p>
                           <p className="mt-1 text-[11px] text-[#737a71]">
-                            Rodaje: {new Date(permiso.fechaRodajeInicio).toLocaleDateString("es-ES")} – {new Date(permiso.fechaRodajeFin).toLocaleDateString("es-ES")}
+                            Rodaje: {new Date(permiso.fechaRodajeInicio).toLocaleDateString(locale)} – {new Date(permiso.fechaRodajeFin).toLocaleDateString(locale)}
                           </p>
                         </article>
                       ))}
                     </div>
                   ) : (
-                    <p className="mt-2 text-xs text-[#737a71]">No hay permisos registrados para esta localización.</p>
+                    <p className="mt-2 text-xs text-[#737a71]">{t("No hay permisos registrados para esta localización.")}</p>
                   )}
                   {localizacionActiva.asignaciones.some((asignacion) => asignacion.notasProduccion) ||
                   localizacionActiva.contactos.some((contacto) => contacto.notasTrato) ? (
@@ -2686,27 +2707,42 @@ export default function ExploradorLocalizaciones({
                         ))}
                     </div>
                   ) : (
-                    <p className="mt-2 text-xs text-[#737a71]">Sin notas de permisos o producción.</p>
+                    <p className="mt-2 text-xs text-[#737a71]">{t("Sin notas de permisos o producción.")}</p>
                   )}
                 </section>
 
                 <section className="border-t border-[#F0EEE9] pt-5">
                   <h3 className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0784A]">
-                    Luz Solar en Madrid (Fecha actual)
+                    {t("Orientación y Luz Solar")}
+                  </h3>
+                  <SunTrack
+                    horaGuardada={gestionLocal[localizacionActiva.id]?.horaLuz}
+                    key={localizacionActiva.id}
+                    latitud={localizacionActiva.latitud}
+                    longitud={localizacionActiva.longitud}
+                    onCambiar={(cambios) => actualizarGestion(localizacionActiva.id, cambios)}
+                    orientacionGuardada={gestionLocal[localizacionActiva.id]?.orientacionFachada}
+                    orientacionRegistrada={localizacionActiva.orientacionLuz}
+                  />
+                </section>
+
+                <section className="border-t border-[#F0EEE9] pt-5">
+                  <h3 className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0784A]">
+                    {t("Luz Solar en Madrid (Fecha actual)")}
                   </h3>
                   <LuzSolarMadrid tipoEspacio={localizacionActiva.tipoEspacio} />
                 </section>
 
                 <section className="border-t border-[#F0EEE9] pt-5">
-                  <h3 className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0784A]">Luz y sonido</h3>
+                  <h3 className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0784A]">{t("Luz y sonido")}</h3>
                   <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3">
-                    <Detail icon={<Sun size={14} />} label="Orientación solar" value={localizacionActiva.orientacionLuz} />
+                    <Detail icon={<Sun size={14} />} label={t("Orientación solar")} value={localizacionActiva.orientacionLuz} />
                     <Detail
                       icon={<Compass size={14} />}
-                      label="Azimut solar aprox. ahora"
+                      label={t("Azimut solar aprox. ahora")}
                       value={obtenerAzimutSolar(localizacionActiva.latitud, localizacionActiva.longitud)}
                     />
-                    <Detail icon={<Volume2 size={14} />} label="Nivel de ruido" value={localizacionActiva.nivelRuidoDb != null ? `${localizacionActiva.nivelRuidoDb} dB` : null} />
+                    <Detail icon={<Volume2 size={14} />} label={t("Nivel de ruido")} value={localizacionActiva.nivelRuidoDb != null ? `${localizacionActiva.nivelRuidoDb} dB` : null} />
                   </dl>
                   <div className="locamad-no-print mt-3 flex flex-wrap gap-2">
                     <a
@@ -2744,7 +2780,7 @@ export default function ExploradorLocalizaciones({
 
                 <section className="border-t border-[#F0EEE9] pt-5">
                   <h3 className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0784A]">
-                    Grado de verificación y scouting técnico
+                    {t("Grado de verificación y scouting técnico")}
                   </h3>
                   {(() => {
                     const gestion = gestionLocal[localizacionActiva.id];
@@ -2753,7 +2789,7 @@ export default function ExploradorLocalizaciones({
                     const progreso = Math.round((marcadas.length / CHECKLIST_SCOUTING.length) * 100);
                     return (
                       <div className="mt-3 space-y-3">
-                        <div aria-label="Grado de verificación técnica" className="grid gap-1" role="radiogroup">
+                        <div aria-label={t("Grado de verificación técnica")} className="grid gap-1" role="radiogroup">
                           {NIVELES_VERIFICACION.map((opcion) => {
                             const activa = nivel === opcion.id;
                             return (
@@ -2770,7 +2806,7 @@ export default function ExploradorLocalizaciones({
                                 type="button"
                               >
                                 <span className={`size-2.5 shrink-0 rounded-full ${activa ? "bg-current" : "border border-[#b9c2b6]"}`} />
-                                {opcion.etiqueta}
+                                {t(opcion.etiqueta)}
                               </button>
                             );
                           })}
@@ -2793,7 +2829,7 @@ export default function ExploradorLocalizaciones({
                                     onChange={() => alternarChecklist(localizacionActiva.id, item.id)}
                                     type="checkbox"
                                   />
-                                  {item.etiqueta}
+                                  {t(item.etiqueta)}
                                 </label>
                               </li>
                             ))}
@@ -2806,7 +2842,7 @@ export default function ExploradorLocalizaciones({
 
                 <section className="border-t border-[#F0EEE9] pt-5">
                   <h3 className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0784A]">
-                    Evaluación rápida de rodaje
+                    {t("Evaluación rápida de rodaje")}
                   </h3>
                   <div className="mt-3 space-y-3">
                     <SemaforoSelector
@@ -2833,7 +2869,7 @@ export default function ExploradorLocalizaciones({
               >
                 <section>
                   <h3 className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0784A]">
-                    Gestión de Propiedad y Contratación
+                    {t("Gestión de Propiedad y Contratación")}
                   </h3>
                   {(() => {
                     const gestion = gestionLocal[localizacionActiva.id] ?? {};
@@ -2842,12 +2878,12 @@ export default function ExploradorLocalizaciones({
                     return (
                       <div className="mt-3 grid grid-cols-2 gap-3">
                         <label className={`col-span-2 ${etiqueta}`}>
-                          Contacto / Administrador
+                          {t("Contacto / Administrador")}
                           <input
                             className={campo}
                             maxLength={200}
                             onChange={(event) => actualizarGestion(localizacionActiva.id, { contacto: event.target.value })}
-                            placeholder="Nombre, teléfono o email"
+                            placeholder={t("Nombre, teléfono o email")}
                             type="text"
                             value={gestion.contacto ?? ""}
                           />
@@ -2885,15 +2921,15 @@ export default function ExploradorLocalizaciones({
                                   actualizarGestion(localizacionActiva.id, { tarifaMontaje: String(rodaje / 2) });
                                 }
                               }}
-                              title="Rellena la tarifa de montaje con el 50% de la de rodaje"
+                              title={t("Rellena la tarifa de montaje con el 50% de la de rodaje")}
                               type="button"
                             >
-                              50% de rodaje
+                              {t("50% de rodaje")}
                             </button>
                           </div>
                         </label>
                         <label className={etiqueta}>
-                          Seguro de RC mínimo exigido
+                          {t("Seguro de RC mínimo exigido")}
                           <select
                             className={campo}
                             onChange={(event) => actualizarGestion(localizacionActiva.id, { seguro: event.target.value })}
@@ -2907,7 +2943,7 @@ export default function ExploradorLocalizaciones({
                           </select>
                         </label>
                         <label className={etiqueta}>
-                          Horario de carga/descarga o ruido
+                          {t("Horario de carga/descarga o ruido")}
                           <input
                             className={campo}
                             maxLength={200}
@@ -2925,7 +2961,7 @@ export default function ExploradorLocalizaciones({
                 <section className="border-t border-[#F0EEE9] pt-5">
                   <label className="block">
                     <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0784A]">
-                      Notas de jefatura de localizaciones
+                      {t("Notas de jefatura de localizaciones")}
                     </span>
                     <textarea
                       className="mt-3 min-h-20 w-full resize-y rounded-xl border border-[#E7E5E0] bg-white p-2.5 text-xs text-[#20251f] outline-none focus:border-[#718a72]"
@@ -2933,7 +2969,7 @@ export default function ExploradorLocalizaciones({
                       onChange={(event) =>
                         setNotasJefatura((notas) => ({ ...notas, [localizacionActiva.id]: event.target.value }))
                       }
-                      placeholder="Notas rápidas de scouting (se incluyen en la ficha del dossier)"
+                      placeholder={t("Notas rápidas de scouting (se incluyen en la ficha del dossier)")}
                       value={notasJefatura[localizacionActiva.id] ?? ""}
                     />
                   </label>
@@ -2941,11 +2977,11 @@ export default function ExploradorLocalizaciones({
 
                 <section className="border-t border-[#F0EEE9] pt-5">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0784A]">Contactos responsables</h3>
+                    <h3 className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0784A]">{t("Contactos responsables")}</h3>
                     <span className="font-mono text-[11px] text-[#798176]">{localizacionActiva.contactos.length}</span>
                   </div>
                   {localizacionActiva.contactos.length === 0 ? (
-                    <p className="mt-3 text-xs text-[#737a71]">No hay contactos registrados.</p>
+                    <p className="mt-3 text-xs text-[#737a71]">{t("No hay contactos registrados.")}</p>
                   ) : (
                     <div className="mt-3 space-y-2">
                       {localizacionActiva.contactos.map((contacto) => (
@@ -2964,7 +3000,7 @@ export default function ExploradorLocalizaciones({
                           )}
                           {contacto.notasTrato && (
                             <div className="mt-3 border-l-2 border-[#b88b43] bg-[#faf8f0] px-3 py-2">
-                              <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#84724b]">Notas de acceso / acometida</p>
+                              <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#84724b]">{t("Notas de acceso / acometida")}</p>
                               <p className="mt-1 text-xs leading-5 text-[#5f6258]">{contacto.notasTrato}</p>
                             </div>
                           )}
@@ -2975,7 +3011,7 @@ export default function ExploradorLocalizaciones({
                 </section>
 
                 <section className="border-t border-[#F0EEE9] pt-5">
-                  <h3 className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0784A]">Proyectos</h3>
+                  <h3 className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0784A]">{t("Proyectos")}</h3>
                   {proyectos.length === 0 ? (
                     <p className="mt-3 text-xs text-[#747b72]">Crea un proyecto con «+ Nuevo proyecto» para asignarle localizaciones.</p>
                   ) : (
@@ -2994,7 +3030,7 @@ export default function ExploradorLocalizaciones({
                               />
                               <span className="min-w-0 truncate">{proyecto.nombre}</span>
                               <span className="shrink-0 text-[10px] text-[#7b8179]">
-                                {estadoGeneralProyectoLabel[proyecto.estado ?? ""] ?? "Activo"}
+                                {t(estadoGeneralProyectoLabel[proyecto.estado ?? ""] ?? "Activo")}
                               </span>
                             </label>
                           </li>
@@ -3018,7 +3054,7 @@ export default function ExploradorLocalizaciones({
       )}
 
       {/* Barra de navegación inferior móvil fija (Bottom Navigation Bar) */}
-      <nav aria-label="Navegación móvil" className="fixed bottom-0 left-0 right-0 z-50 flex items-stretch justify-around border-t border-[#294236] bg-[#142921] px-2 pb-[env(safe-area-inset-bottom,0px)] text-white shadow-2xl lg:hidden">
+      <nav aria-label={t("Navegación móvil")} className="fixed bottom-0 left-0 right-0 z-50 flex items-stretch justify-around border-t border-[#294236] bg-[#142921] px-2 pb-[env(safe-area-inset-bottom,0px)] text-white shadow-2xl lg:hidden">
         <button
           className={`flex min-h-16 flex-1 flex-col items-center justify-center gap-1 py-1 text-[11px] font-medium transition-colors ${
             vistaMovil === "mapa" ? "text-emerald-400 font-bold" : "text-neutral-400 hover:text-white"
@@ -3030,7 +3066,7 @@ export default function ExploradorLocalizaciones({
           type="button"
         >
           <MapIcon size={20} />
-          <span>Mapa</span>
+          <span>{t("Mapa")}</span>
         </button>
 
         <button
@@ -3044,7 +3080,7 @@ export default function ExploradorLocalizaciones({
           type="button"
         >
           <ListIcon size={20} />
-          <span>Lista</span>
+          <span>{t("Lista")}</span>
         </button>
 
         {puedeGestionar && (
@@ -3056,7 +3092,7 @@ export default function ExploradorLocalizaciones({
             <div className="grid size-8 place-items-center rounded-full bg-emerald-600 text-white shadow-md">
               <Plus size={20} />
             </div>
-            <span>Nuevo</span>
+            <span>{t("Nuevo")}</span>
           </button>
         )}
 
@@ -3172,7 +3208,7 @@ export default function ExploradorLocalizaciones({
       {dossierLocalizaciones &&
         createPortal(
           <div
-            aria-label="Vista previa del dossier de scouting"
+            aria-label={t("Vista previa del dossier de scouting")}
             aria-modal="true"
             className="locamad-dossier-modal fixed inset-0 z-[3000] flex items-center justify-center bg-[#0E1A15]/45 p-2 backdrop-blur-[2px] sm:p-4"
             onClick={() => setDossierLocalizaciones(null)}
@@ -3184,7 +3220,7 @@ export default function ExploradorLocalizaciones({
             >
               <div className="locamad-dossier-toolbar flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-[#F0EEE9] bg-white px-4 py-3 sm:px-5">
                 <div className="min-w-0">
-                  <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-[#A0784A]">Vista previa</p>
+                  <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-[#A0784A]">{t("Vista previa")}</p>
                   <p className="truncate text-sm font-semibold tracking-tight text-[#14362B] sm:text-base">
                     Dossier de scouting ({dossierLocalizaciones.length})
                   </p>
@@ -3196,7 +3232,7 @@ export default function ExploradorLocalizaciones({
                     onChange={(event) => setOcultarImportes(event.target.checked)}
                     type="checkbox"
                   />
-                  Ocultar importes económicos
+                  {t("Ocultar importes económicos")}
                 </label>
                 <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-[11px] font-medium text-[#465344]">
                   <input
@@ -3205,7 +3241,7 @@ export default function ExploradorLocalizaciones({
                     onChange={(event) => setIncluirChecklist(event.target.checked)}
                     type="checkbox"
                   />
-                  Incluir checklist de scouting técnico
+                  {t("Incluir checklist de scouting técnico")}
                 </label>
                 <div className="flex shrink-0 items-center gap-2">
                   <button
@@ -3213,10 +3249,10 @@ export default function ExploradorLocalizaciones({
                     onClick={exportarDossierPdf}
                     type="button"
                   >
-                    <Printer size={14} /> Exportar Dossier PDF
+                    <Printer size={14} /> {t("Exportar Dossier PDF")}
                   </button>
                   <button
-                    aria-label="Cerrar vista previa"
+                    aria-label={t("Cerrar vista previa")}
                     className="flex h-9 w-9 items-center justify-center rounded-full border border-[#E7E5E0] text-[#465344] transition-colors hover:bg-[#F8F8F6]"
                     onClick={() => setDossierLocalizaciones(null)}
                     type="button"
@@ -3257,18 +3293,20 @@ function Detail({
   label: string;
   value: string | null;
 }) {
+  const { t } = useIdioma();
   return (
     <div className="min-w-0">
       <dt className="flex items-center gap-1.5 text-[10px] uppercase tracking-[0.05em] text-[#838a80]">
-        {icon && <span className="text-[#687c67]">{icon}</span>}{label}
+        {icon && <span className="text-[#687c67]">{icon}</span>}{t(label)}
       </dt>
-      <dd className="mt-1 break-words text-xs font-medium leading-5 text-[#31382f]">{value ?? "No especificado"}</dd>
+      <dd className="mt-1 break-words text-xs font-medium leading-5 text-[#31382f]">{value ?? t("No especificado")}</dd>
     </div>
   );
 }
 
 // Portada editorial para localizaciones sin fotografía: degradado verde bosque, retícula de plano y categoría.
 function PortadaSinFoto({ categoria, grande = false }: { categoria: string; grande?: boolean }) {
+  const { t } = useIdioma();
   return (
     <span aria-hidden="true" className="absolute inset-0 overflow-hidden bg-gradient-to-br from-[#14362B] via-[#193F32] to-[#234E3F]">
       <span
@@ -3288,10 +3326,10 @@ function PortadaSinFoto({ categoria, grande = false }: { categoria: string; gran
       />
       <span className={`absolute left-0 top-0 flex items-center gap-1.5 text-white/55 ${grande ? "p-5" : "p-3 pt-14"}`}>
         <Camera size={grande ? 18 : 14} strokeWidth={1.6} />
-        <span className="text-[9px] font-semibold uppercase tracking-[0.22em]">Pendiente de foto</span>
+        <span className="text-[9px] font-semibold uppercase tracking-[0.22em]">{t("Pendiente de foto")}</span>
       </span>
       <span className={`absolute inset-x-0 bottom-0 ${grande ? "p-6" : "p-3.5"}`}>
-        <span className="block text-[9px] font-semibold uppercase tracking-[0.28em] text-[#D9B98C]">LocaMAD · Localización</span>
+        <span className="block text-[9px] font-semibold uppercase tracking-[0.28em] text-[#D9B98C]">{t("LocaMAD · Localización")}</span>
         <span
           className={`mt-1 line-clamp-2 block font-serif italic leading-tight text-white ${grande ? "text-3xl" : "text-xl"}`}
         >
@@ -3313,6 +3351,7 @@ function CarruselFotos({
   categoria: string;
   onAñadirFoto?: () => void;
 }) {
+  const { t } = useIdioma();
   const [indice, setIndice] = useState(0);
   const [visorAbierto, setVisorAbierto] = useState(false);
 
@@ -3329,14 +3368,14 @@ function CarruselFotos({
     return (
       <div className="relative aspect-[16/8] overflow-hidden rounded-2xl">
         <PortadaSinFoto categoria={categoria} grande />
-        <span className="sr-only">No hay fotografías registradas</span>
+        <span className="sr-only">{t("No hay fotografías registradas")}</span>
         {onAñadirFoto && (
           <button
             className="locamad-no-print absolute bottom-4 right-4 flex h-9 items-center gap-1.5 rounded-full bg-white px-4 text-xs font-semibold text-[#14362B] shadow-lg transition-transform hover:scale-[1.03]"
             onClick={onAñadirFoto}
             type="button"
           >
-            <ImagePlus size={14} /> Subir foto de portada
+            <ImagePlus size={14} /> {t("Subir foto de portada")}
           </button>
         )}
       </div>
@@ -3366,7 +3405,7 @@ function CarruselFotos({
       {fotos.length > 1 && (
         <>
           <button
-            aria-label="Fotografía anterior"
+            aria-label={t("Fotografía anterior")}
             className="absolute left-2 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-full bg-white/90 text-[#14362B] shadow"
             onClick={() => setIndice((actual) => (actual - 1 + fotos.length) % fotos.length)}
             type="button"
@@ -3374,7 +3413,7 @@ function CarruselFotos({
             ‹
           </button>
           <button
-            aria-label="Fotografía siguiente"
+            aria-label={t("Fotografía siguiente")}
             className="absolute right-2 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-full bg-white/90 text-[#14362B] shadow"
             onClick={() => setIndice((actual) => (actual + 1) % fotos.length)}
             type="button"
@@ -3395,7 +3434,7 @@ function CarruselFotos({
           role="dialog"
         >
           <button
-            aria-label="Cerrar visor"
+            aria-label={t("Cerrar visor")}
             className="absolute right-4 top-4 z-10 grid size-10 place-items-center border border-white/30 bg-black/40 text-white hover:bg-black/70"
             onClick={() => setVisorAbierto(false)}
             type="button"
@@ -3419,6 +3458,7 @@ function BadgesSemaforo({
   gestion: Partial<GestionLocalizacion> | undefined;
   sinVerificacion?: boolean;
 }) {
+  const { t } = useIdioma();
   const verificacion = NIVELES_VERIFICACION.find((nivel) => nivel.id === nivelVerificacion(gestion?.verificacion)) ?? NIVELES_VERIFICACION[0];
   const sonido = OPCIONES_SONIDO.find((opcion) => opcion.id === gestion?.sonido);
   const epoca = OPCIONES_EPOCA.find((opcion) => opcion.id === gestion?.epoca);
@@ -3428,17 +3468,17 @@ function BadgesSemaforo({
         className={`px-2 py-1 text-[10px] font-bold tracking-wide ${
           verificacion.tono === "neutro" ? "bg-[#eceee9] text-[#5d675b]" : clasesTonoSemaforo[verificacion.tono]
         }`}
-        title={verificacion.etiqueta}
+        title={t(verificacion.etiqueta)}
       >
-        {verificacion.corta}
+        {t(verificacion.corta)}
       </span>}
       {gestion?.estimado && verificacion.id !== "estimado" && (
         <span className="bg-[#fbf0d2] px-2 py-1 text-[10px] font-semibold text-[#8a6410]" title="Gálibo, potencia y base inferidos del tipo de lugar">
           {ETIQUETA_ESTIMADO}
         </span>
       )}
-      {sonido && <span className={`px-2 py-1 text-[10px] font-semibold ${clasesTonoSemaforo[sonido.tono]}`}>{sonido.corta}</span>}
-      {epoca && <span className={`px-2 py-1 text-[10px] font-semibold ${clasesTonoSemaforo[epoca.tono]}`}>{epoca.corta}</span>}
+      {sonido && <span className={`px-2 py-1 text-[10px] font-semibold ${clasesTonoSemaforo[sonido.tono]}`}>{t(sonido.corta)}</span>}
+      {epoca && <span className={`px-2 py-1 text-[10px] font-semibold ${clasesTonoSemaforo[epoca.tono]}`}>{t(epoca.corta)}</span>}
     </>
   );
 }
@@ -3454,10 +3494,11 @@ function SemaforoSelector<T extends string>({
   valor: T | "";
   onChange: (valor: T | "") => void;
 }) {
+  const { t } = useIdioma();
   const puntos: Record<TonoSemaforo, string> = { verde: "bg-[#3f9a5f]", ambar: "bg-[#d9a21b]", rojo: "bg-[#c4503f]" };
   return (
-    <div role="radiogroup" aria-label={etiqueta}>
-      <p className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[#788276]">{etiqueta}</p>
+    <div role="radiogroup" aria-label={t(etiqueta)}>
+      <p className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[#788276]">{t(etiqueta)}</p>
       <div className="mt-1.5 flex flex-col gap-1">
         {opciones.map((opcion) => {
           const activa = valor === opcion.id;
@@ -3473,7 +3514,7 @@ function SemaforoSelector<T extends string>({
               type="button"
             >
               <span className={`size-2.5 shrink-0 rounded-full ${puntos[opcion.tono]}`} />
-              {opcion.etiqueta}
+              {t(opcion.etiqueta)}
             </button>
           );
         })}
@@ -3498,6 +3539,7 @@ function EnlacesMapa({
   claseCatastro: string;
   onCatastro: () => void;
 }) {
+  const { t } = useIdioma();
   return (
     <>
       {incluirMaps && (
@@ -3507,7 +3549,7 @@ function EnlacesMapa({
           onClick={(event) => event.stopPropagation()}
           rel="noreferrer"
           target="_blank"
-          title="Abrir en Google Maps"
+          title={t("Abrir en Google Maps")}
         >
           {compacto ? <><MapIcon aria-hidden="true" size={15} /><span className="sr-only">Maps</span></> : "Maps"}
         </a>
@@ -3533,7 +3575,7 @@ function EnlacesMapa({
         target="_blank"
         title="Abre el visor del Catastro y copia las coordenadas para localizar la parcela"
       >
-        {compacto ? <><Landmark aria-hidden="true" size={15} /><span className="sr-only">Sede del Catastro</span></> : "Sede del Catastro"}
+        {compacto ? <><Landmark aria-hidden="true" size={15} /><span className="sr-only">{t("Sede del Catastro")}</span></> : "Sede del Catastro"}
       </a>
     </>
   );
@@ -3550,6 +3592,7 @@ function ComparadorLocalizaciones({
   basesCercanas: Map<string, { nombre: string; km: number } | null>;
   onClose: () => void;
 }) {
+  const { t } = useIdioma();
   useEffect(() => {
     const cerrar = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
@@ -3622,7 +3665,7 @@ function ComparadorLocalizaciones({
     },
     {
       etiqueta: "Toma de agua",
-      celda: ({ localizacion }) => ({ texto: localizacion.tomaAgua ? "Sí" : "No", mejor: localizacion.tomaAgua }),
+      celda: ({ localizacion }) => ({ texto: localizacion.tomaAgua ? t("Sí") : "No", mejor: localizacion.tomaAgua }),
     },
     {
       etiqueta: "Plazo de permisos municipales",
@@ -3636,7 +3679,7 @@ function ComparadorLocalizaciones({
       celda: ({ localizacion }) => {
         const opcion = OPCIONES_SONIDO.find((item) => item.id === gestion[localizacion.id]?.sonido);
         return {
-          texto: opcion ? <span className={`px-2 py-0.5 text-[11px] font-semibold ${clasesTonoSemaforo[opcion.tono]}`}>{opcion.corta}</span> : "—",
+          texto: opcion ? <span className={`px-2 py-0.5 text-[11px] font-semibold ${clasesTonoSemaforo[opcion.tono]}`}>{t(opcion.corta)}</span> : "—",
           mejor: opcion?.tono === "verde",
         };
       },
@@ -3646,7 +3689,7 @@ function ComparadorLocalizaciones({
       celda: ({ localizacion }) => {
         const opcion = OPCIONES_EPOCA.find((item) => item.id === gestion[localizacion.id]?.epoca);
         return {
-          texto: opcion ? <span className={`px-2 py-0.5 text-[11px] font-semibold ${clasesTonoSemaforo[opcion.tono]}`}>{opcion.corta}</span> : "—",
+          texto: opcion ? <span className={`px-2 py-0.5 text-[11px] font-semibold ${clasesTonoSemaforo[opcion.tono]}`}>{t(opcion.corta)}</span> : "—",
           mejor: opcion?.tono === "verde",
         };
       },
@@ -3656,7 +3699,7 @@ function ComparadorLocalizaciones({
       celda: ({ localizacion }) => ({
         texto: (
           <span className={`px-2 py-0.5 text-[11px] font-semibold ${colorEstadoLocalizacion(localizacion.estado)}`}>
-            {estadoLabel[localizacion.estado] ?? localizacion.estado}
+            {t(estadoLabel[localizacion.estado] ?? localizacion.estado)}
           </span>
         ),
       }),
@@ -3678,7 +3721,7 @@ function ComparadorLocalizaciones({
 
   return (
     <div
-      aria-label="Comparador técnico de localizaciones"
+      aria-label={t("Comparador técnico de localizaciones")}
       aria-modal="true"
       className="fixed inset-0 z-[3000] flex items-center justify-center bg-[#0E1A15]/45 p-2 backdrop-blur-[2px] sm:p-4 print:hidden"
       onClick={onClose}
@@ -3690,11 +3733,11 @@ function ComparadorLocalizaciones({
       >
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#F0EEE9] px-4 py-3 sm:px-5">
           <div className="min-w-0">
-            <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-[#A0784A]">Comparador cara a cara</p>
-            <p className="truncate text-sm font-semibold tracking-tight text-[#14362B] sm:text-base">Matriz técnica de viabilidad</p>
+            <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-[#A0784A]">{t("Comparador cara a cara")}</p>
+            <p className="truncate text-sm font-semibold tracking-tight text-[#14362B] sm:text-base">{t("Matriz técnica de viabilidad")}</p>
           </div>
           <button
-            aria-label="Cerrar comparador"
+            aria-label={t("Cerrar comparador")}
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#E7E5E0] text-[#465344] hover:bg-[#F8F8F6]"
             onClick={onClose}
             type="button"
@@ -3706,7 +3749,7 @@ function ComparadorLocalizaciones({
           <table className="w-full min-w-[560px] border-collapse text-left text-xs">
             <thead>
               <tr className="border-b border-[#dfe3db] align-bottom">
-                <th className="w-36 p-2 text-[10px] font-bold uppercase tracking-wider text-[#788276]">Localización</th>
+                <th className="w-36 p-2 text-[10px] font-bold uppercase tracking-wider text-[#788276]">{t("Localización")}</th>
                 {datos.map(({ localizacion }) => (
                   <th className="p-2 align-top" key={localizacion.id}>
                     <div className="relative mb-2 aspect-[4/3] w-full overflow-hidden rounded-xl bg-[#EDECE8]">
@@ -3732,7 +3775,7 @@ function ComparadorLocalizaciones({
             <tbody>
               {filas.map((fila) => (
                 <tr className="border-b border-[#edf0e9]" key={fila.etiqueta}>
-                  <th className="p-2 text-[11px] font-semibold text-[#596158]">{fila.etiqueta}</th>
+                  <th className="p-2 text-[11px] font-semibold text-[#596158]">{t(fila.etiqueta)}</th>
                   {datos.map((dato) => {
                     const { texto, mejor } = fila.celda(dato);
                     return (
@@ -3777,9 +3820,10 @@ function calcularLuzSolarMadrid(fecha: Date) {
 }
 
 function LuzSolarMadrid({ tipoEspacio, impresion = false }: { tipoEspacio: string; impresion?: boolean }) {
+  const { t } = useIdioma();
   const luz = calcularLuzSolarMadrid(new Date());
   const exterior = ESPACIO_VIA_PUBLICA.test(tipoEspacio);
-  if (!luz) return <p className="locamad-dossier-muted mt-3 text-[11px] text-[#596158]">Sin datos de luz solar para hoy.</p>;
+  if (!luz) return <p className="locamad-dossier-muted mt-3 text-[11px] text-[#596158]">{t("Sin datos de luz solar para hoy.")}</p>;
   const filas: Array<[string, string]> = [
     ["Orto (salida del sol)", luz.orto],
     ["Hora dorada de mañana", `${luz.orto} – ${luz.doradaMananaFin}`],
@@ -3797,7 +3841,7 @@ function LuzSolarMadrid({ tipoEspacio, impresion = false }: { tipoEspacio: strin
         <dl>
           {filas.map(([etiqueta, valor]) => (
             <div key={etiqueta}>
-              <dt>{etiqueta}</dt>
+              <dt>{t(etiqueta)}</dt>
               <dd>{valor}</dd>
             </div>
           ))}
@@ -3812,7 +3856,7 @@ function LuzSolarMadrid({ tipoEspacio, impresion = false }: { tipoEspacio: strin
       <div className="grid grid-cols-2 gap-1.5">
         {filas.map(([etiqueta, valor]) => (
           <div className="border border-[#dfe3db] bg-white px-2 py-1.5" key={etiqueta}>
-            <p className="text-[9px] uppercase tracking-[0.06em] text-[#7b8179]">{etiqueta}</p>
+            <p className="text-[9px] uppercase tracking-[0.06em] text-[#7b8179]">{t(etiqueta)}</p>
             <p className="mt-0.5 text-xs font-bold text-[#183d32]">{valor}</p>
           </div>
         ))}
@@ -3961,7 +4005,8 @@ function DossierScouting({
   proyectoId: string | null;
   proyectoNombre: string | null;
 }) {
-  const generado = new Date().toLocaleDateString("es-ES", {
+  const { t, locale } = useIdioma();
+  const generado = new Date().toLocaleDateString(locale, {
     day: "numeric",
     month: "long",
     year: "numeric",
@@ -3983,29 +4028,29 @@ function DossierScouting({
     <main className="locamad-dossier-print">
       <section className="locamad-dossier-cover">
         <div className="locamad-dossier-brand">LOCAMAD</div>
-        <p className="locamad-dossier-kicker">Producción audiovisual · Madrid</p>
-        <h1>Dossier de scouting</h1>
+        <p className="locamad-dossier-kicker">{t("Producción audiovisual · Madrid")}</p>
+        <h1>{t("Dossier de scouting")}</h1>
         <p className="locamad-dossier-subtitle">
-          {proyectoNombre ? `Proyecto: ${proyectoNombre}` : "Selección de localizaciones para dirección y producción"}
+          {proyectoNombre ? `${t("Proyecto")}: ${proyectoNombre}` : t("Selección de localizaciones para dirección y producción")}
         </p>
         <div className="locamad-dossier-cover-rule" />
         <div className="locamad-dossier-summary">
           <div>
             <strong>{localizaciones.length}</strong>
-            <span>{localizaciones.length === 1 ? "Localización incluida" : "Localizaciones incluidas"}</span>
+            <span>{localizaciones.length === 1 ? t("Localización incluida") : t("Localizaciones incluidas")}</span>
           </div>
           <div>
             <strong>{totalZbedep}</strong>
-            <span>En ZBEDEP Centro</span>
+            <span>{t("En ZBEDEP Centro")}</span>
           </div>
         </div>
         {!ocultarImportes && alquileres.length > 0 && (
           <div className="locamad-dossier-route">
-            <h3>Resumen económico estimado</h3>
+            <h3>{t("Resumen económico estimado")}</h3>
             <p className="locamad-dossier-route-total">
-              Alquileres privados (1 jornada de rodaje): {formatoEuros.format(totalAlquileres)}{" "}
+              {t("Alquileres privados (1 jornada de rodaje):")} {formatoEuros.format(totalAlquileres)}{" "}
               <span>
-                ({alquileres.length} de {localizaciones.length} localizaciones con tarifa informada)
+                ({alquileres.length} {t("de")} {localizaciones.length} {t("localizaciones con tarifa informada")})
               </span>
             </p>
             <ol>
@@ -4020,9 +4065,9 @@ function DossierScouting({
         )}
         {tramos.length > 0 && (
           <div className="locamad-dossier-route">
-            <h3>Logística entre sets</h3>
+            <h3>{t("Logística entre sets")}</h3>
             <p className="locamad-dossier-route-total">
-              Distancia total aproximada: {formatearKm(totalKm)} <span>(trayecto urbano estimado, en el orden de selección)</span>
+              {t("Distancia total aproximada:")} {formatearKm(totalKm)} <span>{t("(trayecto urbano estimado, en el orden de selección)")}</span>
             </p>
             <ol>
               {tramos.map((tramo, i) => (
@@ -4034,8 +4079,8 @@ function DossierScouting({
             </ol>
           </div>
         )}
-        <p>Generado el {generado}</p>
-        <footer>LocaMad · Fichas técnicas y datos para scouting</footer>
+        <p>{t("Generado el")} {generado}</p>
+        <footer>{t("LocaMad · Fichas técnicas y datos para scouting")}</footer>
       </section>
 
       {localizaciones.map((localizacion, indice) => {
@@ -4049,8 +4094,8 @@ function DossierScouting({
           ? localizacion.asignaciones.find((asignacion) => asignacion.proyectoId === proyectoId)
           : undefined;
         const estado = asignacionProyecto
-          ? estadoProyectoLabel[asignacionProyecto.estadoScouting] ?? asignacionProyecto.estadoScouting
-          : estadoLabel[localizacion.estado] ?? localizacion.estado;
+          ? t(estadoProyectoLabel[asignacionProyecto.estadoScouting] ?? asignacionProyecto.estadoScouting)
+          : t(estadoLabel[localizacion.estado] ?? localizacion.estado);
         const vehiculos: Array<[keyof DesgloseVehiculos, string]> = [
           ["camionesPesados", "Camiones pesados / grupos electrógenos en camión"],
           ["camionesMedios", "Camiones medios / tráileres de vestuario y maquillaje"],
@@ -4061,14 +4106,14 @@ function DossierScouting({
           <article className="locamad-dossier-location" key={localizacion.id}>
             <header className="locamad-dossier-header">
               <strong>LOCAMAD</strong>
-              <span>FICHA DE SCOUTING · {String(indice + 1).padStart(2, "0")}</span>
+              <span>{t("FICHA DE SCOUTING")} · {String(indice + 1).padStart(2, "0")}</span>
             </header>
             <div className="locamad-dossier-title-row">
               <h2>{localizacion.nombre}</h2>
               <span style={{ display: "flex", gap: "2mm" }}>
                 <span className="locamad-dossier-status">{estado}</span>
                 <span className="locamad-dossier-status">
-                  {(NIVELES_VERIFICACION.find((nivel) => nivel.id === nivelVerificacion(gestion[localizacion.id]?.verificacion)) ?? NIVELES_VERIFICACION[0]).corta}
+                  {t((NIVELES_VERIFICACION.find((nivel) => nivel.id === nivelVerificacion(gestion[localizacion.id]?.verificacion)) ?? NIVELES_VERIFICACION[0]).corta)}
                 </span>
               </span>
             </div>
@@ -4081,15 +4126,14 @@ function DossierScouting({
             </p>
 
             <dl className="locamad-dossier-tech">
-              <div><dt>Potencia eléctrica</dt><dd>{localizacion.potenciaElectricaKw != null ? `${localizacion.potenciaElectricaKw} kW` : "—"}</dd></div>
-              <div><dt>Gálibo máximo</dt><dd>{localizacion.galiboCamionesM != null ? `${localizacion.galiboCamionesM} m` : "—"}</dd></div>
-              <div><dt>Base de producción</dt><dd>{localizacion.espacioBaseProd ? "Disponible" : "Sin base"}</dd></div>
-              <div><dt>Toma de agua</dt><dd>{localizacion.tomaAgua ? "Sí" : "No"}</dd></div>
+              <div><dt>{t("Potencia eléctrica")}</dt><dd>{localizacion.potenciaElectricaKw != null ? `${localizacion.potenciaElectricaKw} kW` : "—"}</dd></div>
+              <div><dt>{t("Gálibo máximo")}</dt><dd>{localizacion.galiboCamionesM != null ? `${localizacion.galiboCamionesM} m` : "—"}</dd></div>
+              <div><dt>{t("Base de producción")}</dt><dd>{localizacion.espacioBaseProd ? t("Disponible") : t("Sin base")}</dd></div>
+              <div><dt>{t("Toma de agua")}</dt><dd>{localizacion.tomaAgua ? t("Sí") : t("No")}</dd></div>
             </dl>
             {localizacion.esZbedepCentro && (
               <p className="locamad-dossier-note">
-                <strong>ZBEDEP Centro:</strong> acceso restringido a vehículos. Tramitar previamente las matrículas
-                ante el Ayuntamiento de Madrid.
+                <strong>{t("ZBEDEP Centro")}:</strong> {t("acceso restringido a vehículos. Tramitar previamente las matrículas ante el Ayuntamiento de Madrid.")}
               </p>
             )}
 
@@ -4104,7 +4148,7 @@ function DossierScouting({
                     unoptimized
                     width={1200}
                   />
-                  <figcaption>Foto de portada</figcaption>
+                  <figcaption>{t("Foto de portada")}</figcaption>
                 </figure>
                 {localizacion.fotos.length > 1 && (
                   <div className="locamad-dossier-photos">
@@ -4123,61 +4167,61 @@ function DossierScouting({
                 )}
               </div>
             ) : (
-              <div className="locamad-dossier-no-photo">Sin fotografías disponibles</div>
+              <div className="locamad-dossier-no-photo">{t("Sin fotografías disponibles")}</div>
             )}
 
-            <h3>Ficha logística</h3>
+            <h3>{t("Ficha logística")}</h3>
             <dl className="locamad-dossier-grid">
-              <div><dt>Municipio</dt><dd>{localizacion.municipio}</dd></div>
-              <div><dt>Distrito / barrio</dt><dd>{localizacion.distritoBarrio || "No especificado"}</dd></div>
-              <div><dt>Coordenadas</dt><dd>{localizacion.latitud.toFixed(5)}, {localizacion.longitud.toFixed(5)}</dd></div>
-              <div><dt>Potencia eléctrica</dt><dd>{localizacion.potenciaElectricaKw != null ? `${localizacion.potenciaElectricaKw} kW` : "No especificada"}</dd></div>
-              <div><dt>Gálibo de camiones</dt><dd>{localizacion.galiboCamionesM != null ? `${localizacion.galiboCamionesM} m` : "No especificado"}</dd></div>
-              <div><dt>Grupo electrógeno</dt><dd>Acceso por verificar en visita</dd></div>
-              <div><dt>ZBEDEP / Distrito Centro</dt><dd>{localizacion.esZbedepCentro ? "Sí" : "No"}</dd></div>
-              <div><dt>Base de producción</dt><dd>{localizacion.espacioBaseProd ? "Disponible" : "No disponible"}</dd></div>
-              <div><dt>Orientación solar</dt><dd>{localizacion.orientacionLuz || "No especificada"}</dd></div>
-              <div><dt>Azimut solar aprox. ahora</dt><dd>{obtenerAzimutSolar(localizacion.latitud, localizacion.longitud)}</dd></div>
+              <div><dt>{t("Municipio")}</dt><dd>{localizacion.municipio}</dd></div>
+              <div><dt>{t("Distrito / barrio")}</dt><dd>{localizacion.distritoBarrio || t("No especificado")}</dd></div>
+              <div><dt>{t("Coordenadas")}</dt><dd>{localizacion.latitud.toFixed(5)}, {localizacion.longitud.toFixed(5)}</dd></div>
+              <div><dt>{t("Potencia eléctrica")}</dt><dd>{localizacion.potenciaElectricaKw != null ? `${localizacion.potenciaElectricaKw} kW` : t("No especificada")}</dd></div>
+              <div><dt>{t("Gálibo de camiones")}</dt><dd>{localizacion.galiboCamionesM != null ? `${localizacion.galiboCamionesM} m` : t("No especificado")}</dd></div>
+              <div><dt>{t("Grupo electrógeno")}</dt><dd>{t("Acceso por verificar en visita")}</dd></div>
+              <div><dt>{t("ZBEDEP / Distrito Centro")}</dt><dd>{localizacion.esZbedepCentro ? t("Sí") : t("No")}</dd></div>
+              <div><dt>{t("Base de producción")}</dt><dd>{localizacion.espacioBaseProd ? t("Disponible") : t("No disponible")}</dd></div>
+              <div><dt>{t("Orientación solar")}</dt><dd>{localizacion.orientacionLuz || t("No especificada")}</dd></div>
+              <div><dt>{t("Azimut solar aprox. ahora")}</dt><dd>{obtenerAzimutSolar(localizacion.latitud, localizacion.longitud)}</dd></div>
             </dl>
 
-            <h3>Logística y Ocupación de Vía Pública</h3>
+            <h3>{t("Logística y Ocupación de Vía Pública")}</h3>
             <dl className="locamad-dossier-grid">
               <div>
-                <dt>Reserva estimada</dt>
+                <dt>{t("Reserva estimada")}</dt>
                 <dd>{metrosLineales != null ? `${metrosLineales} m lineales` : "No estimada"}</dd>
               </div>
               <div>
-                <dt>Tipo de estacionamiento</dt>
-                <dd>{logistica.tipoEstacionamiento ?? "No especificado"}</dd>
+                <dt>{t("Tipo de estacionamiento")}</dt>
+                <dd>{logistica.tipoEstacionamiento ?? t("No especificado")}</dd>
               </div>
               <div>
-                <dt>Afección de tráfico / corte</dt>
-                <dd>{logistica.afeccionTrafico ?? "No especificada"}</dd>
+                <dt>{t("Afección de tráfico / corte")}</dt>
+                <dd>{logistica.afeccionTrafico ?? t("No especificada")}</dd>
               </div>
             </dl>
             <ul className="locamad-dossier-notes">
               {desglose && vehiculos.some(([key]) => desglose[key] > 0) ? (
                 vehiculos.filter(([key]) => desglose[key] > 0).map(([key, etiqueta]) => (
-                  <li key={key}>{desglose[key]} × {etiqueta}</li>
+                  <li key={key}>{desglose[key]} × {t(etiqueta)}</li>
                 ))
               ) : (
-                <li>Sin vehículos registrados.</li>
+                <li>{t("Sin vehículos registrados.")}</li>
               )}
               {desglose && desglose.margenManiobraM > 0 && (
-                <li>Margen de maniobra y seguridad: {desglose.margenManiobraM} m</li>
+                <li>{t("Margen de maniobra y seguridad:")} {desglose.margenManiobraM} m</li>
               )}
             </ul>
             <p className="locamad-dossier-note">
-              <strong>Requerimientos y observaciones para la solicitud municipal:</strong>{" "}
-              {logistica.notasPermisos || "Sin requerimientos especiales indicados."}
+              <strong>{t("Requerimientos y observaciones para la solicitud municipal:")}</strong>{" "}
+              {logistica.notasPermisos || t("Sin requerimientos especiales indicados.")}
             </p>
 
-            <h3>Tramitación y Permisos Municipales (Madrid)</h3>
+            <h3>{t("Tramitación y Permisos Municipales (Madrid)")}</h3>
             <div className="locamad-dossier-tramite">
               <p className="locamad-dossier-tramite-resumen">
                 {tramitacion.antelacionDias > 0
-                  ? `Antelación mínima recomendada: ${tramitacion.antelacionDias} días hábiles antes del rodaje.`
-                  : "Sin plazo obligatorio de tramitación municipal."}
+                  ? `${t("Antelación mínima recomendada:")} ${tramitacion.antelacionDias} ${t("días hábiles antes del rodaje.")}`
+                  : t("Sin plazo obligatorio de tramitación municipal.")}
               </p>
               {tramitacion.requisitos.map((requisito) => (
                 <div className="locamad-dossier-tramite-item" key={requisito.clave}>
@@ -4190,12 +4234,12 @@ function DossierScouting({
               ))}
             </div>
 
-            <h3>Luz Solar en Madrid (Fecha actual)</h3>
+            <h3>{t("Luz Solar en Madrid (Fecha actual)")}</h3>
             <LuzSolarMadrid impresion tipoEspacio={localizacion.tipoEspacio} />
 
             {notasJefatura[localizacion.id]?.trim() && (
               <>
-                <h3>Notas de jefatura de localizaciones</h3>
+                <h3>{t("Notas de jefatura de localizaciones")}</h3>
                 <p className="locamad-dossier-note locamad-dossier-prewrap">{notasJefatura[localizacion.id]}</p>
               </>
             )}
@@ -4204,10 +4248,10 @@ function DossierScouting({
               const marcadas = checklistMarcada(gestion[localizacion.id]?.checklist);
               return (
                 <>
-                  <h3>Scouting técnico (jefes de equipo)</h3>
+                  <h3>{t("Scouting técnico (jefes de equipo)")}</h3>
                   <ul className="locamad-dossier-notes">
                     {CHECKLIST_SCOUTING.map((item) => (
-                      <li key={item.id}>{marcadas.includes(item.id) ? "[x]" : "[ ]"} {item.etiqueta}</li>
+                      <li key={item.id}>{marcadas.includes(item.id) ? "[x]" : "[ ]"} {t(item.etiqueta)}</li>
                     ))}
                     <li><strong>Scouting técnico: {marcadas.length}/{CHECKLIST_SCOUTING.length} completado</strong></li>
                   </ul>
@@ -4215,34 +4259,34 @@ function DossierScouting({
               );
             })()}
 
-            <h3>Gestión de propiedad y contratación</h3>
+            <h3>{t("Gestión de propiedad y contratación")}</h3>
             <dl className="locamad-dossier-grid">
-              <div><dt>Contacto / administrador</dt><dd>{gestion[localizacion.id]?.contacto?.trim() || "No informado"}</dd></div>
+              <div><dt>{t("Contacto / administrador")}</dt><dd>{gestion[localizacion.id]?.contacto?.trim() || t("No informado")}</dd></div>
               {!ocultarImportes && (
                 <>
                   <div>
-                    <dt>Tarifa jornada de rodaje</dt>
+                    <dt>{t("Tarifa jornada de rodaje")}</dt>
                     <dd>{parseImporte(gestion[localizacion.id]?.tarifaRodaje) !== null ? `${formatoEuros.format(parseImporte(gestion[localizacion.id]?.tarifaRodaje) ?? 0)} / día` : "No informada"}</dd>
                   </div>
                   <div>
-                    <dt>Tarifa montaje / desmontaje</dt>
+                    <dt>{t("Tarifa montaje / desmontaje")}</dt>
                     <dd>{parseImporte(gestion[localizacion.id]?.tarifaMontaje) !== null ? `${formatoEuros.format(parseImporte(gestion[localizacion.id]?.tarifaMontaje) ?? 0)} / día` : "No informada"}</dd>
                   </div>
                 </>
               )}
-              <div><dt>Seguro de RC mínimo exigido</dt><dd>{gestion[localizacion.id]?.seguro ?? SEGUROS_RC[0]}</dd></div>
-              <div><dt>Horario de carga/descarga y ruido</dt><dd>{gestion[localizacion.id]?.horario?.trim() || "No informado"}</dd></div>
+              <div><dt>{t("Seguro de RC mínimo exigido")}</dt><dd>{gestion[localizacion.id]?.seguro ?? SEGUROS_RC[0]}</dd></div>
+              <div><dt>{t("Horario de carga/descarga y ruido")}</dt><dd>{gestion[localizacion.id]?.horario?.trim() || t("No informado")}</dd></div>
               <div>
-                <dt>Sonido directo</dt>
+                <dt>{t("Sonido directo")}</dt>
                 <dd>{OPCIONES_SONIDO.find((opcion) => opcion.id === gestion[localizacion.id]?.sonido)?.etiqueta ?? "Sin evaluar"}</dd>
               </div>
               <div>
-                <dt>Ambientación de época</dt>
+                <dt>{t("Ambientación de época")}</dt>
                 <dd>{OPCIONES_EPOCA.find((opcion) => opcion.id === gestion[localizacion.id]?.epoca)?.etiqueta ?? "Sin evaluar"}</dd>
               </div>
             </dl>
 
-            <h3>Permisos y notas de producción</h3>
+            <h3>{t("Permisos y notas de producción")}</h3>
             {localizacion.permisos.length > 0 ? (
               <ul className="locamad-dossier-notes">
                 {localizacion.permisos.map((permiso) => (
@@ -4253,7 +4297,7 @@ function DossierScouting({
                 ))}
               </ul>
             ) : (
-              <p className="locamad-dossier-muted">Sin permisos registrados.</p>
+              <p className="locamad-dossier-muted">{t("Sin permisos registrados.")}</p>
             )}
             {localizacion.asignaciones.filter((asignacion) => asignacion.notasProduccion).map((asignacion) => (
               <p className="locamad-dossier-note" key={asignacion.id}>{asignacion.notasProduccion}</p>
@@ -4262,10 +4306,18 @@ function DossierScouting({
               <p className="locamad-dossier-note" key={contacto.id}>{contacto.notasTrato}</p>
             ))}
 
-            <h3>Coordenadas y scouting solar</h3>
+            <h3>{t("Orientación y Luz Solar")}</h3>
+            <SunTrackImpresion
+              latitud={localizacion.latitud}
+              longitud={localizacion.longitud}
+              orientacionGuardada={gestion[localizacion.id]?.orientacionFachada}
+              orientacionRegistrada={localizacion.orientacionLuz}
+            />
+
+            <h3>{t("Coordenadas y scouting solar")}</h3>
             <div className="locamad-dossier-links">
               <a href={urlGoogleMaps(localizacion)}>
-                Abrir en Google Maps
+                {t("Abrir en Google Maps")}
               </a>
               <a href={`https://app.photoephemeris.com/?ll=${localizacion.latitud},${localizacion.longitud}`}>
                 The Photographer&apos;s Ephemeris
@@ -4274,10 +4326,18 @@ function DossierScouting({
                 Sun Surveyor
               </a>
             </div>
-            <footer className="locamad-dossier-footer">LocaMad · Documento de trabajo para producción</footer>
+            <footer className="locamad-dossier-footer">{t("LocaMad · Documento de trabajo para producción")}</footer>
           </article>
         );
       })}
     </main>
+  );
+}
+
+export default function ExploradorLocalizaciones(props: ComponentProps<typeof ExploradorInterno>) {
+  return (
+    <IdiomaProvider>
+      <ExploradorInterno {...props} />
+    </IdiomaProvider>
   );
 }

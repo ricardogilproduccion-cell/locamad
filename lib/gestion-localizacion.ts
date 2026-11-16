@@ -21,6 +21,9 @@ export interface GestionLocalizacion {
   estimado: boolean;
   verificacion: NivelVerificacion;
   checklist: string[];
+  // Sun Track: orientación editada de la fachada o calle (N, NE, E...) y hora de rodaje elegida.
+  orientacionFachada?: string;
+  horaLuz?: number;
 }
 
 export type NivelVerificacion = "estimado" | "visitado" | "verificado";
