@@ -41,9 +41,12 @@ import {
   Check,
   CircleCheck,
   CircleHelp,
+  Calculator,
+  ChevronDown,
   Compass,
   Crosshair,
   Download,
+  FolderPlus,
   Droplets,
   ExternalLink,
   Globe2,
@@ -62,7 +65,9 @@ import {
   SlidersHorizontal,
   Sun,
   Truck,
+  Upload,
   Volume2,
+  Wrench,
   X,
   Zap,
 } from "lucide-react";
@@ -1350,7 +1355,7 @@ export default function ExploradorLocalizaciones({
   };
 
   return (
-    <div className="min-h-screen bg-[#f2f3ef] text-[#20251f] pb-[calc(4rem+env(safe-area-inset-bottom,0px))] lg:pb-0">
+    <div className="min-h-screen bg-[#F8F8F6] text-[#1F2420] pb-[calc(4rem+env(safe-area-inset-bottom,0px))] lg:h-screen lg:overflow-hidden lg:pb-0 print:h-auto print:overflow-visible">
       {/* Input de cámara nativo oculto para disparar foto en campo */}
       <input
         accept="image/*"
@@ -1366,22 +1371,43 @@ export default function ExploradorLocalizaciones({
         type="file"
       />
 
-      <header className="flex h-[68px] items-center justify-between border-b border-[#dfe2db] bg-white px-4 sm:px-8">
-        <div className="flex items-center gap-3">
-          <div className="grid size-9 place-items-center rounded-lg bg-[#183d32] text-white">
-            <Compass size={19} strokeWidth={1.8} />
+      <header className={`relative ${menuBackup ? "z-[1100]" : "z-20"} flex h-16 shrink-0 items-center gap-3 border-b border-[#E7E5E0] bg-white px-4 sm:gap-5 sm:px-6`}>
+        {/* Izquierda: marca */}
+        <div className="flex shrink-0 items-center gap-2.5">
+          <div className="grid size-8 place-items-center rounded-md bg-[#14362B] text-white">
+            <Compass size={17} strokeWidth={1.8} />
           </div>
-          <div>
-            <p className="text-[15px] font-bold leading-none tracking-[0.04em]">LOCAMAD</p>
-            <p className="mt-1 text-[10px] font-medium uppercase tracking-[0.14em] text-[#747b72]">Localizaciones de rodaje</p>
+          <div className="hidden sm:block">
+            <p className="text-[14px] font-bold leading-none tracking-[0.18em] text-[#14362B]">LOCAMAD</p>
+            <p className="mt-1 text-[9px] font-medium uppercase tracking-[0.2em] text-[#8C8A82]">Estudio de localizaciones</p>
           </div>
         </div>
-        <div className="flex min-w-0 flex-1 items-center justify-end gap-2 overflow-x-auto sm:gap-4">
-          <label className="flex h-9 max-w-[190px] items-center border border-[#dfe3db] bg-white px-2.5 text-[11px] font-medium text-[#687166] sm:text-xs">
-            <span className="sr-only">Proyecto activo</span>
+
+        {/* Centro: buscador principal + proyecto activo */}
+        <div className="flex min-w-0 flex-1 items-center justify-center gap-2">
+          <label className="hidden h-10 w-full max-w-[460px] items-center gap-2.5 rounded-md border border-[#E7E5E0] bg-[#F8F8F6] px-3 text-[#8C8A82] transition-colors focus-within:border-[#14362B] focus-within:bg-white md:flex">
+            <Search aria-hidden="true" className="shrink-0" size={16} />
+            <input
+              aria-label="Buscar negocios o localizaciones"
+              className="h-full min-w-0 flex-1 bg-transparent text-sm text-[#1F2420] outline-none placeholder:text-[#A09E96]"
+              maxLength={120}
+              onChange={(event) => {
+                setBusqueda(event.target.value);
+                setPresetActivo(null);
+                setFiltroProduccionActivo(null);
+                setLocalizacionActivaId(null);
+              }}
+              placeholder="Busca un lugar, negocio o categoría..."
+              type="search"
+              value={busqueda}
+            />
+            {buscando && <LoaderCircle className="shrink-0 animate-spin text-[#14362B]" size={14} />}
+          </label>
+          <label className="flex h-10 min-w-0 max-w-[220px] items-center gap-2 rounded-md border border-[#E7E5E0] bg-white px-2.5 text-xs font-medium text-[#5E5C55] focus-within:border-[#14362B]">
+            <span className="hidden text-[9px] font-bold uppercase tracking-[0.14em] text-[#A0784A] xl:inline">Proyecto</span>
             <select
               aria-label="Filtrar por proyecto"
-              className="min-w-0 flex-1 bg-transparent text-[#50594f] outline-none"
+              className="min-w-0 flex-1 bg-transparent text-[#2B2F2A] outline-none"
               onChange={(event) => {
                 setProyectoActivoId(event.target.value);
                 setLocalizacionActivaId(null);
@@ -1396,21 +1422,146 @@ export default function ExploradorLocalizaciones({
               ))}
             </select>
           </label>
+        </div>
+
+        {/* Derecha: acción primaria + herramientas + sesión */}
+        <div className="flex shrink-0 items-center gap-2">
+          {puedeGestionar && (
+            <button
+              className="hidden h-10 items-center gap-1.5 whitespace-nowrap rounded-md bg-[#14362B] px-4 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#0E271F] sm:flex"
+              onClick={() => setModalNuevaLocalizacion(true)}
+              type="button"
+            >
+              <Plus size={16} /> Nueva localización
+            </button>
+          )}
+          <div className="relative">
+            <button
+              aria-expanded={menuBackup}
+              aria-haspopup="menu"
+              className="flex h-10 items-center gap-1.5 whitespace-nowrap rounded-md border border-[#E7E5E0] bg-white px-3 text-xs font-semibold text-[#2B2F2A] transition-colors hover:bg-[#F8F8F6]"
+              onClick={() => setMenuBackup((abierto) => !abierto)}
+              type="button"
+            >
+              <Wrench size={15} className="text-[#A0784A]" />
+              <span className="hidden md:inline">Herramientas</span>
+              <ChevronDown size={14} className={`transition-transform ${menuBackup ? "rotate-180" : ""}`} />
+            </button>
+            {menuBackup && (
+              <>
+                <button
+                  aria-label="Cerrar menú de herramientas"
+                  className="fixed inset-0 z-10 cursor-default"
+                  onClick={() => setMenuBackup(false)}
+                  tabIndex={-1}
+                  type="button"
+                />
+                <div className="absolute right-0 top-full z-20 mt-2 w-64 overflow-hidden rounded-lg border border-[#E7E5E0] bg-white py-1 shadow-xl" role="menu">
+                  <p className="px-3 pb-1 pt-2 text-[9px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">Producción</p>
+                  <button
+                    className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F8F8F6]"
+                    onClick={() => {
+                      setMenuBackup(false);
+                      setModalCalculadora(true);
+                    }}
+                    role="menuitem"
+                    type="button"
+                  >
+                    <Calculator size={15} className="text-[#14362B]" /> Calculadora Logística
+                  </button>
+                  {puedeGestionar && (
+                    <button
+                      className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F8F8F6]"
+                      onClick={() => {
+                        setMenuBackup(false);
+                        setModalNuevoProyecto(true);
+                      }}
+                      role="menuitem"
+                      type="button"
+                    >
+                      <FolderPlus size={15} className="text-[#14362B]" /> Nuevo proyecto
+                    </button>
+                  )}
+                  <p className="mt-1 border-t border-[#F0EEE9] px-3 pb-1 pt-2.5 text-[9px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">Exportar</p>
+                  <button
+                    className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F8F8F6]"
+                    onClick={() => {
+                      setMenuBackup(false);
+                      descargarCsv();
+                    }}
+                    role="menuitem"
+                    title={
+                      localizacionesSeleccionadas.length > 0
+                        ? `Descargar las ${localizacionesSeleccionadas.length} localizaciones seleccionadas`
+                        : `Descargar las ${filtradas.length} localizaciones filtradas`
+                    }
+                    type="button"
+                  >
+                    <Download size={15} className="text-[#14362B]" /> Descargar CSV
+                    <span className="ml-auto font-mono text-[10px] text-[#8C8A82]">
+                      {localizacionesSeleccionadas.length > 0 ? localizacionesSeleccionadas.length : filtradas.length}
+                    </span>
+                  </button>
+                  <p className="mt-1 border-t border-[#F0EEE9] px-3 pb-1 pt-2.5 text-[9px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">Datos / Backup JSON</p>
+                  <button
+                    className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F8F8F6]"
+                    onClick={exportarCopia}
+                    role="menuitem"
+                    type="button"
+                  >
+                    <Download size={15} className="text-[#14362B]" /> Exportar copia (.json)
+                  </button>
+                  <button
+                    className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F8F8F6]"
+                    onClick={() => {
+                      setMenuBackup(false);
+                      inputImportarRef.current?.click();
+                    }}
+                    role="menuitem"
+                    type="button"
+                  >
+                    <Upload size={15} className="text-[#14362B]" /> Importar copia (.json)
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+          {usuario && (
+            <div className="hidden min-w-0 border-l border-[#E7E5E0] pl-3 text-right xl:block">
+              <p className="max-w-[140px] truncate text-xs font-semibold text-[#2B2F2A]">{usuario.nombre}</p>
+              <p className="text-[10px] text-[#8C8A82]">{nombreRol(usuario.rol)}</p>
+            </div>
+          )}
+          {usuario ? (
+            <button
+              aria-label="Cerrar sesión"
+              className="grid size-10 place-items-center rounded-md border border-[#E7E5E0] text-[#5E5C55] transition-colors hover:bg-[#F8F8F6]"
+              onClick={() => void signOut({ callbackUrl: "/login" })}
+              title="Cerrar sesión"
+              type="button"
+            >
+              <LogOut size={15} />
+            </button>
+          ) : (
+            <Link className="flex h-10 items-center rounded-md border border-[#E7E5E0] px-3 text-xs font-medium text-[#5E5C55] hover:bg-[#F8F8F6]" href="/login">
+              Iniciar sesión
+            </Link>
+          )}
+        </div>
+      </header>
+
+      {/* Barra contextual flotante: acciones sobre las localizaciones marcadas */}
+      {localizacionesSeleccionadas.length > 0 && (
+        <div
+          aria-label="Acciones sobre la selección"
+          className="fixed bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] left-1/2 z-[950] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-1.5 overflow-x-auto rounded-full border border-[#E7E5E0] bg-white/95 p-1.5 shadow-2xl backdrop-blur-sm lg:bottom-6 lg:left-[22.5vw] print:hidden"
+          role="toolbar"
+        >
+          <span className="hidden shrink-0 pl-3 pr-1 text-[10px] font-bold uppercase tracking-[0.14em] text-[#A0784A] sm:inline">
+            {localizacionesSeleccionadas.length} {localizacionesSeleccionadas.length === 1 ? "marcada" : "marcadas"}
+          </span>
           <button
-            aria-label="Descargar CSV"
-            className="hidden sm:flex h-9 items-center gap-1.5 whitespace-nowrap border border-[#dfe3db] bg-white px-2.5 text-[11px] font-semibold text-[#465344] transition-colors hover:bg-[#f5f6f3] disabled:cursor-not-allowed disabled:opacity-45 sm:gap-2 sm:px-3 sm:text-xs"
-            onClick={descargarCsv}
-            title={
-              localizacionesSeleccionadas.length > 0
-                ? `Descargar las ${localizacionesSeleccionadas.length} localizaciones seleccionadas`
-                : `Descargar las ${filtradas.length} localizaciones filtradas`
-            }
-            type="button"
-          >
-            <Download size={15} /> Descargar CSV
-          </button>
-          <button
-            className="hidden sm:flex h-9 max-w-[260px] shrink-0 items-center gap-1.5 bg-[#315d48] px-3 text-left text-[10px] font-semibold leading-tight text-white transition-colors hover:bg-[#244b39] disabled:cursor-not-allowed disabled:opacity-50 sm:gap-2 sm:text-xs"
+            className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#14362B] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#0E271F]"
             onClick={() => {
               // Respeta el orden en que se marcaron los checkboxes.
               const seleccionadas = localizacionesSeleccionadas
@@ -1430,76 +1581,31 @@ export default function ExploradorLocalizaciones({
             <Printer size={14} />
             <span>Dossier ({localizacionesSeleccionadas.length})</span>
           </button>
-          {localizacionesSeleccionadas.length >= 2 && (
-            <button
-              className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap border border-[#315d48] bg-white px-2.5 text-[11px] font-semibold text-[#315d48] transition-colors hover:bg-[#f5f6f3] sm:px-3 sm:text-xs"
-              onClick={() => setModalRuta(true)}
-              type="button"
-            >
-              Planificar Ruta ({localizacionesSeleccionadas.length})
-            </button>
-          )}
           {localizacionesSeleccionadas.length >= 2 && localizacionesSeleccionadas.length <= 3 && (
             <button
-              className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap border border-[#315d48] bg-white px-2.5 text-[11px] font-semibold text-[#315d48] transition-colors hover:bg-[#f5f6f3] sm:px-3 sm:text-xs"
+              className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#14362B]/25 bg-white px-3.5 text-xs font-semibold text-[#14362B] transition-colors hover:bg-[#F1F4F1]"
               onClick={() => setModalComparar(true)}
               type="button"
             >
-              Comparar ({localizacionesSeleccionadas.length})
+              <SlidersHorizontal size={14} /> Comparar ({localizacionesSeleccionadas.length})
             </button>
           )}
-          <button
-            className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap border border-[#315d48] bg-white px-2.5 text-[11px] sm:px-3 sm:text-xs font-semibold text-[#315d48] transition-colors hover:bg-[#f5f6f3]"
-            onClick={() => setModalCalculadora(true)}
-            type="button"
-          >
-            Calculadora Logística
-          </button>
-          {puedeGestionar && (
+          {localizacionesSeleccionadas.length >= 2 && (
             <button
-              className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap border border-[#1769aa] bg-white px-2.5 text-[11px] font-semibold text-[#1769aa] transition-colors hover:bg-[#edf5fb] sm:gap-2 sm:px-3 sm:text-xs"
-              onClick={() => setModalNuevoProyecto(true)}
+              className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#14362B]/25 bg-white px-3.5 text-xs font-semibold text-[#14362B] transition-colors hover:bg-[#F1F4F1]"
+              onClick={() => setModalRuta(true)}
               type="button"
             >
-              <Plus size={15} /> Nuevo proyecto
+              <Route size={14} /> Planificar Ruta ({localizacionesSeleccionadas.length})
             </button>
-          )}
-          {usuario && (
-            <div className="hidden min-w-0 text-right sm:block">
-              <p className="max-w-[160px] truncate text-xs font-semibold text-[#31382f]">{usuario.nombre}</p>
-              <p className="text-[10px] text-[#747b72]">{nombreRol(usuario.rol)}</p>
-            </div>
-          )}
-          {puedeGestionar && (
-            <button
-              className="hidden sm:flex h-9 items-center gap-1.5 whitespace-nowrap bg-[#1769aa] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#12558b] sm:gap-2 sm:px-4 sm:text-sm"
-              onClick={() => setModalNuevaLocalizacion(true)}
-              type="button"
-            >
-              <Plus size={16} /> Nueva localización
-            </button>
-          )}
-          {usuario ? (
-            <button
-              aria-label="Cerrar sesión"
-              className="flex h-9 items-center gap-2 border border-[#e1e4dd] px-2.5 sm:px-3 text-xs font-medium text-[#596158] hover:bg-[#f5f6f3]"
-              onClick={() => void signOut({ callbackUrl: "/login" })}
-              type="button"
-            >
-              <LogOut size={15} /> <span className="hidden sm:inline">Cerrar</span>
-            </button>
-          ) : (
-            <Link className="flex h-9 items-center border border-[#e1e4dd] px-3 text-xs font-medium text-[#596158] hover:bg-[#f5f6f3]" href="/login">
-              Iniciar sesión
-            </Link>
           )}
         </div>
-      </header>
+      )}
 
-      <main className="mx-auto grid min-h-[calc(100vh-68px-4rem-env(safe-area-inset-bottom,0px))] lg:min-h-[calc(100vh-68px)] max-w-[1800px] grid-cols-1 lg:grid-cols-[minmax(400px,0.82fr)_minmax(0,1.18fr)]">
+      <main className="grid min-h-[calc(100vh-64px-4rem-env(safe-area-inset-bottom,0px))] w-full grid-cols-1 lg:h-[calc(100vh-64px)] lg:min-h-0 lg:grid-cols-[45%_55%]">
         {/* Sección de Catálogo / Filtros: Visible en desktop o si en móvil se pulsa 'Lista' */}
-        <section className={`${vistaMovil === "lista" ? "flex" : "hidden lg:flex"} min-h-[500px] flex-col border-r border-[#dfe2db] bg-[#f8f9f6] lg:h-[calc(100vh-68px)] lg:min-h-0 lg:overflow-hidden`}>
-          <div className="shrink-0 border-b border-[#e3e6df] px-5 pb-4 pt-6 sm:px-7 lg:max-h-[64vh] lg:overflow-y-auto">
+        <section className={`${vistaMovil === "lista" ? "flex" : "hidden lg:flex"} min-h-[500px] flex-col border-r border-[#E7E5E0] bg-[#F8F8F6] lg:h-full lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain`}>
+          <div className="shrink-0 border-b border-[#E7E5E0] px-5 pb-4 pt-6 sm:px-7">
             <div className="flex items-end justify-between gap-3">
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#728071]">Explorador · Madrid</p>
@@ -1533,7 +1639,8 @@ export default function ExploradorLocalizaciones({
               aria-label="Buscador global de localizaciones"
               className="mt-4 border border-[#dfe3db] bg-white p-3.5"
             >
-              <label className="flex h-10 items-center gap-2.5 border border-[#dfe3db] bg-[#fbfcfa] px-3 text-[#7b8179] focus-within:border-[#718a72]">
+              {/* En escritorio el buscador principal vive en la cabecera; aquí solo se muestra en móvil/tablet. */}
+              <label className="flex h-10 items-center gap-2.5 border border-[#dfe3db] bg-[#fbfcfa] px-3 text-[#7b8179] focus-within:border-[#718a72] md:hidden">
                 <Search aria-hidden="true" size={16} />
                 <input
                   aria-label="Buscar negocios o localizaciones"
@@ -1551,7 +1658,7 @@ export default function ExploradorLocalizaciones({
                 />
               </label>
 
-              <div className="mt-2.5 flex flex-col gap-2.5 sm:flex-row">
+              <div className="mt-2.5 flex flex-col gap-2.5 sm:flex-row md:mt-0">
                 {ambitoBusqueda !== "catalogo" && (
                   <label className="flex h-9 min-w-0 flex-1 items-center gap-2 border border-[#dfe3db] px-2.5 text-[#687166] focus-within:border-[#718a72]">
                     <MapPin aria-hidden="true" className="shrink-0" size={14} />
@@ -1752,7 +1859,7 @@ export default function ExploradorLocalizaciones({
             </div>
           </div>
 
-          <div aria-label="Resultados de localizaciones" className="min-h-[240px] flex-1 overflow-y-auto px-4 py-4 sm:px-5">
+          <div aria-label="Resultados de localizaciones" className="min-h-[240px] flex-1 overflow-y-auto px-4 py-4 sm:px-5 lg:flex-none lg:overflow-visible lg:pb-24">
             {ambitoBusqueda !== "catalogo" && (busqueda.trim() || presetActivo) && (
               <section aria-labelledby="resultados-internet-titulo" className="mb-3 border border-[#dfe3db] bg-white p-3">
                 <h2 className="text-xs font-bold text-[#315d48]" id="resultados-internet-titulo">
@@ -2058,32 +2165,7 @@ export default function ExploradorLocalizaciones({
               ref={inputImportarRef}
               type="file"
             />
-            <div className="relative">
-              <button
-                aria-expanded={menuBackup}
-                aria-haspopup="menu"
-                className="text-[10px] font-medium text-[#8a9188] underline-offset-2 transition-colors hover:text-[#315d48] hover:underline"
-                onClick={() => setMenuBackup((abierto) => !abierto)}
-                type="button"
-              >
-                Datos / Backup ▴
-              </button>
-              {menuBackup && (
-                <div className="absolute bottom-full left-0 z-30 mb-1 flex w-48 flex-col border border-[#dfe3db] bg-white shadow-lg" role="menu">
-                  <button className="px-3 py-2 text-left text-xs font-medium text-[#31382f] hover:bg-[#f5f6f3]" onClick={exportarCopia} role="menuitem" type="button">
-                    Exportar copia (.json)
-                  </button>
-                  <button
-                    className="border-t border-[#edf0e9] px-3 py-2 text-left text-xs font-medium text-[#31382f] hover:bg-[#f5f6f3]"
-                    onClick={() => inputImportarRef.current?.click()}
-                    role="menuitem"
-                    type="button"
-                  >
-                    Importar copia (.json)
-                  </button>
-                </div>
-              )}
-            </div>
+            <span className="text-[10px] text-[#A09E96]">Copias JSON en Herramientas</span>
             <button
               className="text-[10px] font-medium text-[#8a9188] underline-offset-2 transition-colors hover:text-[#a33c32] hover:underline"
               onClick={restaurarCatalogoOriginal}
@@ -2095,7 +2177,7 @@ export default function ExploradorLocalizaciones({
         </section>
 
         {/* Sección de Mapa: Visible en desktop o si en móvil se pulsa 'Mapa' */}
-        <section aria-label="Mapa de localizaciones" className={`${vistaMovil === "mapa" ? "flex" : "hidden lg:flex"} relative h-[calc(100vh-68px-4rem-env(safe-area-inset-bottom,0px))] min-h-0 flex-col overflow-hidden bg-[#e7e9e3] lg:h-[calc(100vh-68px)]`}>
+        <section aria-label="Mapa de localizaciones" className={`${vistaMovil === "mapa" ? "flex" : "hidden lg:flex"} relative h-[calc(100vh-64px-4rem-env(safe-area-inset-bottom,0px))] min-h-0 flex-col overflow-hidden bg-[#EDECE8] lg:h-full`}>
           {/* Indicador superior del mapa */}
           <div className="absolute left-4 top-4 z-[400] flex items-center gap-2 border border-[#dfe2db] bg-white/95 px-3 py-1.5 shadow-sm backdrop-blur-sm sm:left-6 sm:top-6">
             <span className="size-2 rounded-full bg-[#4b8c68]" />

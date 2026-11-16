@@ -43,8 +43,10 @@ export default function MapaPuntoLocalizacion({
 
     const mapa = L.map(contenedorRef.current, { scrollWheelZoom: false }).setView([40.4168, -3.7038], 11);
     mapaRef.current = mapa;
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      attribution: "&copy; OpenStreetMap contributors",
+    // Mapa base claro y minimalista (CartoDB Positron) para que destaquen pines y capas de rodaje.
+    L.tileLayer("https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png", {
+      attribution: "&copy; <a href='https://www.openstreetmap.org/copyright'>OpenStreetMap</a> contributors &copy; <a href='https://carto.com/attributions'>CARTO</a>",
+      subdomains: "abcd",
       maxZoom: 19,
     }).addTo(mapa);
 

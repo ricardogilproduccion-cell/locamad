@@ -116,8 +116,10 @@ export default function MapaLocalizaciones({
 
     capasRef.current = { zbedep, m30, parques, ruta: L.layerGroup() };
 
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap contributors',
+    // Mapa base claro y minimalista (CartoDB Positron) para que destaquen pines y capas de rodaje.
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
+      subdomains: 'abcd',
       maxZoom: 19,
     }).addTo(map);
 
@@ -185,7 +187,7 @@ export default function MapaLocalizaciones({
       const marker = L.marker([loc.latitud, loc.longitud], {
         icon: L.divIcon({
           className: 'locamad-marker-icon',
-          html: `<span style="position:absolute;left:7px;top:3px;width:19px;height:19px;background:${loc.id === activeId || loc.id === focusedId ? '#b65337' : '#315d48'};border:2px solid white;border-radius:50% 50% 50% 0;transform:rotate(-45deg);box-shadow:0 2px 5px #17201b66"></span>`,
+          html: `<span style="position:absolute;left:7px;top:3px;width:19px;height:19px;background:${loc.id === activeId || loc.id === focusedId ? '#C27A2C' : '#14362B'};border:2px solid white;border-radius:50% 50% 50% 0;transform:rotate(-45deg);box-shadow:0 2px 5px #17201b66"></span>`,
           iconSize: [32, 38],
           iconAnchor: [16, 36],
           popupAnchor: [0, -32],
@@ -211,7 +213,7 @@ export default function MapaLocalizaciones({
       const detailsButton = document.createElement('button');
       detailsButton.type = 'button';
       detailsButton.textContent = 'Ver ficha técnica';
-      detailsButton.style.cssText = 'display:block;margin-top:8px;padding:5px 8px;border:0;background:#315d48;color:white;font-size:11px;font-weight:600;cursor:pointer';
+      detailsButton.style.cssText = 'display:block;margin-top:8px;padding:5px 8px;border:0;background:#14362B;color:white;font-size:11px;font-weight:600;cursor:pointer';
       detailsButton.addEventListener('click', (event) => {
         event.stopPropagation();
         onSelect(loc.id);
