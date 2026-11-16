@@ -38,6 +38,9 @@ import { IdiomaProvider, useIdioma } from "./IdiomaContexto";
 import SunTrack, { SunTrackImpresion } from "./SunTrack";
 import SetPlotter, { SetPlotterImpresion } from "./SetPlotter";
 import VentanaMeteo from "./VentanaMeteo";
+import PanelControlProyecto, { FechaPrevistaRodaje } from "./PanelControlProyecto";
+import { CLASE_ESTADO_PLAZO, ETIQUETA_ESTADO_PLAZO, calcularPlazo, fechaMadridIso, motivoPlazo } from "@/lib/plazos-tramitacion";
+import type { EntradaPresupuesto } from "@/lib/presupuesto-proyecto";
 import { leerPlanta } from "@/lib/set-plotter";
 import {
   ArrowUpRight,
@@ -48,6 +51,7 @@ import {
   CircleCheck,
   ClipboardCopy,
   Calculator,
+  CalendarClock,
   ChevronDown,
   Compass,
   Crosshair,
@@ -502,6 +506,7 @@ function ExploradorInterno({
   const [modalNuevaLocalizacion, setModalNuevaLocalizacion] = useState(false);
   const [modalNuevoProyecto, setModalNuevoProyecto] = useState(false);
   const [modalCalculadora, setModalCalculadora] = useState(false);
+  const [modalPanelProyecto, setModalPanelProyecto] = useState(false);
   const [notificacion, setNotificacion] = useState("");
   const [proyectoActivoId, setProyectoActivoId] = useState("todos");
   const [localizacionesSeleccionadas, setLocalizacionesSeleccionadas] = useState<string[]>([]);
@@ -1238,6 +1243,26 @@ function ExploradorInterno({
 
   const estadoActual = (localizacion: Localizacion) => estadosLocales[localizacion.id] ?? localizacion.estado;
 
+  // Datos de una localización para el control de plazos y presupuesto del proyecto.
+  const entradaPresupuesto = (localizacion: Localizacion): EntradaPresupuesto => {
+    const desglose = parseDesgloseVehiculos(localizacion.desgloseVehiculos);
+    const asignacion =
+      proyectoActivoId === "todos"
+        ? localizacion.asignaciones[0]
+        : localizacion.asignaciones.find((item) => item.proyectoId === proyectoActivoId);
+    return {
+      id: localizacion.id,
+      nombre: localizacion.nombre,
+      estado: estadoActual(localizacion),
+      tipoEspacio: localizacion.tipoEspacio,
+      distritoBarrio: localizacion.distritoBarrio,
+      esZbedepCentro: localizacion.esZbedepCentro,
+      afeccionTrafico: localizacion.afeccionTrafico,
+      metrosReserva: localizacion.metrosLineales ?? (desglose ? calcularMetrosLineales(desglose) : 0),
+      jornadasAsignadas: asignacion?.diasRodajeEstimados ?? null,
+    };
+  };
+
   const cambiarEstado = async (localizacion: Localizacion, nuevoEstado: string) => {
     const anterior = estadoActual(localizacion);
     setMenuEstadoId(null);
@@ -1557,6 +1582,17 @@ function ExploradorInterno({
                     type="button"
                   >
                     <Calculator size={15} className="text-[#14362B]" /> {t("Calculadora Logística")}
+                  </button>
+                  <button
+                    className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F8F8F6]"
+                    onClick={() => {
+                      setMenuBackup(false);
+                      setModalPanelProyecto(true);
+                    }}
+                    role="menuitem"
+                    type="button"
+                  >
+                    <CalendarClock size={15} className="text-[#14362B]" /> {t("Permisos y Presupuesto")}
                   </button>
                   {puedeGestionar && (
                     <button
@@ -2280,6 +2316,21 @@ function ExploradorInterno({
 
                           <div className="mt-2 flex flex-wrap items-center gap-1.5 empty:hidden">
                             <BadgesSemaforo gestion={gestionLocal[localizacion.id]} sinVerificacion />
+                            {(() => {
+                              const g = gestionLocal[localizacion.id];
+                              if (!g?.fechaRodaje) return null;
+                              const plazo = calcularPlazo(motivoPlazo(localizacion, g), g.fechaRodaje, fechaMadridIso());
+                              if (!plazo.limite || (plazo.estado !== "enPlazo" && plazo.estado !== "urgente" && plazo.estado !== "fuera")) return null;
+                              const limite = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${plazo.limite}T12:00:00Z`));
+                              return (
+                                <span
+                                  className={`flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${CLASE_ESTADO_PLAZO[plazo.estado]}`}
+                                  title={t("Fecha límite de presentación en el Ayuntamiento")}
+                                >
+                                  <CalendarClock size={11} /> {t(ETIQUETA_ESTADO_PLAZO[plazo.estado])} · {t("límite")} {limite}
+                                </span>
+                              );
+                            })()}
                             {asignacionActiva && (
                               <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${colorEstadoProyecto(asignacionActiva.estadoScouting)}`}>
                                 {t(estadoProyectoLabel[asignacionActiva.estadoScouting] ?? asignacionActiva.estadoScouting)}
@@ -2682,6 +2733,11 @@ function ExploradorInterno({
                     {t("Tramitación y Permisos Municipales (Madrid)")}
                   </h3>
                   <TramitacionMunicipal localizacion={localizacionActiva} />
+                  <FechaPrevistaRodaje
+                    entrada={entradaPresupuesto(localizacionActiva)}
+                    gestion={gestionLocal[localizacionActiva.id]}
+                    onCambiar={(cambios) => actualizarGestion(localizacionActiva.id, cambios)}
+                  />
                 </section>
 
                 <section className="border-t border-[#F0EEE9] pt-5">
@@ -3220,6 +3276,23 @@ function ExploradorInterno({
             />
           </div>
         </div>
+      )}
+
+      {modalPanelProyecto && (
+        <PanelControlProyecto
+          entradas={localizacionesCatalogo
+            .filter(
+              (localizacion) =>
+                proyectoActivoId === "todos" || localizacion.asignaciones.some((asignacion) => asignacion.proyectoId === proyectoActivoId),
+            )
+            .map(entradaPresupuesto)}
+          gestion={gestionLocal}
+          nombreProyecto={proyectos.find((proyecto) => proyecto.id === proyectoActivoId)?.nombre ?? null}
+          onCambiarGestion={actualizarGestion}
+          onClose={() => setModalPanelProyecto(false)}
+          onNotificar={setNotificacion}
+          proyectoId={proyectoActivoId}
+        />
       )}
 
       {modalComparar &&

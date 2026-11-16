@@ -4,6 +4,17 @@ import React, { useState } from 'react';
 import { createPortal } from 'react-dom';
 import DocumentacionOperativa, { type PestanaDocumento } from './DocumentacionOperativa';
 import type { DatosDocumento } from '@/lib/documentacion-operativa';
+import {
+  SUPLEMENTO_CORTE_DIA_EUR,
+  TARIFA_M_DIA_EUR,
+  TASA_BASE_EXPEDIENTE_EUR,
+  categoriaFiscalPorDistrito,
+  type CategoriaFiscal,
+  type CorteCarril,
+} from '@/lib/tasas-madrid';
+
+// Se reexporta para no cambiar los imports existentes.
+export { categoriaFiscalPorDistrito };
 
 interface Vehiculo {
   id: string;
@@ -34,41 +45,17 @@ interface Alerta {
 
 const GALIBO_MINIMO_M = 3.5;
 
-// Estimación orientativa de tasas municipales (Ordenanza Fiscal, Ayuntamiento de Madrid).
-// Valores orientativos: contrastar con la liquidación oficial antes de presupuestar.
-type CategoriaFiscal = 1 | 2 | 3;
-type CorteCarril = 'ninguno' | 'intermitente' | 'total';
-const TASA_BASE_EXPEDIENTE_EUR = 48;
-const TARIFA_M_DIA_EUR: Record<CategoriaFiscal, number> = { 1: 1.65, 2: 1.2, 3: 0.85 };
+// Las tarifas y el cálculo de tasas viven en lib/tasas-madrid.ts (compartidos con el panel de presupuesto).
 const ETIQUETA_CATEGORIA: Record<CategoriaFiscal, string> = {
   1: 'Categoría 1ª - Centro / Ejes principales',
   2: 'Categoría 2ª - Resto M-30',
   3: 'Categoría 3ª - Exterior M-30',
 };
-// Suplemento orientativo por día de corte (no fijado en la ordenanza consultada: ajustar aquí).
-const SUPLEMENTO_CORTE_DIA_EUR: Record<CorteCarril, number> = { ninguno: 0, intermitente: 40, total: 90 };
 const ETIQUETA_CORTE: Record<CorteCarril, string> = {
   ninguno: 'Sin corte de carril',
   intermitente: 'Corte intermitente de carril',
   total: 'Corte total de carril',
 };
-
-const sinTildes = (texto: string) =>
-  texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-
-export function categoriaFiscalPorDistrito(
-  localizacion: Pick<LocalizacionCalculadora, 'distritoBarrio' | 'esZbedepCentro'>,
-): CategoriaFiscal {
-  const distrito = sinTildes(localizacion.distritoBarrio ?? '');
-  if (
-    localizacion.esZbedepCentro ||
-    /centro|salamanca|chamberi|palacio|embajadores|cortes|justicia|universidad|\bsol\b/.test(distrito)
-  ) {
-    return 1;
-  }
-  if (/arganzuela|retiro|tetuan|chamartin/.test(distrito)) return 2;
-  return 3;
-}
 
 const formatearEuros = (valor: number) =>
   valor.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' });

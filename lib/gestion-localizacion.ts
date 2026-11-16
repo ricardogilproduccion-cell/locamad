@@ -27,6 +27,12 @@ export interface GestionLocalizacion {
   horaLuz?: number;
   // Planta técnica de set (marcadores sobre satélite, mapa o foto), en fracciones del lienzo.
   planta?: PlantaSet;
+  // Control de permisos y presupuesto del proyecto.
+  fechaRodaje?: string;
+  jornadasRodaje?: number;
+  jornadasMontaje?: number;
+  corteTotal?: boolean;
+  parquePatrimonio?: boolean;
 }
 
 export type NivelVerificacion = "estimado" | "visitado" | "verificado";

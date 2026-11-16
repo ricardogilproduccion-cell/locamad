@@ -59,6 +59,10 @@ body {
   display: none;
 }
 
+.locamad-presupuesto-print {
+  display: none;
+}
+
 .locamad-doc-print {
   display: none;
 }
@@ -224,6 +228,65 @@ body {
   }
 
   .locamad-ruta-print tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  /* Control de permisos y presupuesto: solo se imprime esta hoja, en blanco y negro */
+  body:has(.locamad-presupuesto-print) > *:not(.locamad-presupuesto-print) {
+    display: none !important;
+  }
+
+  .locamad-presupuesto-print {
+    position: static !important;
+    display: block !important;
+    width: 100% !important;
+    background: #fff !important;
+    color: #000 !important;
+    font-family: Arial, Helvetica, sans-serif;
+    visibility: visible !important;
+  }
+
+  .locamad-presupuesto-print,
+  .locamad-presupuesto-print * {
+    visibility: visible !important;
+    color: #000 !important;
+    background: transparent !important;
+  }
+
+  .locamad-presupuesto-print h1 {
+    font-size: 16pt;
+    font-weight: 700;
+    border-bottom: 2px solid #000;
+    padding-bottom: 2mm;
+  }
+
+  .locamad-presupuesto-print h2 {
+    margin: 6mm 0 2mm;
+    font-size: 11pt;
+    font-weight: 700;
+  }
+
+  .locamad-presupuesto-sub {
+    margin: 2mm 0 4mm;
+    font-size: 9pt;
+  }
+
+  .locamad-presupuesto-print table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 8.5pt;
+  }
+
+  .locamad-presupuesto-print th,
+  .locamad-presupuesto-print td {
+    padding: 1.5mm 2mm;
+    border: 1px solid #000;
+    text-align: left;
+    vertical-align: top;
+  }
+
+  .locamad-presupuesto-print tr {
     break-inside: avoid;
     page-break-inside: avoid;
   }
