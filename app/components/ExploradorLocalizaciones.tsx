@@ -48,8 +48,11 @@ import {
   Download,
   FolderPlus,
   Droplets,
+  Eye,
   ExternalLink,
   Globe2,
+  ImageOff,
+  Landmark,
   Layers,
   List as ListIcon,
   LogOut,
@@ -62,6 +65,7 @@ import {
   Printer,
   Route,
   Search,
+  ShieldCheck,
   SlidersHorizontal,
   Sun,
   Truck,
@@ -1245,11 +1249,15 @@ export default function ExploradorLocalizaciones({
   ];
 
 
-  const alternarFiltro = (activo: boolean) =>
-    `flex h-9 items-center gap-2 border px-3 text-xs font-medium transition-colors ${
+  // Filtros técnicos agrupados en el desplegable "Filtros avanzados".
+  const filtrosAvanzadosActivos =
+    [logSinZbedep, logGalibo4, logConAgua, potenciaMinima !== "", presetActivo !== null].filter(Boolean).length;
+
+  const chipFiltro = (activo: boolean) =>
+    `flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-[11px] font-semibold transition-colors ${
       activo
-        ? "border-[#315d48] bg-[#e8f0e9] text-[#315d48]"
-        : "border-[#dfe3db] bg-white text-[#667064] hover:border-[#aeb9aa]"
+        ? "border-[#14362B] bg-[#14362B] text-white"
+        : "border-[#E7E5E0] bg-white text-[#4A4842] hover:border-[#14362B]/40"
     }`;
 
   const descargarCsv = () => {
@@ -1605,46 +1613,41 @@ export default function ExploradorLocalizaciones({
       <main className="grid min-h-[calc(100vh-64px-4rem-env(safe-area-inset-bottom,0px))] w-full grid-cols-1 lg:h-[calc(100vh-64px)] lg:min-h-0 lg:grid-cols-[45%_55%]">
         {/* Sección de Catálogo / Filtros: Visible en desktop o si en móvil se pulsa 'Lista' */}
         <section className={`${vistaMovil === "lista" ? "flex" : "hidden lg:flex"} min-h-[500px] flex-col border-r border-[#E7E5E0] bg-[#F8F8F6] lg:h-full lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain`}>
-          <div className="shrink-0 border-b border-[#E7E5E0] px-5 pb-4 pt-6 sm:px-7">
-            <div className="flex items-end justify-between gap-3">
-              <div>
-                <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#728071]">Explorador · Madrid</p>
-                <h1 className="mt-2 text-[26px] font-semibold leading-tight">Localizaciones</h1>
+          <div className="shrink-0 border-b border-[#E7E5E0] bg-[#F8F8F6] px-4 pb-3 pt-4 sm:px-6">
+            {/* Título + barra de métricas compacta en una sola línea */}
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+              <div className="flex items-baseline gap-2">
+                <h1 className="text-xl font-semibold tracking-tight text-[#14362B]">Localizaciones</h1>
+                <span className="font-mono text-xs text-[#8C8A82]">
+                  {ambitoBusqueda === "internet"
+                    ? String(resultadosInternet.length).padStart(2, "0")
+                    : String(filtradas.length).padStart(2, "0")}
+                  /{String(ambitoBusqueda === "internet" ? resultadosInternet.length : localizacionesCatalogo.length).padStart(2, "0")}
+                </span>
               </div>
-              <span className="pb-1 font-mono text-sm text-[#71786f]">
-                {ambitoBusqueda === "internet"
-                  ? String(resultadosInternet.length).padStart(2, "0")
-                  : String(filtradas.length).padStart(2, "0")}{" "}
-                / {String(ambitoBusqueda === "internet" ? resultadosInternet.length : localizacionesCatalogo.length).padStart(2, "0")}
-              </span>
+              <div
+                aria-label="Métricas del catálogo"
+                className="flex items-center divide-x divide-[#E7E5E0] rounded-full border border-[#E7E5E0] bg-white py-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#6B6962]"
+              >
+                <span className="flex items-baseline gap-1 px-2.5">
+                  <b className="font-mono text-xs text-[#14362B]">{localizacionesCatalogo.length}</b> en catálogo
+                </span>
+                <span className="flex items-baseline gap-1 px-2.5">
+                  <b className="font-mono text-xs text-[#A0784A]">{enCentro}</b> ZBEDEP Centro
+                </span>
+                <span className="flex items-baseline gap-1 px-2.5">
+                  <b className="font-mono text-xs text-[#14362B]">{conBase}</b> base de prod.
+                </span>
+              </div>
             </div>
 
-            <div className="mt-4 grid grid-cols-3 divide-x divide-[#e1e4dc] border-y border-[#e1e4dc] py-3">
-              <div className="pr-2">
-                <p className="font-mono text-lg font-semibold">{localizacionesCatalogo.length}</p>
-                <p className="mt-0.5 text-[10px] uppercase tracking-[0.08em] text-[#737a71]">En catálogo</p>
-              </div>
-              <div className="px-3">
-                <p className="font-mono text-lg font-semibold">{enCentro}</p>
-                <p className="mt-0.5 text-[10px] uppercase tracking-[0.08em] text-[#737a71]">ZBEDEP Centro</p>
-              </div>
-              <div className="pl-3">
-                <p className="font-mono text-lg font-semibold">{conBase}</p>
-                <p className="mt-0.5 text-[10px] uppercase tracking-[0.08em] text-[#737a71]">Base de prod.</p>
-              </div>
-            </div>
-
-            {/* Panel de búsqueda con toggle para móvil */}
-            <div
-              aria-label="Buscador global de localizaciones"
-              className="mt-4 border border-[#dfe3db] bg-white p-3.5"
-            >
+            <div aria-label="Buscador global de localizaciones" className="mt-3">
               {/* En escritorio el buscador principal vive en la cabecera; aquí solo se muestra en móvil/tablet. */}
-              <label className="flex h-10 items-center gap-2.5 border border-[#dfe3db] bg-[#fbfcfa] px-3 text-[#7b8179] focus-within:border-[#718a72] md:hidden">
+              <label className="mb-2.5 flex h-10 items-center gap-2.5 rounded-md border border-[#E7E5E0] bg-white px-3 text-[#8C8A82] focus-within:border-[#14362B] md:hidden">
                 <Search aria-hidden="true" size={16} />
                 <input
                   aria-label="Buscar negocios o localizaciones"
-                  className="h-full min-w-0 flex-1 bg-transparent text-sm text-[#20251f] outline-none placeholder:text-[#92988f]"
+                  className="h-full min-w-0 flex-1 bg-transparent text-sm text-[#1F2420] outline-none placeholder:text-[#A09E96]"
                   maxLength={120}
                   onChange={(event) => {
                     setBusqueda(event.target.value);
@@ -1658,14 +1661,41 @@ export default function ExploradorLocalizaciones({
                 />
               </label>
 
-              <div className="mt-2.5 flex flex-col gap-2.5 sm:flex-row md:mt-0">
+              {/* Barra de modo de búsqueda + zona */}
+              <div className="flex flex-wrap items-center gap-2">
+                <fieldset>
+                  <legend className="sr-only">Ámbito de búsqueda</legend>
+                  <div className="flex rounded-full border border-[#E7E5E0] bg-white p-0.5">
+                    {([
+                      ["todo", "Todo"],
+                      ["catalogo", "En catálogo"],
+                      ["internet", "En internet"],
+                    ] as const).map(([ambito, etiqueta]) => (
+                      <button
+                        aria-pressed={ambitoBusqueda === ambito}
+                        className={`h-7 whitespace-nowrap rounded-full px-3 text-[11px] font-semibold transition-colors ${
+                          ambitoBusqueda === ambito
+                            ? "bg-[#14362B] text-white"
+                            : "text-[#6B6962] hover:text-[#14362B]"
+                        }`}
+                        key={ambito}
+                        onClick={() => {
+                          setAmbitoBusqueda(ambito);
+                        }}
+                        type="button"
+                      >
+                        {etiqueta}
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
                 {ambitoBusqueda !== "catalogo" && (
-                  <label className="flex h-9 min-w-0 flex-1 items-center gap-2 border border-[#dfe3db] px-2.5 text-[#687166] focus-within:border-[#718a72]">
-                    <MapPin aria-hidden="true" className="shrink-0" size={14} />
+                  <label className="flex h-8 min-w-[150px] flex-1 items-center gap-1.5 rounded-full border border-[#E7E5E0] bg-white px-3 text-[#6B6962] focus-within:border-[#14362B]">
+                    <MapPin aria-hidden="true" className="shrink-0 text-[#A0784A]" size={13} />
                     <span className="sr-only">Zona de búsqueda en internet</span>
                     <select
                       aria-label="Zona de búsqueda en internet"
-                      className="w-full min-w-0 bg-transparent text-xs text-[#20251f] outline-none"
+                      className="w-full min-w-0 bg-transparent text-[11px] text-[#1F2420] outline-none"
                       onChange={(event) => setZonaId(event.target.value)}
                       value={zonaId}
                     >
@@ -1683,8 +1713,8 @@ export default function ExploradorLocalizaciones({
                     </select>
                   </label>
                 )}
-                <span aria-live="polite" className="flex h-9 shrink-0 items-center gap-1.5 px-2 text-[11px] text-[#687166]">
-                  {buscando && <LoaderCircle className="animate-spin" size={13} />}
+                <span aria-live="polite" className="flex h-8 shrink-0 items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.08em] text-[#8C8A82]">
+                  {buscando && <LoaderCircle className="animate-spin text-[#14362B]" size={12} />}
                   {ambitoBusqueda === "todo"
                     ? "Catálogo + internet"
                     : ambitoBusqueda === "internet"
@@ -1692,47 +1722,122 @@ export default function ExploradorLocalizaciones({
                       : "Catálogo"}
                 </span>
               </div>
+            </div>
 
-              <fieldset className="mt-3">
-                <legend className="sr-only">Ámbito de búsqueda</legend>
-                <div className="grid grid-cols-3 border border-[#e1e4dc]">
-                  {([
-                    ["todo", "Todo"],
-                    ["catalogo", "En catálogo"],
-                    ["internet", "En internet"],
-                  ] as const).map(([ambito, etiqueta]) => (
-                    <button
-                      aria-pressed={ambitoBusqueda === ambito}
-                      className={`min-h-8 border-r border-[#e1e4dc] px-1.5 text-[10px] font-medium last:border-r-0 sm:text-[11px] ${
-                        ambitoBusqueda === ambito
-                          ? "bg-[#e8f0e9] text-[#315d48]"
-                          : "bg-white text-[#667064] hover:bg-[#f5f6f3]"
-                      }`}
-                      key={ambito}
-                      onClick={() => {
-                        setAmbitoBusqueda(ambito);
+            {/* Fila única de filtros rápidos + desplegable de filtros avanzados */}
+            <div className="mt-2.5 flex items-center gap-1.5 overflow-x-auto pb-0.5">
+              <button
+                aria-controls="filtros-avanzados"
+                aria-expanded={mostrarFiltrosMovil}
+                className={`flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[11px] font-semibold transition-colors ${
+                  mostrarFiltrosMovil || filtrosAvanzadosActivos > 0
+                    ? "border-[#14362B] bg-[#14362B] text-white"
+                    : "border-[#E7E5E0] bg-white text-[#2B2F2A] hover:border-[#14362B]"
+                }`}
+                onClick={() => setMostrarFiltrosMovil((abierto) => !abierto)}
+                type="button"
+              >
+                <SlidersHorizontal size={13} />
+                Filtros avanzados{filtrosAvanzadosActivos > 0 ? ` (${filtrosAvanzadosActivos})` : ""}
+                <ChevronDown size={12} className={`transition-transform ${mostrarFiltrosMovil ? "rotate-180" : ""}`} />
+              </button>
+              <span aria-hidden="true" className="mx-0.5 h-4 shrink-0 border-l border-[#E7E5E0]" />
+              <button
+                aria-pressed={soloZbedep}
+                className={chipFiltro(soloZbedep)}
+                onClick={() => {
+                  setSoloZbedep((activo) => !activo);
+                  setLogSinZbedep(false);
+                  setLocalizacionActivaId(null);
+                }}
+                type="button"
+              >
+                <MapPin size={12} /> ZBEDEP Centro
+              </button>
+              <button
+                aria-pressed={soloBase}
+                className={chipFiltro(soloBase)}
+                onClick={() => {
+                  setSoloBase((activo) => !activo);
+                  setLocalizacionActivaId(null);
+                }}
+                type="button"
+              >
+                <Building2 size={12} /> Base prod.
+              </button>
+              {filtrosProduccion.map((filtro) => (
+                <button
+                  aria-pressed={filtroProduccionActivo === filtro.id}
+                  className={chipFiltro(filtroProduccionActivo === filtro.id)}
+                  key={filtro.id}
+                  onClick={() => {
+                    setBusqueda("");
+                    setFiltroProduccionActivo((activo) => activo === filtro.id ? null : filtro.id);
+                    setLocalizacionActivaId(null);
+                  }}
+                  type="button"
+                >
+                  {filtro.etiqueta}
+                </button>
+              ))}
+              {hayFiltrosActivos && (
+                <button
+                  className="flex h-8 shrink-0 items-center gap-1 px-1.5 text-[11px] font-medium text-[#8C8A82] underline-offset-2 transition-colors hover:text-[#14362B] hover:underline"
+                  onClick={limpiarFiltros}
+                  type="button"
+                >
+                  <X size={11} /> Limpiar
+                </button>
+              )}
+            </div>
+
+            {mostrarFiltrosMovil && (
+              <div className="mt-2.5 rounded-xl border border-[#E7E5E0] bg-white p-3" id="filtros-avanzados">
+                <p className="mb-1.5 text-[9px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">Técnicos y logísticos</p>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {filtrosLogisticos
+                    .filter((filtro) => filtro.id !== "base")
+                    .map((filtro) => (
+                      <button
+                        aria-pressed={filtro.activo}
+                        className={chipFiltro(filtro.activo)}
+                        key={filtro.id}
+                        onClick={() => {
+                          filtro.alternar();
+                          setLocalizacionActivaId(null);
+                        }}
+                        type="button"
+                      >
+                        {filtro.etiqueta}
+                      </button>
+                    ))}
+                  <label className="flex h-8 w-[130px] items-center gap-1.5 rounded-full border border-[#E7E5E0] bg-white px-3 text-[#6B6962] focus-within:border-[#14362B]">
+                    <Zap size={12} className="shrink-0 text-[#A0784A]" />
+                    <span className="shrink-0 text-[11px]">Mín.</span>
+                    <input
+                      aria-label="Potencia eléctrica mínima en kilovatios"
+                      className="w-full min-w-0 bg-transparent text-[11px] text-[#1F2420] outline-none placeholder:text-[#A09E96]"
+                      min="0"
+                      onChange={(event) => {
+                        setPotenciaMinima(event.target.value);
+                        setLocalizacionActivaId(null);
                       }}
-                      type="button"
-                    >
-                      {etiqueta}
-                    </button>
-                  ))}
+                      placeholder="kW"
+                      step="1"
+                      type="number"
+                      value={potenciaMinima}
+                    />
+                    <span className="text-[10px] text-[#A09E96]">kW</span>
+                  </label>
                 </div>
-              </fieldset>
-
-              <div className="mt-3">
-                <p className="mb-1.5 text-[10px] font-bold uppercase tracking-[0.12em] text-[#788276]">
-                  Búsqueda rápida por tipología de rodaje
+                <p className="mb-1.5 mt-3 border-t border-[#F0EEE9] pt-2.5 text-[9px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">
+                  Búsqueda por tipología de rodaje
                 </p>
                 <div className="flex flex-wrap gap-1.5">
                   {PRESETS_TIPOLOGIA.map((preset) => (
                     <button
                       aria-pressed={presetActivo === preset.id}
-                      className={`border px-2.5 py-1.5 text-[10px] font-semibold transition-colors ${
-                        presetActivo === preset.id
-                          ? "border-[#315d48] bg-[#315d48] text-white"
-                          : "border-[#dfe3db] bg-white text-[#596158] hover:border-[#9eac9d]"
-                      }`}
+                      className={chipFiltro(presetActivo === preset.id)}
                       key={preset.id}
                       onClick={() => {
                         setBusqueda("");
@@ -1748,115 +1853,7 @@ export default function ExploradorLocalizaciones({
                   ))}
                 </div>
               </div>
-            </div>
-
-            <div className="mt-3">
-              <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.12em] text-[#788276]">
-                Filtros rápidos de rodaje
-              </p>
-              <div className="flex gap-2 overflow-x-auto pb-1">
-                {filtrosProduccion.map((filtro) => (
-                  <button
-                    aria-pressed={filtroProduccionActivo === filtro.id}
-                    className={`shrink-0 border px-2.5 py-1.5 text-[10px] font-semibold transition-colors ${
-                      filtroProduccionActivo === filtro.id
-                        ? "border-[#315d48] bg-[#315d48] text-white"
-                        : "border-[#dfe3db] bg-white text-[#596158] hover:border-[#9eac9d]"
-                    }`}
-                    key={filtro.id}
-                    onClick={() => {
-                      setBusqueda("");
-                      setFiltroProduccionActivo((activo) => activo === filtro.id ? null : filtro.id);
-                      setLocalizacionActivaId(null);
-                    }}
-                    type="button"
-                  >
-                    {filtro.etiqueta}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="mt-3">
-              <div className="mb-2 flex items-center justify-between gap-2">
-                <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#788276]">
-                  Filtros logísticos
-                </p>
-                {hayFiltrosActivos && (
-                  <button
-                    className="flex items-center gap-1 text-[10px] font-medium text-[#8a9188] underline-offset-2 transition-colors hover:text-[#315d48] hover:underline"
-                    onClick={limpiarFiltros}
-                    type="button"
-                  >
-                    <X size={11} /> Limpiar filtros
-                  </button>
-                )}
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {filtrosLogisticos.map((filtro) => (
-                  <button
-                    aria-pressed={filtro.activo}
-                    className={`border px-2.5 py-1.5 text-[10px] font-semibold transition-colors ${
-                      filtro.activo
-                        ? "border-[#315d48] bg-[#315d48] text-white"
-                        : "border-[#dfe3db] bg-white text-[#596158] hover:border-[#9eac9d]"
-                    }`}
-                    key={filtro.id}
-                    onClick={() => {
-                      filtro.alternar();
-                      setLocalizacionActivaId(null);
-                    }}
-                    type="button"
-                  >
-                    {filtro.etiqueta}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="mt-2.5 flex flex-wrap gap-2">
-              <button
-                aria-pressed={soloZbedep}
-                className={alternarFiltro(soloZbedep)}
-                onClick={() => {
-                  setSoloZbedep((activo) => !activo);
-                  setLogSinZbedep(false);
-                  setLocalizacionActivaId(null);
-                }}
-                type="button"
-              >
-                <MapPin size={14} /> ZBEDEP Centro
-              </button>
-              <button
-                aria-pressed={soloBase}
-                className={alternarFiltro(soloBase)}
-                onClick={() => {
-                  setSoloBase((activo) => !activo);
-                  setLocalizacionActivaId(null);
-                }}
-                type="button"
-              >
-                <Building2 size={14} /> Base prod.
-              </button>
-              <label className="flex h-9 min-w-[130px] flex-1 items-center gap-2 border border-[#dfe3db] bg-white px-2.5 text-[#687166] focus-within:border-[#718a72]">
-                <Zap size={14} className="shrink-0 text-[#b68a3a]" />
-                <span className="shrink-0 text-[11px]">Mín.</span>
-                <input
-                  aria-label="Potencia eléctrica mínima en kilovatios"
-                  className="w-full min-w-0 bg-transparent text-xs text-[#20251f] outline-none placeholder:text-[#92988f]"
-                  min="0"
-                  onChange={(event) => {
-                    setPotenciaMinima(event.target.value);
-                    setLocalizacionActivaId(null);
-                  }}
-                  placeholder="kW"
-                  step="1"
-                  type="number"
-                  value={potenciaMinima}
-                />
-                <span className="text-[10px] text-[#92988f]">kW</span>
-              </label>
-            </div>
+            )}
           </div>
 
           <div aria-label="Resultados de localizaciones" className="min-h-[240px] flex-1 overflow-y-auto px-4 py-4 sm:px-5 lg:flex-none lg:overflow-visible lg:pb-24">
@@ -1977,7 +1974,7 @@ export default function ExploradorLocalizaciones({
                   </div>
                 </div>
               ) : (
-                <div className="space-y-2.5">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-1 2xl:grid-cols-2">
                   {filtradas.map((localizacion, index) => {
                     const activa = localizacion.id === localizacionActivaId;
                     const asignacionActiva = proyectoActivoId === "todos"
@@ -1985,16 +1982,23 @@ export default function ExploradorLocalizaciones({
                       : localizacion.asignaciones.find(
                         (asignacion) => asignacion.proyectoId === proyectoActivoId,
                       );
+                    const posicionSeleccion = localizacionesSeleccionadas.indexOf(localizacion.id);
+                    const seleccionada = posicionSeleccion >= 0;
+                    const verificacion =
+                      NIVELES_VERIFICACION.find(
+                        (nivel) => nivel.id === nivelVerificacion(gestionLocal[localizacion.id]?.verificacion),
+                      ) ?? NIVELES_VERIFICACION[0];
+                    const baseCercana = textoBaseCercana(localizacion);
                     return (
                       <article
                         aria-current={activa ? "true" : undefined}
                         aria-label={`Abrir ficha técnica de ${localizacion.nombre}`}
-                        className={`group block w-full cursor-pointer border p-4 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1769aa] ${
+                        className={`group flex w-full cursor-pointer flex-col rounded-2xl border bg-white p-2 text-left transition-all duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14362B] ${
                           activa
-                            ? "border-[#315d48] bg-[#f0f5ef] ring-1 ring-[#315d48]"
+                            ? "border-[#14362B] shadow-md ring-2 ring-[#14362B]/20"
                             : localizacionResaltadaId === localizacion.id
-                              ? "animate-pulse border-[#b65337] bg-[#fff7f2] ring-2 ring-[#b65337]"
-                              : "border-[#e1e4dd] bg-white hover:border-[#9eac9d]"
+                              ? "animate-pulse border-[#C27A2C] ring-2 ring-[#C27A2C]"
+                              : "border-[#E7E5E0] hover:-translate-y-0.5 hover:border-[#D8D5CE] hover:shadow-lg"
                         }`}
                         id={`localizacion-${localizacion.id}`}
                         key={localizacion.id}
@@ -2003,13 +2007,39 @@ export default function ExploradorLocalizaciones({
                         onFocus={() => enfocarLocalizacion(localizacion.id)}
                         tabIndex={0}
                       >
-                        <span className="flex items-start justify-between gap-3">
-                          <span className="flex min-w-0 gap-3">
-                            <span className="mt-2 flex shrink-0 flex-col items-center gap-1">
+                        {/* Fotografía panorámica 16:9 con controles flotantes */}
+                        <div className="relative">
+                          <div className="relative aspect-video overflow-hidden rounded-xl bg-[#EDECE8]">
+                            {localizacion.fotos[0] ? (
+                              <Image
+                                alt={`Foto de portada: ${localizacion.nombre}`}
+                                className="object-cover transition-transform duration-500 ease-out group-hover:scale-105"
+                                fill
+                                sizes="(min-width: 1536px) 22vw, (min-width: 1024px) 42vw, (min-width: 640px) 50vw, 100vw"
+                                src={localizacion.fotos[0]}
+                                unoptimized
+                              />
+                            ) : (
+                              <span className="absolute inset-0 grid place-items-center text-[#A09E96]">
+                                <span className="flex flex-col items-center gap-1.5">
+                                  <ImageOff size={22} strokeWidth={1.5} />
+                                  <span className="text-[10px] font-medium uppercase tracking-[0.14em]">Sin fotografía</span>
+                                </span>
+                              </span>
+                            )}
+                            <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-black/30 to-transparent" />
+                          </div>
+
+                          <label
+                            className={`absolute left-2.5 top-2.5 flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-2.5 shadow-sm backdrop-blur-sm transition-colors ${
+                              seleccionada ? "bg-[#14362B] text-white" : "bg-white/90 text-[#2B2F2A] hover:bg-white"
+                            }`}
+                            onClick={(event) => event.stopPropagation()}
+                          >
                             <input
                               aria-label={`Añadir ${localizacion.nombre} al dossier`}
-                              checked={localizacionesSeleccionadas.includes(localizacion.id)}
-                              className="size-4 shrink-0 accent-[#315d48]"
+                              checked={seleccionada}
+                              className="size-3.5 shrink-0 accent-[#C27A2C]"
                               onChange={(event) => {
                                 setLocalizacionesSeleccionadas((seleccionadas) =>
                                   event.target.checked
@@ -2017,69 +2047,48 @@ export default function ExploradorLocalizaciones({
                                     : seleccionadas.filter((id) => id !== localizacion.id),
                                 );
                               }}
-                              onClick={(event) => event.stopPropagation()}
                               type="checkbox"
                             />
-                            {localizacionesSeleccionadas.includes(localizacion.id) && (
+                            {seleccionada ? (
                               <span
-                                aria-label={`Posición ${localizacionesSeleccionadas.indexOf(localizacion.id) + 1} en el dossier`}
-                                className="bg-[#315d48] px-1 py-px text-[9px] font-bold leading-tight text-white"
+                                aria-label={`Posición ${posicionSeleccion + 1} en el dossier`}
+                                className="text-[11px] font-bold leading-none"
                               >
-                                {localizacionesSeleccionadas.indexOf(localizacion.id) + 1}º
+                                {posicionSeleccion + 1}º
+                              </span>
+                            ) : (
+                              <span className="font-mono text-[10px] font-semibold leading-none text-[#6B6962]">
+                                {String(index + 1).padStart(2, "0")}
                               </span>
                             )}
-                            </span>
-                            <span className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-md bg-[#edf1ea] font-mono text-[11px] font-semibold text-[#4c654b]">
-                              {String(index + 1).padStart(2, "0")}
-                            </span>
-                            {localizacion.fotos[0] && (
-                              <span className="relative mt-0.5 size-16 shrink-0 overflow-hidden border border-[#e1e4dd] bg-[#edf1ea]">
-                                <Image
-                                  alt={`Foto de portada: ${localizacion.nombre}`}
-                                  className="object-cover"
-                                  fill
-                                  sizes="64px"
-                                  src={localizacion.fotos[0]}
-                                  unoptimized
-                                />
-                              </span>
-                            )}
-                            <span className="min-w-0">
-                              <span className="line-clamp-1 block text-sm font-semibold leading-5">{localizacion.nombre}</span>
-                              <span className="mt-1 line-clamp-1 block text-xs text-[#747b72]">
-                                {localizacion.tipoEspacio}{localizacion.estilo ? ` · ${localizacion.estilo}` : ""}
-                              </span>
-                              <span className="mt-1.5 flex items-center gap-1 text-[11px] text-[#858b82]">
-                                <MapPin size={12} />
-                                {localizacion.distritoBarrio || localizacion.municipio} · {localizacion.direccion}
-                              </span>
-                            </span>
-                          </span>
-                          <span className="relative shrink-0">
+                          </label>
+
+                          <span className="absolute right-2.5 top-2.5">
                             {puedeGestionar ? (
                               <button
                                 aria-expanded={menuEstadoId === localizacion.id}
                                 aria-haspopup="menu"
                                 aria-label={`Cambiar estado de ${localizacion.nombre}`}
-                                className={`px-2 py-1 text-[10px] font-semibold ${colorEstadoLocalizacion(estadoActual(localizacion))}`}
+                                className={`flex h-8 items-center gap-1 rounded-full px-3 text-[10px] font-bold shadow-sm ${colorEstadoLocalizacion(estadoActual(localizacion))}`}
                                 onClick={(event) => {
                                   event.stopPropagation();
                                   setMenuEstadoId((abierto) => (abierto === localizacion.id ? null : localizacion.id));
                                 }}
                                 type="button"
                               >
-                                {estadoLabel[estadoActual(localizacion)] ?? estadoActual(localizacion)} ▾
+                                {estadoLabel[estadoActual(localizacion)] ?? estadoActual(localizacion)}
+                                <ChevronDown size={11} />
                               </button>
                             ) : (
-                              <span className={`block px-2 py-1 text-[10px] font-semibold ${colorEstadoLocalizacion(estadoActual(localizacion))}`}>
+                              <span className={`flex h-8 items-center rounded-full px-3 text-[10px] font-bold shadow-sm ${colorEstadoLocalizacion(estadoActual(localizacion))}`}>
                                 {estadoLabel[estadoActual(localizacion)] ?? estadoActual(localizacion)}
                               </span>
                             )}
                             {menuEstadoId === localizacion.id && (
-                              <span className="absolute right-0 top-full z-20 mt-1 flex w-32 flex-col border border-[#dfe3db] bg-white shadow-lg" role="menu">
+                              <span className="absolute right-0 top-full z-20 mt-1.5 flex w-36 flex-col overflow-hidden rounded-lg border border-[#E7E5E0] bg-white py-1 shadow-xl" role="menu">
                                 {estadosEditables.map((opcion) => (
                                   <button
-                                    className={`px-2.5 py-1.5 text-left text-[11px] font-semibold hover:bg-[#f5f6f3] ${colorEstadoLocalizacion(opcion)}`}
+                                    className="flex items-center gap-2 px-3 py-1.5 text-left text-[11px] font-semibold text-[#2B2F2A] hover:bg-[#F8F8F6]"
                                     key={opcion}
                                     onClick={(event) => {
                                       event.stopPropagation();
@@ -2088,63 +2097,104 @@ export default function ExploradorLocalizaciones({
                                     role="menuitem"
                                     type="button"
                                   >
+                                    <span className={`size-2 rounded-full ${colorEstadoLocalizacion(opcion)}`} />
                                     {estadoLabel[opcion]}
+                                    {estadoActual(localizacion) === opcion && <Check className="ml-auto text-[#14362B]" size={12} />}
                                   </button>
                                 ))}
                               </span>
                             )}
                           </span>
-                        </span>
+                        </div>
 
-                        <span className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 border-t border-[#edf0e9] pt-3 sm:grid-cols-4">
-                          <span className="flex items-center gap-1.5 text-[11px] text-[#596158]">
-                            <Zap size={13} className="text-[#b68a3a]" /> {localizacion.potenciaElectricaKw ?? "—"} kW
-                          </span>
-                          <span className="flex items-center gap-1.5 text-[11px] text-[#596158]">
-                            <Truck size={14} className="text-[#697d69]" />
-                            {localizacion.galiboCamionesM != null ? `${localizacion.galiboCamionesM} m gálibo` : "Gálibo —"}
-                          </span>
-                          <span className="flex items-center gap-1.5 text-[11px] text-[#596158]">
-                            <Building2 size={13} className="text-[#697d69]" />
-                            {localizacion.espacioBaseProd ? "Base prod." : "Sin base"}
-                          </span>
-                          <span className="flex items-center gap-1.5 text-[11px] text-[#596158]">
-                            <Check size={13} className="text-[#568365]" />
-                            {localizacion.tomaAgua ? "Agua disp." : "Sin agua"}
-                          </span>
-                          {textoBaseCercana(localizacion) && (
-                            <span className="col-span-2 flex items-center gap-1.5 text-[11px] text-[#596158] sm:col-span-4">
-                              <Route size={13} className="shrink-0 text-[#697d69]" />
-                              <span className="min-w-0 truncate">{textoBaseCercana(localizacion)}</span>
+                        {/* Cuerpo de la tarjeta */}
+                        <div className="flex flex-1 flex-col px-1.5 pt-3">
+                          <h3 className="line-clamp-1 text-[15px] font-semibold leading-5 tracking-tight text-[#1F2420]">
+                            {localizacion.nombre}
+                          </h3>
+                          <p className="mt-0.5 line-clamp-1 text-xs text-[#8C8A82]">
+                            {localizacion.tipoEspacio}{localizacion.estilo ? ` · ${localizacion.estilo}` : ""}
+                          </p>
+                          <p className="mt-1.5 flex min-w-0 items-center gap-1.5 text-[11px] text-[#6B6962]">
+                            <MapPin className="shrink-0 text-[#A0784A]" size={12} />
+                            <span className="truncate font-medium" title={localizacion.direccion}>
+                              {localizacion.distritoBarrio || localizacion.municipio}
                             </span>
-                          )}
-                        </span>
+                            {localizacion.esZbedepCentro && (
+                              <span className="shrink-0 rounded-full border border-[#E9C9B8] bg-[#FBF1EB] px-1.5 py-px text-[9px] font-bold uppercase tracking-[0.06em] text-[#A24E32]">
+                                ZBEDEP
+                              </span>
+                            )}
+                            {localizacion.esZbe && (
+                              <span className="shrink-0 rounded-full border border-[#E8DDB5] bg-[#FAF6E6] px-1.5 py-px text-[9px] font-bold uppercase tracking-[0.06em] text-[#826A2C]">
+                                ZBE
+                              </span>
+                            )}
+                          </p>
 
-                        <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                          {localizacion.esZbedepCentro && <span className="bg-[#f9e9df] px-2 py-1 text-[10px] font-semibold text-[#a24e32]">ZBEDEP Centro</span>}
-                          {localizacion.esZbe && <span className="bg-[#f4f0dc] px-2 py-1 text-[10px] font-semibold text-[#826a2c]">ZBE Madrid</span>}
-                          <BadgesSemaforo gestion={gestionLocal[localizacion.id]} />
-                          {asignacionActiva && (
-                            <span className={`px-2 py-1 text-[10px] font-semibold ${colorEstadoProyecto(asignacionActiva.estadoScouting)}`}>
-                              {estadoProyectoLabel[asignacionActiva.estadoScouting] ?? asignacionActiva.estadoScouting}
+                          <div className="mt-3 flex flex-wrap items-center gap-x-3.5 gap-y-1.5 border-t border-[#F0EEE9] pt-2.5 text-[11px] text-[#4A4842]">
+                            <span className="flex items-center gap-1" title="Potencia eléctrica">
+                              <Zap size={13} className="text-[#C27A2C]" />
+                              <span className="font-mono">{localizacion.potenciaElectricaKw ?? "—"}</span> kW
                             </span>
+                            <span className="flex items-center gap-1" title="Gálibo para camiones">
+                              <Truck size={13} className="text-[#14362B]" />
+                              <span className="font-mono">{localizacion.galiboCamionesM ?? "—"}</span> m
+                            </span>
+                            <span className="flex items-center gap-1" title={localizacion.espacioBaseProd ? "Con base de producción" : "Sin base de producción"}>
+                              <Building2 size={13} className={localizacion.espacioBaseProd ? "text-[#14362B]" : "text-[#BDBAB2]"} />
+                              {localizacion.espacioBaseProd ? "Base" : "Sin base"}
+                            </span>
+                            <span className="flex items-center gap-1" title={localizacion.tomaAgua ? "Toma de agua disponible" : "Sin toma de agua"}>
+                              <Droplets size={13} className={localizacion.tomaAgua ? "text-[#3D6F8A]" : "text-[#BDBAB2]"} />
+                              {localizacion.tomaAgua ? "Agua" : "Sin agua"}
+                            </span>
+                            <span
+                              className={`flex items-center gap-1 rounded-full px-1.5 py-px text-[10px] font-bold ${
+                                verificacion.tono === "neutro" ? "bg-[#F0EEE9] text-[#6B6962]" : clasesTonoSemaforo[verificacion.tono]
+                              }`}
+                              title={verificacion.etiqueta}
+                            >
+                              <ShieldCheck size={12} /> {verificacion.corta}
+                            </span>
+                          </div>
+
+                          {baseCercana && (
+                            <p className="mt-1.5 flex min-w-0 items-center gap-1.5 text-[11px] text-[#6B6962]">
+                              <Route size={12} className="shrink-0 text-[#14362B]" />
+                              <span className="truncate">{baseCercana}</span>
+                            </p>
                           )}
-                          <EnlacesMapa
-                            claseCatastro="text-[10px] font-medium text-[#858b82] underline underline-offset-2 hover:text-[#315d48]"
-                            claseEnlace="inline-flex h-7 items-center gap-1 border border-[#dfe3db] bg-white px-2 text-[10px] font-semibold text-[#315d48] hover:bg-[#f5f6f3]"
-                            lugar={localizacion}
-                            onCatastro={() => setNotificacion("Coordenadas copiadas: pégalas en el buscador del visor del Catastro.")}
-                          />
-                          <button
-                            className="ml-auto flex h-8 items-center gap-2 bg-[#1769aa] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#12558b]"
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              seleccionarLocalizacion(localizacion.id);
-                            }}
-                            type="button"
-                          >
-                            Ver detalles <ArrowUpRight size={14} />
-                          </button>
+
+                          <div className="mt-2 flex flex-wrap items-center gap-1.5 empty:hidden">
+                            <BadgesSemaforo gestion={gestionLocal[localizacion.id]} sinVerificacion />
+                            {asignacionActiva && (
+                              <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${colorEstadoProyecto(asignacionActiva.estadoScouting)}`}>
+                                {estadoProyectoLabel[asignacionActiva.estadoScouting] ?? asignacionActiva.estadoScouting}
+                              </span>
+                            )}
+                          </div>
+
+                          {/* Pie: accesos rápidos a cartografía */}
+                          <div className="mt-auto flex items-center gap-1 border-t border-[#F0EEE9] pb-0.5 pt-2">
+                            <EnlacesMapa
+                              claseCatastro="grid size-8 place-items-center rounded-full text-[#6B6962] transition-colors hover:bg-[#F1F4F1] hover:text-[#14362B]"
+                              claseEnlace="grid size-8 place-items-center rounded-full text-[#6B6962] transition-colors hover:bg-[#F1F4F1] hover:text-[#14362B]"
+                              compacto
+                              lugar={localizacion}
+                              onCatastro={() => setNotificacion("Coordenadas copiadas: pégalas en el buscador del visor del Catastro.")}
+                            />
+                            <button
+                              className="ml-auto flex h-8 items-center gap-1 rounded-full px-3 text-xs font-semibold text-[#14362B] transition-colors hover:bg-[#F1F4F1]"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                seleccionarLocalizacion(localizacion.id);
+                              }}
+                              type="button"
+                            >
+                              Ver ficha <ArrowUpRight size={14} />
+                            </button>
+                          </div>
                         </div>
                       </article>
                     );
@@ -3145,20 +3195,26 @@ function CarruselFotos({ fotos, nombre }: { fotos: string[]; nombre: string }) {
   );
 }
 
-function BadgesSemaforo({ gestion }: { gestion: Partial<GestionLocalizacion> | undefined }) {
+function BadgesSemaforo({
+  gestion,
+  sinVerificacion = false,
+}: {
+  gestion: Partial<GestionLocalizacion> | undefined;
+  sinVerificacion?: boolean;
+}) {
   const verificacion = NIVELES_VERIFICACION.find((nivel) => nivel.id === nivelVerificacion(gestion?.verificacion)) ?? NIVELES_VERIFICACION[0];
   const sonido = OPCIONES_SONIDO.find((opcion) => opcion.id === gestion?.sonido);
   const epoca = OPCIONES_EPOCA.find((opcion) => opcion.id === gestion?.epoca);
   return (
     <>
-      <span
+      {!sinVerificacion && <span
         className={`px-2 py-1 text-[10px] font-bold tracking-wide ${
           verificacion.tono === "neutro" ? "bg-[#eceee9] text-[#5d675b]" : clasesTonoSemaforo[verificacion.tono]
         }`}
         title={verificacion.etiqueta}
       >
         {verificacion.corta}
-      </span>
+      </span>}
       {gestion?.estimado && verificacion.id !== "estimado" && (
         <span className="bg-[#fbf0d2] px-2 py-1 text-[10px] font-semibold text-[#8a6410]" title="Gálibo, potencia y base inferidos del tipo de lugar">
           {ETIQUETA_ESTIMADO}
@@ -3212,12 +3268,15 @@ function SemaforoSelector<T extends string>({
 function EnlacesMapa({
   lugar,
   incluirMaps = true,
+  compacto = false,
   claseEnlace,
   claseCatastro,
   onCatastro,
 }: {
   lugar: { nombre: string; direccion: string; municipio?: string | null; latitud: number; longitud: number };
   incluirMaps?: boolean;
+  /** Muestra solo iconos (con etiqueta accesible) en lugar de texto. */
+  compacto?: boolean;
   claseEnlace: string;
   claseCatastro: string;
   onCatastro: () => void;
@@ -3231,8 +3290,9 @@ function EnlacesMapa({
           onClick={(event) => event.stopPropagation()}
           rel="noreferrer"
           target="_blank"
+          title="Abrir en Google Maps"
         >
-          Maps
+          {compacto ? <><MapIcon aria-hidden="true" size={15} /><span className="sr-only">Maps</span></> : "Maps"}
         </a>
       )}
       <a
@@ -3243,7 +3303,7 @@ function EnlacesMapa({
         target="_blank"
         title="Street View (tiro de cámara): aceras, arbolado, bolardos y gálibos"
       >
-        Street View
+        {compacto ? <><Eye aria-hidden="true" size={15} /><span className="sr-only">Street View</span></> : "Street View"}
       </a>
       <a
         className={claseCatastro}
@@ -3256,7 +3316,7 @@ function EnlacesMapa({
         target="_blank"
         title="Abre el visor del Catastro y copia las coordenadas para localizar la parcela"
       >
-        Sede del Catastro
+        {compacto ? <><Landmark aria-hidden="true" size={15} /><span className="sr-only">Sede del Catastro</span></> : "Sede del Catastro"}
       </a>
     </>
   );
