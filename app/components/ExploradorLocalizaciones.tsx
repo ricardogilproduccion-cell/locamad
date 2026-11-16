@@ -40,6 +40,9 @@ import { ToastProvider, useToast } from "./ToastContext";
 import { useTemaOscuro } from "./TemaContexto";
 import { useVistaPantalla } from "./useVistaPantalla";
 import CapturaRapida from "./CapturaRapida";
+import { CLAVE_FIRMAS_SUPABASE, useSupabaseSync, type RegistroSync } from "./useSupabaseSync";
+import { supabaseConfigurado } from "@/lib/supabase";
+import { datosDesdeFila, esFotoSincronizable, localizacionAFila, localizacionDesdeFila, type FilaLocation } from "@/lib/supabase-mapeo";
 import SunTrack, { SunTrackImpresion } from "./SunTrack";
 import SetPlotter, { SetPlotterImpresion } from "./SetPlotter";
 import VentanaMeteo from "./VentanaMeteo";
@@ -55,6 +58,9 @@ import {
   Check,
   ClipboardCopy,
   Calculator,
+  Cloud,
+  CloudOff,
+  CloudUpload,
   Columns2,
   LayoutGrid,
   CalendarClock,
@@ -618,6 +624,99 @@ function ExploradorInterno({
     }
   }, [almacenCargado, asignacionesLocales, edicionesLocales, estadosLocales, gestionLocal, notasJefatura, localizacionesNuevas, localizacionesSeleccionadas, presupuestosPrevistos, proyectosLocales, setNotificacion]);
 
+  // ---------- Supabase: catálogo compartido en tiempo real (si no está configurado, no hace nada) ----------
+  // Se sincronizan las localizaciones con cambios o altas locales; el resto sigue viniendo de la base de datos principal.
+  const registrosSync = useMemo<RegistroSync[]>(() => {
+    if (!supabaseConfigurado) return [];
+    const ids = new Set<string>([
+      ...Object.keys(edicionesLocales),
+      ...Object.keys(gestionLocal),
+      ...Object.keys(estadosLocales),
+      ...Object.keys(notasJefatura),
+      ...localizacionesNuevas.map((localizacion) => localizacion.id),
+    ]);
+    const salida: RegistroSync[] = [];
+    for (const id of ids) {
+      const localizacion = localizacionesCatalogo.find((item) => item.id === id);
+      if (!localizacion) continue;
+      salida.push({
+        id,
+        fila: localizacionAFila(localizacion, gestionLocal[id], estadosLocales[id] ?? localizacion.estado, notasJefatura[id]),
+      });
+    }
+    return salida;
+  }, [edicionesLocales, estadosLocales, gestionLocal, localizacionesCatalogo, localizacionesNuevas, notasJefatura]);
+
+  const aplicarFilasRemotas = (filas: FilaLocation[]) => {
+    for (const fila of filas) {
+      const { ficha, gestion, estado, notas } = datosDesdeFila(fila);
+      const id = fila.id;
+      const base = localizaciones.find((localizacion) => localizacion.id === id);
+
+      if (base) {
+        // Las fotos sin URL remota (rutas locales del servidor) se conservan junto a las de Storage.
+        const fotosLocales = base.fotos.filter((foto) => !esFotoSincronizable(foto));
+        setEdicionesLocales((actuales) => ({
+          ...actuales,
+          [id]: {
+            ...actuales[id],
+            ...ficha,
+            fotos: fila.photos.length > 0 ? [...fila.photos, ...fotosLocales] : (actuales[id]?.fotos ?? base.fotos),
+          },
+        }));
+      } else {
+        const proyectoValido = fila.project_id !== null && proyectos.some((proyecto) => proyecto.id === fila.project_id);
+        setLocalizacionesNuevas((actuales) => {
+          const previa = actuales.find((localizacion) => localizacion.id === id);
+          const nueva = { ...localizacionDesdeFila(fila), ...(previa ? { asignaciones: previa.asignaciones } : {}) };
+          return previa ? actuales.map((localizacion) => (localizacion.id === id ? nueva : localizacion)) : [nueva, ...actuales];
+        });
+        setEdicionesLocales((actuales) => ({ ...actuales, [id]: { ...actuales[id], ...ficha } }));
+        if (proyectoValido) {
+          setAsignacionesLocales((actuales) => (actuales[id] ? actuales : { ...actuales, [id]: [fila.project_id as string] }));
+        }
+      }
+      setGestionLocal((actuales) => ({ ...actuales, [id]: { ...actuales[id], ...gestion } }));
+      setEstadosLocales((actuales) => ({ ...actuales, [id]: estado }));
+      setNotasJefatura((actuales) => ({ ...actuales, [id]: notas }));
+    }
+  };
+
+  const eliminarFilaRemota = (id: string) => {
+    const sin = <T,>(registro: Record<string, T>) => {
+      const copia = { ...registro };
+      delete copia[id];
+      return copia;
+    };
+    setLocalizacionesNuevas((actuales) => actuales.filter((localizacion) => localizacion.id !== id));
+    setEdicionesLocales(sin);
+    setGestionLocal(sin);
+    setEstadosLocales(sin);
+    setNotasJefatura(sin);
+    setAsignacionesLocales(sin);
+    setLocalizacionActivaId((activa) => (activa === id ? null : activa));
+  };
+
+  // Las fotos base64 se suben a Storage y se sustituyen por su URL pública (ahorra además espacio en localStorage).
+  const sustituirFotosSubidas = (id: string, urls: string[]) => {
+    const localizacion = localizacionesCatalogo.find((item) => item.id === id);
+    if (!localizacion) return;
+    setEdicionesLocales((actuales) => {
+      const actuales_fotos = actuales[id]?.fotos ?? localizacion.fotos;
+      return { ...actuales, [id]: { ...actuales[id], fotos: [...urls, ...actuales_fotos.filter((foto) => !esFotoSincronizable(foto))] } };
+    });
+  };
+
+  const sincronizacion = useSupabaseSync({
+    activo: almacenCargado,
+    puedeEscribir: puedeGestionar,
+    registros: registrosSync,
+    alRecibir: aplicarFilasRemotas,
+    alEliminar: eliminarFilaRemota,
+    alSubirFotos: sustituirFotosSubidas,
+    avisar,
+  });
+
   // Descarta de la selección restaurada las localizaciones que ya no existen en el catálogo.
   useEffect(() => {
     if (!almacenCargado) return;
@@ -756,6 +855,7 @@ function ExploradorInterno({
     try {
       window.localStorage.removeItem(CLAVE_ALMACEN);
       window.localStorage.removeItem(CLAVE_PRESUPUESTO_ANTIGUA);
+      window.localStorage.removeItem(CLAVE_FIRMAS_SUPABASE);
     } catch {
       // Se ignora.
     }
@@ -1364,6 +1464,12 @@ function ExploradorInterno({
     setMenuEstadoId(null);
     if (nuevoEstado === anterior) return;
     setEstadosLocales((actuales) => ({ ...actuales, [localizacion.id]: nuevoEstado }));
+    // Las localizaciones que solo existen en este navegador o en Supabase (altas sin conexión o de otro
+    // dispositivo) no están en la base de datos principal: su estado se guarda en local y se sincroniza.
+    const soloLocalOSupabase =
+      localizacion.id.startsWith("local-") ||
+      (supabaseConfigurado && !localizaciones.some((item) => item.id === localizacion.id));
+    if (soloLocalOSupabase) return;
     const resultado = await actualizarEstadoLocalizacion(localizacion.id, nuevoEstado);
     if (resultado.status === "error") {
       setEstadosLocales((actuales) => ({ ...actuales, [localizacion.id]: anterior }));
@@ -1807,6 +1913,44 @@ function ExploradorInterno({
               </>
             )}
           </div>
+          {supabaseConfigurado && (
+            <button
+              aria-live="polite"
+              className={`hidden h-10 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[11px] font-semibold transition-all duration-200 md:flex ${
+                sincronizacion.estado === "sin-conexion"
+                  ? "border-[#EBD3AE] bg-[#FBF3E6] text-[#7A4E14]"
+                  : "border-[#E7E5E0] bg-white text-[#6B6962]"
+              }`}
+              onClick={sincronizacion.reintentar}
+              title={
+                sincronizacion.estado === "sin-conexion"
+                  ? t("Sin conexión con Supabase: los cambios se guardan en este navegador y se reenviarán solos (clic para reintentar).")
+                  : sincronizacion.estado === "solo-lectura"
+                    ? t("Catálogo en tiempo real en modo solo lectura: inicia sesión con un rol de gestión para enviar cambios.")
+                    : t("Catálogo sincronizado en tiempo real con Supabase.")
+              }
+              type="button"
+            >
+              {sincronizacion.estado === "sin-conexion" ? (
+                <CloudOff size={15} />
+              ) : sincronizacion.subiendo || sincronizacion.estado === "conectando" ? (
+                <CloudUpload className="animate-pulse text-[#14362B]" size={15} />
+              ) : (
+                <Cloud className="text-[#14362B]" size={15} />
+              )}
+              <span className="hidden 2xl:inline">
+                {sincronizacion.estado === "sin-conexion"
+                  ? t("Sin conexión")
+                  : sincronizacion.estado === "solo-lectura"
+                    ? t("Solo lectura")
+                    : sincronizacion.subiendo
+                      ? t("Sincronizando...")
+                      : sincronizacion.estado === "conectando"
+                        ? t("Conectando...")
+                        : t("Sincronizado")}
+              </span>
+            </button>
+          )}
           <div aria-label={t("Vista")} className="hidden h-10 shrink-0 items-center rounded-full border border-[#E7E5E0] bg-white p-0.5 md:flex" role="group">
             {([
               ["dividida", "Dividida", Columns2],
