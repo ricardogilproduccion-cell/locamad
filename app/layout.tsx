@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import "./tema-oscuro.css";
+import RegistroServiceWorker from "./components/RegistroServiceWorker";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -16,12 +17,16 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "LocaMad | Localizaciones de rodaje",
   description: "Catálogo y mapa logístico de localizaciones para rodajes en Madrid.",
+  applicationName: "LocaMAD",
+  appleWebApp: { capable: true, title: "LocaMAD", statusBarStyle: "default" },
+  formatDetection: { telephone: false },
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
+  themeColor: "#14362B",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -39,7 +44,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           }}
         />
       </head>
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col">
+        {children}
+        <RegistroServiceWorker />
+      </body>
     </html>
   );
 }

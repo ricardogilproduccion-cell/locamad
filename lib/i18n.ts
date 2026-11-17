@@ -486,6 +486,7 @@ export const DICCIONARIO_EN: Record<string, string> = {
   "Foto subida a Supabase Storage.": "Photo uploaded to Supabase Storage.",
   "Sin conexión con Supabase: los cambios se guardan en este navegador y se enviarán al recuperarla.": "No connection to Supabase: changes are saved in this browser and will be sent once it is back.",
   "Conexión recuperada: cambios sincronizados.": "Connection restored: changes synced.",
+  "Modo Offline · Guardando en local": "Offline Mode · Saving locally",
   // Sun Track
   "Orientación y Luz Solar": "Orientation & Sunlight",
   "Sun Track · Madrid, hoy": "Sun Track · Madrid, today",

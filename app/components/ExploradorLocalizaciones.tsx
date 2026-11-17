@@ -39,6 +39,8 @@ import { IdiomaProvider, useIdioma } from "./IdiomaContexto";
 import { ToastProvider, useToast } from "./ToastContext";
 import { useTemaOscuro } from "./TemaContexto";
 import { useVistaPantalla } from "./useVistaPantalla";
+import { useEnLinea } from "./useEnLinea";
+import { limpiarPaginasOffline } from "./RegistroServiceWorker";
 import CapturaRapida from "./CapturaRapida";
 import { CLAVE_FIRMAS_SUPABASE, useSupabaseSync, type RegistroSync } from "./useSupabaseSync";
 import { supabaseConfigurado } from "@/lib/supabase";
@@ -81,6 +83,7 @@ import {
   FileText,
   Megaphone,
   Mail,
+  WifiOff,
   Moon,
   Map as MapIcon,
   MapPin,
@@ -537,6 +540,7 @@ function ExploradorInterno({
   const [modalPanelProyecto, setModalPanelProyecto] = useState(false);
   const [capturaRapida, setCapturaRapida] = useState(false);
   const { vista, fijarVista } = useVistaPantalla();
+  const enLinea = useEnLinea();
   const atajoBuscador = useSyncExternalStore(sinSuscripcion, etiquetaAtajoCliente, etiquetaAtajoServidor);
   const buscadorCabeceraRef = useRef<HTMLInputElement | null>(null);
   const buscadorPanelRef = useRef<HTMLInputElement | null>(null);
@@ -1951,6 +1955,17 @@ function ExploradorInterno({
               </span>
             </button>
           )}
+          {!enLinea && (
+            <span
+              aria-label={t("Modo Offline · Guardando en local")}
+              className="flex h-10 shrink-0 items-center gap-1.5 rounded-full border border-[#EBD3AE] bg-[#FBF3E6] px-3 text-[11px] font-semibold text-[#7A4E14]"
+              role="status"
+              title={t("Modo Offline · Guardando en local")}
+            >
+              <WifiOff aria-hidden="true" size={15} />
+              <span className="hidden xl:inline">{t("Modo Offline · Guardando en local")}</span>
+            </span>
+          )}
           <div aria-label={t("Vista")} className="hidden h-10 shrink-0 items-center rounded-full border border-[#E7E5E0] bg-white p-0.5 md:flex" role="group">
             {([
               ["dividida", "Dividida", Columns2],
@@ -2008,7 +2023,10 @@ function ExploradorInterno({
             <button
               aria-label={t("Cerrar sesión")}
               className="grid size-10 place-items-center rounded-md border border-[#E7E5E0] text-[#5E5C55] transition-colors hover:bg-[#F8F8F6]"
-              onClick={() => void signOut({ callbackUrl: "/login" })}
+              onClick={() => {
+                limpiarPaginasOffline();
+                void signOut({ callbackUrl: "/login" });
+              }}
               title={t("Cerrar sesión")}
               type="button"
             >

@@ -10,7 +10,8 @@
     "tema:generar": "node scripts/generar-tema-oscuro.mjs",
     "seed:auth": "tsx prisma/seed-auth.ts",
     "seed:projects": "tsx prisma/seed-projects.ts",
-    "postinstall": "prisma skills sync || exit 0"
+    "postinstall": "prisma skills sync || exit 0",
+    "postbuild": "node scripts/generar-sw.mjs"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",
@@ -37,13 +38,21 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@types/suncalc": "^1.9.2",
+    "esbuild": "^0.28.2",
     "eslint": "^9",
     "eslint-config-next": "16.4.5",
     "prisma": "^6.19.3",
     "tailwindcss": "^4",
     "ts-node": "^10.9.2",
     "tsx": "^4.23.15",
-    "typescript": "^5"
+    "typescript": "^5",
+    "workbox-build": "^7.4.1",
+    "workbox-cacheable-response": "^7.4.1",
+    "workbox-core": "^7.4.1",
+    "workbox-expiration": "^7.4.1",
+    "workbox-precaching": "^7.4.1",
+    "workbox-routing": "^7.4.1",
+    "workbox-strategies": "^7.4.1"
   },
   "prisma": {
     "seed": "npx tsx prisma/seed.ts"
