@@ -4,10 +4,10 @@ import { PrismaClient, RolUsuario } from "@prisma/client";
 const prisma = new PrismaClient();
 
 async function main() {
-  const password = process.env.LOCAMAD_DEMO_PASSWORD ??
-    (process.env.NODE_ENV === "production" ? "" : "LocamadDemo2026!");
+  // Sin valor por defecto: una contraseña escrita en el código acabaría publicada con el repositorio.
+  const password = process.env.LOCAMAD_DEMO_PASSWORD ?? "";
   if (password.length < 12) {
-    throw new Error("LOCAMAD_DEMO_PASSWORD debe tener al menos 12 caracteres.");
+    throw new Error("Define LOCAMAD_DEMO_PASSWORD (mínimo 12 caracteres). No se ha cambiado ningún usuario.");
   }
 
   const passwordHash = await hash(password, 12);
