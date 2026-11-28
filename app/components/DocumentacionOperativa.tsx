@@ -202,7 +202,7 @@ export default function DocumentacionOperativa({
   const cambiar = <K extends keyof ExtrasDocumento>(campo: K, valor: ExtrasDocumento[K]) =>
     setExtras((actual) => ({ ...actual, [campo]: valor }));
 
-  const campo = "mt-1 h-9 w-full border border-[#dfe3db] bg-white px-2.5 text-sm text-[#20251f] outline-none focus:border-[#718a72]";
+  const campo = "mt-1 h-9 w-full border border-[#dfe3db] bg-white px-2.5 text-sm text-[#111111] outline-none focus:border-[#718a72]";
   const etiqueta = "block text-[10px] font-bold uppercase tracking-[0.08em] text-[#71806f]";
   const esperandoEntorno = pestana === "orden" && entorno.estado === "cargando";
 
@@ -216,13 +216,13 @@ export default function DocumentacionOperativa({
         role="dialog"
       >
         <div
-          className="flex h-full max-h-[100dvh] w-full max-w-5xl flex-col overflow-hidden bg-[#f8f9f6] shadow-2xl sm:h-auto sm:max-h-[94dvh]"
+          className="flex h-full max-h-[100dvh] w-full max-w-5xl flex-col overflow-hidden bg-[#f8f9f6] shadow-xl sm:h-auto sm:max-h-[94dvh]"
           onClick={(event) => event.stopPropagation()}
         >
           <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#dfe3db] bg-white px-4 py-3 sm:px-6">
             <div className="min-w-0">
               <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#728071]">Documentación operativa de rodaje</p>
-              <h2 className="truncate text-lg font-semibold text-[#20251f]">{datos.nombre}</h2>
+              <h2 className="truncate text-lg font-semibold text-[#111111]">{datos.nombre}</h2>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <button className="flex h-9 items-center gap-1.5 border border-[#315d48] bg-white px-3 text-xs font-semibold text-[#315d48] hover:bg-[#f5f6f3] disabled:opacity-50" disabled={esperandoEntorno} onClick={() => void copiar()} type="button">

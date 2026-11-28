@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import "./tema-oscuro.css";
+import "./dossier-editorial.css";
 import RegistroServiceWorker from "./components/RegistroServiceWorker";
 
 const geistSans = Geist({

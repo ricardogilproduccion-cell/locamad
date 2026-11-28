@@ -101,7 +101,7 @@ function ToastItem({ toast, onCerrar }: { toast: Toast; onCerrar: (id: number) =
       <p className="min-w-0 flex-1 break-words font-medium leading-5">{t(toast.mensaje)}</p>
       <button
         aria-label={t("Cerrar notificación")}
-        className="-mr-1 grid size-6 shrink-0 place-items-center rounded-full text-[#8C8A82] transition-all duration-200 hover:bg-[#F1F0EC] hover:text-[#1F2420]"
+        className="-mr-1 grid size-6 shrink-0 place-items-center rounded-full text-[#8C8A82] transition-all duration-200 hover:bg-[#F1F0EC] hover:text-[#111111]"
         onClick={() => onCerrar(toast.id)}
         type="button"
       >

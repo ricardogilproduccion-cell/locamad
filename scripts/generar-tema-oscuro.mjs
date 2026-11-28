@@ -1,5 +1,5 @@
 /**
- * Genera app/tema-oscuro.css ("Verde Noche Profundo") a partir de los colores que usan las clases
+ * Genera app/tema-oscuro.css ("Sala Oscura (negro tinta)") a partir de los colores que usan las clases
  * Tailwind del proyecto. Recorre app/ y lib/, localiza utilidades de color con valor arbitrario
  * (bg-[#F8F8F6], text-[#1F2420], border-[#E7E5E0]/50, hover:bg-[#F1F4F1]...) y emite una regla
  * equivalente bajo html[data-theme="dark"], solo para pantalla (la impresión sigue en claro).
@@ -14,17 +14,17 @@ const RAIZ = fileURLToPath(new URL("..", import.meta.url));
 const SALIDA = join(RAIZ, "app", "tema-oscuro.css");
 
 // ---------- Paleta de destino ----------
-const PAGINA = "#0B1F17";
-const TARJETA = "#132A22";
-const ELEVADO = "#17332A";
-const ELEVADO_2 = "#1B382E";
-const BORDE = "#1F3D32";
-const BORDE_SUAVE = "#183328";
-const BORDE_FUERTE = "#2A4D3F";
-const ACENTO = "#2F7A5A";
-const ACENTO_OSCURO = "#256A4C";
-const ACENTO_LINEA = "#4FA57F";
-const TEXTO_ACENTO = "#7FD0A8";
+const PAGINA = "#0D0D0C";
+const TARJETA = "#161614";
+const ELEVADO = "#1B1B19";
+const ELEVADO_2 = "#20201E";
+const BORDE = "#262321";
+const BORDE_SUAVE = "#1F1D1C";
+const BORDE_FUERTE = "#292524";
+const ACENTO = "#2A8F68";
+const ACENTO_OSCURO = "#237A58";
+const ACENTO_LINEA = "#46B58A";
+const TEXTO_ACENTO = "#7FDDB3";
 
 const MARCA = new Set(["#14362b", "#0e271f", "#183d32", "#315d48", "#244b39", "#1f4a3a", "#285c3e", "#2c6b44"]);
 
@@ -68,6 +68,8 @@ function mapear(util, hexOriginal) {
   const esMarca = MARCA.has(hex);
 
   if (util === "bg") {
+    if (hex === "#f4f1ea") return PAGINA;
+    if (hex === "#fbf9f6") return TARJETA;
     if (esMarca) return hex === "#0e271f" ? ACENTO_OSCURO : ACENTO;
     if (l >= 0.99) return TARJETA;
     if (l >= 0.965 && neutro) return PAGINA;
@@ -80,10 +82,10 @@ function mapear(util, hexOriginal) {
     if (l >= 0.9) return null; // blanco sobre fondos de color: se mantiene
     if (esMarca) return TEXTO_ACENTO;
     if (neutro) {
-      if (l < 0.2) return "#E8F0EC";
-      if (l < 0.35) return "#CBD6D0";
-      if (l < 0.5) return "#A8B8AF";
-      return "#8DA195";
+      if (l < 0.2) return "#F4F1EA";
+      if (l < 0.35) return "#D9D5CB";
+      if (l < 0.5) return "#B0AB9F";
+      return "#8F8A7F";
     }
     if (l < 0.55) return deHsl(h, Math.min(0.65, Math.max(0.35, s)), 0.72);
     return null;
@@ -94,7 +96,7 @@ function mapear(util, hexOriginal) {
       if (l >= 0.92) return BORDE_SUAVE;
       if (l >= 0.86) return BORDE;
       if (l >= 0.78) return BORDE_FUERTE;
-      if (l >= 0.55) return "#3A5E4F";
+      if (l >= 0.55) return "#3A3633";
       return null; // bordes oscuros (escala del mapa, etc.)
     }
     if (l >= 0.7) return deHsl(h, Math.min(0.4, s * 0.5), 0.27);

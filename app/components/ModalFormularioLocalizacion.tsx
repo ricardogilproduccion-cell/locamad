@@ -6,7 +6,9 @@ import Image from "next/image";
 import {
   Building2,
   Droplets,
+  ExternalLink,
   ImagePlus,
+  Link2,
   LoaderCircle,
   MapPin,
   PackageOpen,
@@ -21,13 +23,18 @@ import {
 import type { CoordenadasPunto } from "./MapaPuntoLocalizacion";
 import type { Localizacion, ProyectoCatalogo } from "./ExploradorLocalizaciones";
 import { categoriaFiscalPorDistrito } from "./CalculadoraLogistica";
-import { detectarZbedepCentro } from "@/lib/zbedep";
+import { evaluarNormativaMadrid } from "@/lib/madridNormativa";
+import { useIdioma } from "./IdiomaContexto";
+import TarjetaNormativaMadrid from "./TarjetaNormativaMadrid";
+import FotosDesdeInternet, { usePegarImagen } from "./FotosDesdeInternet";
+import { verificarUrlImagen } from "@/lib/fotos-url";
 import { buscarDuplicados, type CandidataDuplicado } from "@/lib/duplicados";
 import {
   URL_VISOR_CATASTRO,
   direccionDesdeNominatim,
   esEnlaceCortoMaps,
   extraerCoordenadas,
+  urlGoogleMaps,
   urlStreetView,
 } from "@/lib/direccion";
 import {
@@ -233,6 +240,7 @@ export default function ModalFormularioLocalizacion({
 }) {
   const base = inicial?.localizacion;
   const gestionInicial = inicial?.gestion ?? {};
+  const { t } = useIdioma();
 
   // --- Ubicación
   const [consulta, setConsulta] = useState("");
@@ -245,12 +253,31 @@ export default function ModalFormularioLocalizacion({
   const [coordenadas, setCoordenadas] = useState<CoordenadasPunto | null>(
     base ? { latitud: base.latitud, longitud: base.longitud } : null,
   );
-  const [zbedep, setZbedep] = useState(base?.esZbedepCentro ?? false);
+  // ZBEDEP se deduce solo de la ubicación (coordenadas, distrito y dirección); el usuario puede fijarla a mano.
+  const [zbedepManual, setZbedepManual] = useState<boolean | null>(() => {
+    if (!base) return null;
+    const automatica = evaluarNormativaMadrid(base.latitud, base.longitud, base.distritoBarrio ?? undefined, base.direccion).enZbedep;
+    // En una edición, solo se conserva la marca guardada si el usuario la había corregido respecto a la detección.
+    return base.esZbedepCentro !== automatica ? base.esZbedepCentro : null;
+  });
   const [categoria, setCategoria] = useState<CategoriaFiscal>(
     gestionInicial.categoriaFiscal ??
       (base ? categoriaFiscalPorDistrito({ distritoBarrio: base.distritoBarrio, esZbedepCentro: base.esZbedepCentro }) : 2),
   );
   const [aviso, setAviso] = useState("");
+
+  // Diagnóstico normativo en vivo: se recalcula al cambiar coordenadas, pin, distrito o dirección.
+  const normativa = useMemo(
+    () => (coordenadas ? evaluarNormativaMadrid(coordenadas.latitud, coordenadas.longitud, distrito, direccion) : null),
+    [coordenadas, direccion, distrito],
+  );
+  const zbedep = zbedepManual ?? normativa?.enZbedep ?? false;
+  const etiquetaZbedep = normativa?.enZbedepCentro
+    ? "ZBEDEP Distrito Centro"
+    : normativa?.enZbedepPlazaEliptica
+      ? "ZBEDEP Plaza Elíptica"
+      : "ZBEDEP";
+  const setZbedep = setZbedepManual;
 
   // --- Sección A
   const [pestana, setPestana] = useState<"A" | "B" | "C">("A");
@@ -274,7 +301,6 @@ export default function ModalFormularioLocalizacion({
 
   // --- Sección C
   const [fotos, setFotos] = useState<string[]>((base?.fotos ?? []).filter((foto) => !esPlaceholder(foto)));
-  const [urlFoto, setUrlFoto] = useState("");
   const [procesandoFotos, setProcesandoFotos] = useState(false);
   const [arrastrando, setArrastrando] = useState(false);
   const [contacto, setContacto] = useState(gestionInicial.contacto ?? "");
@@ -297,14 +323,12 @@ export default function ModalFormularioLocalizacion({
 
   const recalcularZona = useCallback(
     (datos: { direccion: string; codigoPostal?: string | null; distrito: string; municipio: string; punto: CoordenadasPunto }) => {
-      const enZbedep = detectarZbedepCentro({
-        direccion: `${datos.direccion} ${datos.codigoPostal ?? ""}`,
-        distritoBarrio: datos.distrito,
-        municipio: datos.municipio,
-        latitud: datos.punto.latitud,
-        longitud: datos.punto.longitud,
-      });
-      setZbedep(enZbedep);
+      const enMadrid = datos.municipio.trim() === "" || datos.municipio.toLocaleLowerCase("es").includes("madrid");
+      const enZbedep =
+        enMadrid &&
+        evaluarNormativaMadrid(datos.punto.latitud, datos.punto.longitud, datos.distrito, `${datos.direccion} ${datos.codigoPostal ?? ""}`).enZbedep;
+      // Una ubicación nueva (búsqueda, enlace o pin) vuelve a la detección automática.
+      setZbedepManual(null);
       setCategoria(categoriaFiscalPorDistrito({ distritoBarrio: datos.distrito, esZbedepCentro: enZbedep }));
     },
     [],
@@ -361,6 +385,51 @@ export default function ModalFormularioLocalizacion({
     },
     [aplicarDireccion],
   );
+
+  // Alta rápida: enlace de Google Maps (completo o corto) o "lat, lng" → el servidor lo resuelve y geocodifica.
+  const [enlaceRapido, setEnlaceRapido] = useState("");
+  const [resolviendo, setResolviendo] = useState(false);
+  const [errorEnlace, setErrorEnlace] = useState("");
+  const resolverEnlace = async () => {
+    const texto = enlaceRapido.trim();
+    if (!texto || resolviendo) return;
+    setResolviendo(true);
+    setErrorEnlace("");
+    try {
+      const respuesta = await fetch("/api/geo/resolver", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ texto }),
+        signal: AbortSignal.timeout(25000),
+      });
+      const datos = (await respuesta.json().catch(() => ({}))) as {
+        ok?: boolean;
+        error?: string;
+        geocodificado?: boolean;
+        latitud?: number;
+        longitud?: number;
+        nombre?: string | null;
+        address?: Record<string, string>;
+      };
+      if (!respuesta.ok || !datos.ok || typeof datos.latitud !== "number" || typeof datos.longitud !== "number") {
+        setErrorEnlace(datos.error ?? "No se pudo resolver el enlace.");
+        return;
+      }
+      const punto = { latitud: datos.latitud, longitud: datos.longitud };
+      if (datos.geocodificado) {
+        aplicarDireccion(datos.address ?? {}, punto, datos.nombre ?? null);
+      } else {
+        setCoordenadas(punto);
+        setZbedepManual(null);
+        setErrorEnlace("Coordenadas fijadas, pero no se pudo obtener la dirección. Complétala a mano.");
+      }
+      setEnlaceRapido("");
+    } catch {
+      setErrorEnlace("No se pudo contactar con el servidor. Revisa la conexión e inténtalo de nuevo.");
+    } finally {
+      setResolviendo(false);
+    }
+  };
 
   const buscar = async () => {
     const texto = consulta.trim();
@@ -464,23 +533,25 @@ export default function ModalFormularioLocalizacion({
     }
   };
 
-  const añadirUrlFoto = () => {
-    const url = urlFoto.trim();
-    try {
-      const parseada = new URL(url);
-      if (parseada.protocol !== "https:" && parseada.protocol !== "http:") throw new Error();
-    } catch {
-      setError("Introduce una URL de imagen válida (http o https).");
-      return;
-    }
-    if (fotos.length >= MAX_FOTOS) {
-      setError(`Máximo ${MAX_FOTOS} fotografías por localización.`);
-      return;
-    }
-    setFotos((actuales) => [...actuales, url]);
-    setUrlFoto("");
+  const incorporarUrlFoto = (url: string) => {
+    setFotos((actuales) => (actuales.includes(url) || actuales.length >= MAX_FOTOS ? actuales : [...actuales, url]));
     setError("");
   };
+
+  // Ctrl + V con el modal abierto: imagen del portapapeles o URL de imagen.
+  usePegarImagen(true, {
+    onArchivo: (archivo) => {
+      setPestana("C");
+      void añadirArchivos([archivo]);
+    },
+    onUrl: (url) => {
+      setPestana("C");
+      void verificarUrlImagen(url).then((resultado) => {
+        if (resultado.ok) incorporarUrlFoto(resultado.url);
+        else setError(resultado.mensaje);
+      });
+    },
+  });
 
   const duplicados = useMemo(
     () =>
@@ -550,7 +621,7 @@ export default function ModalFormularioLocalizacion({
     setError(mensaje);
   }
 
-  const campo = "h-9 w-full border border-[#dfe3db] bg-white px-2.5 text-sm text-[#20251f] outline-none focus:border-[#718a72]";
+  const campo = "h-9 w-full border border-[#dfe3db] bg-white px-2.5 text-sm text-[#111111] outline-none focus:border-[#718a72]";
   const etiqueta = "block text-[10px] font-bold uppercase tracking-[0.08em] text-[#71806f]";
   const pildora = (activa: boolean) =>
     `border px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${
@@ -567,7 +638,7 @@ export default function ModalFormularioLocalizacion({
       role="dialog"
     >
       <div
-        className="flex h-full max-h-[100dvh] w-full max-w-5xl flex-col overflow-hidden bg-[#f8f9f6] shadow-2xl sm:h-auto sm:max-h-[94dvh]"
+        className="flex h-full max-h-[100dvh] w-full max-w-5xl flex-col overflow-hidden bg-[#f8f9f6] shadow-xl sm:h-auto sm:max-h-[94dvh]"
         onClick={(event) => event.stopPropagation()}
       >
         {/* Cabecera */}
@@ -576,7 +647,7 @@ export default function ModalFormularioLocalizacion({
             <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#728071]">
               {modo === "crear" ? "Asistente de alta" : "Edición"} · Jefatura de localizaciones
             </p>
-            <h2 className="truncate text-lg font-semibold text-[#20251f]">
+            <h2 className="truncate text-lg font-semibold text-[#111111]">
               {modo === "crear" ? "Nueva localización" : `Editar: ${base?.nombre ?? ""}`}
             </h2>
           </div>
@@ -588,6 +659,42 @@ export default function ModalFormularioLocalizacion({
         <div className="min-h-0 flex-1 overflow-y-auto">
           {/* 1 · Ubicación inteligente */}
           <section className="border-b border-[#e3e6df] bg-white px-4 py-4 sm:px-6">
+            <form
+              className="mb-3 flex flex-col gap-1.5"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void resolverEnlace();
+              }}
+            >
+              <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#A0784A]">
+                {t("Pegar enlace de Google Maps o coordenadas (lat, lng)")}
+              </span>
+              <div className="flex gap-2">
+                <label className="flex h-11 min-w-0 flex-1 items-center gap-2 border border-[#cfd8cd] bg-[#f8f9f6] px-3 focus-within:border-[#315d48]">
+                  <Link2 className="shrink-0 text-[#71806f]" size={17} />
+                  <input
+                    aria-label={t("Pegar enlace de Google Maps o coordenadas (lat, lng)")}
+                    className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[#8a9188]"
+                    onChange={(event) => setEnlaceRapido(event.target.value)}
+                    placeholder="https://maps.app.goo.gl/…  ·  40.41683, -3.70379"
+                    value={enlaceRapido}
+                  />
+                </label>
+                <button
+                  className="flex h-11 shrink-0 items-center gap-2 border border-[#315d48] bg-white px-4 text-sm font-semibold text-[#315d48] hover:bg-[#f0f5ef] disabled:opacity-60"
+                  disabled={resolviendo || !enlaceRapido.trim()}
+                  type="submit"
+                >
+                  {resolviendo ? <LoaderCircle className="animate-spin" size={16} /> : <MapPin size={16} />}
+                  <span className="hidden sm:inline">{t("Autocompletar")}</span>
+                </button>
+              </div>
+              {errorEnlace && (
+                <p className="text-xs text-[#a33c32]" role="alert">
+                  {t(errorEnlace)}
+                </p>
+              )}
+            </form>
             <form
               className="flex gap-2"
               onSubmit={(event) => {
@@ -630,7 +737,7 @@ export default function ModalFormularioLocalizacion({
                     >
                       <MapPin className="mt-0.5 shrink-0 text-[#315d48]" size={14} />
                       <span className="min-w-0">
-                        <span className="block truncate text-sm font-semibold text-[#20251f]">{sugerencia.nombre}</span>
+                        <span className="block truncate text-sm font-semibold text-[#111111]">{sugerencia.nombre}</span>
                         <span className="block truncate text-[11px] text-[#747b72]">{sugerencia.descripcion}</span>
                       </span>
                     </button>
@@ -687,7 +794,7 @@ export default function ModalFormularioLocalizacion({
                   )}
                 </div>
                 <div className="col-span-2 flex flex-wrap items-center gap-3">
-                  <Interruptor activo={zbedep} etiqueta="ZBEDEP Distrito Centro" onChange={setZbedep} />
+                  <Interruptor activo={zbedep} etiqueta={etiquetaZbedep} onChange={setZbedep} />
                   <label className="flex items-center gap-2 text-[11px] font-semibold text-[#465344]">
                     Categoría fiscal
                     <select className="h-8 border border-[#dfe3db] bg-white px-2 text-[11px]" onChange={(event) => setCategoria(Number(event.target.value) as CategoriaFiscal)} value={categoria}>
@@ -695,6 +802,34 @@ export default function ModalFormularioLocalizacion({
                     </select>
                   </label>
                 </div>
+                {coordenadas && (
+                  <div className="col-span-2 flex flex-wrap items-center gap-2 text-[11px]">
+                    {normativa?.enZbedepCentro && (
+                      <span className="border border-[#8F3A2B]/40 bg-[#F8E8E4] px-2 py-1 font-bold text-[#8F3A2B]">ZBEDEP Distrito Centro</span>
+                    )}
+                    {normativa?.enZbedepPlazaEliptica && (
+                      <span className="border border-[#8F3A2B]/40 bg-[#F8E8E4] px-2 py-1 font-bold text-[#8F3A2B]">ZBEDEP Plaza Elíptica</span>
+                    )}
+                    <a
+                      className="inline-flex items-center gap-1 border border-[#dfe3db] bg-white px-2 py-1 font-semibold text-[#315d48] hover:bg-[#f5f6f3]"
+                      href={urlGoogleMaps({ latitud: coordenadas.latitud, longitud: coordenadas.longitud })}
+                      rel="noreferrer"
+                      target="_blank"
+                    >
+                      <ExternalLink size={12} /> {t("Abrir en Google Maps")}
+                    </a>
+                  </div>
+                )}
+                {normativa && (
+                  <div className="col-span-2">
+                    {normativa.enZbedep && zbedepManual === null && (
+                      <p className="mb-1.5 text-[11px] font-semibold text-[#8F3A2B]" role="status">
+                        ZBEDEP detectada: se ha marcado automáticamente el interruptor.
+                      </p>
+                    )}
+                    <TarjetaNormativaMadrid compacta evaluacion={normativa} />
+                  </div>
+                )}
                 {aviso && <p className="col-span-2 text-[11px] text-[#8a6410]">{aviso}</p>}
                 {duplicados.length > 0 && (
                   <div className="col-span-2 border border-[#d9a21b] bg-[#fbf0d2] px-3 py-2 text-[11px] text-[#6b4d12]" role="alert">
@@ -863,7 +998,7 @@ export default function ModalFormularioLocalizacion({
                   <ToggleGrande activo={baseProduccion} etiqueta="Dispone de base de producción" icono={<Building2 size={20} />} onChange={setBaseProduccion} />
                   <ToggleGrande activo={agua} etiqueta="Toma de agua accesible" icono={<Droplets size={20} />} onChange={setAgua} />
                   <ToggleGrande activo={accesoCarga} etiqueta="Acceso directo de carga/descarga / Montacargas" icono={<PackageOpen size={20} />} onChange={setAccesoCarga} />
-                  <ToggleGrande activo={zbedep} etiqueta="ZBEDEP Centro" icono={<MapPin size={20} />} onChange={setZbedep} />
+                  <ToggleGrande activo={zbedep} etiqueta={etiquetaZbedep} icono={<MapPin size={20} />} onChange={setZbedep} />
                 </div>
               </div>
             )}
@@ -905,9 +1040,8 @@ export default function ModalFormularioLocalizacion({
                       type="file"
                     />
                   </div>
-                  <div className="mt-2 flex gap-1.5">
-                    <input className={campo} onChange={(event) => setUrlFoto(event.target.value)} placeholder="o pega la URL de una imagen" value={urlFoto} />
-                    <button className="shrink-0 border border-[#315d48] px-3 text-xs font-semibold text-[#315d48] hover:bg-[#f5f6f3]" onClick={añadirUrlFoto} type="button">Añadir</button>
+                  <div className="mt-3">
+                    <FotosDesdeInternet fotosActuales={fotos.length} onAñadir={(url) => incorporarUrlFoto(url)} />
                   </div>
                   <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4">
                     {(fotos.length > 0 ? fotos : [placeholder]).map((foto, indice) => (
@@ -988,7 +1122,7 @@ export default function ModalFormularioLocalizacion({
                   <label className={`col-span-2 ${etiqueta}`}>
                     Notas logísticas de jefatura
                     <textarea
-                      className="mt-1 min-h-24 w-full resize-y border border-[#dfe3db] bg-white p-2.5 text-sm text-[#20251f] outline-none focus:border-[#718a72]"
+                      className="mt-1 min-h-24 w-full resize-y border border-[#dfe3db] bg-white p-2.5 text-sm text-[#111111] outline-none focus:border-[#718a72]"
                       maxLength={1500}
                       onChange={(event) => setNotas(event.target.value)}
                       placeholder="Accesos, vecinos, horarios de comunidad, puntos de enganche…"

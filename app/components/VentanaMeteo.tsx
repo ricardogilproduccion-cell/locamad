@@ -74,10 +74,10 @@ export default function VentanaMeteo({ latitud, longitud }: { latitud: number; l
 
   return (
     <div className="mt-3 space-y-2.5">
-      <div className="overflow-x-auto rounded-2xl border border-[#E7E5E0] bg-white">
+      <div className="overflow-x-auto rounded-2xl border border-[#D6D3D1]/70 bg-white">
         <table className="w-full min-w-[520px] border-collapse text-left text-xs">
           <thead>
-            <tr className="border-b border-[#F0EEE9] text-[9px] font-bold uppercase tracking-[0.1em] text-[#A0784A]">
+            <tr className="border-b border-[#D6D3D1]/50 text-[9px] font-bold uppercase tracking-[0.1em] text-[#A0784A]">
               <th className="px-3 py-2">{t("Día")}</th>
               <th className="px-2 py-2">{t("Máx. / mín.")}</th>
               <th className="px-2 py-2">{t("Lluvia")}</th>
@@ -98,13 +98,13 @@ export default function VentanaMeteo({ latitud, longitud }: { latitud: number; l
                     <span className="flex items-center gap-2">
                       <Icono aria-hidden="true" className="shrink-0 text-[#14362B]" size={18} />
                       <span>
-                        <span className="block font-semibold capitalize text-[#1F2420]">{dia(d.fecha)}</span>
+                        <span className="block font-semibold capitalize text-[#111111]">{dia(d.fecha)}</span>
                         <span className="block text-[10px] text-[#8C8A82]">{t(etiqueta)}</span>
                       </span>
                     </span>
                   </td>
                   <td className="px-2 py-2 font-mono">
-                    <span className="font-semibold text-[#1F2420]">{Math.round(d.tmax)}°</span>
+                    <span className="font-semibold text-[#111111]">{Math.round(d.tmax)}°</span>
                     <span className="text-[#8C8A82]"> / {Math.round(d.tmin)}°</span>
                   </td>
                   <td className="px-2 py-2">
@@ -121,8 +121,8 @@ export default function VentanaMeteo({ latitud, longitud }: { latitud: number; l
                     </span>
                     {d.rachas != null && <span className="ml-1 text-[10px] text-[#8C8A82]">({t("rachas")} {Math.round(d.rachas)})</span>}
                   </td>
-                  <td className="px-2 py-2 font-mono font-semibold text-[#1F2420]">{d.amanecer}</td>
-                  <td className="px-2 py-2 font-mono font-semibold text-[#1F2420]">{d.atardecer}</td>
+                  <td className="px-2 py-2 font-mono font-semibold text-[#111111]">{d.amanecer}</td>
+                  <td className="px-2 py-2 font-mono font-semibold text-[#111111]">{d.atardecer}</td>
                 </tr>
               );
             })}

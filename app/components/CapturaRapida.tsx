@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { Camera, CircleAlert, ImagePlus, LoaderCircle, LocateFixed, MapPin, RefreshCw, X } from "lucide-react";
 import { direccionDesdeCoordenadas } from "@/lib/geocodificacion";
-import { detectarZbedepCentro } from "@/lib/zbedep";
+import { evaluarNormativaMadrid } from "@/lib/madridNormativa";
+import TarjetaNormativaMadrid from "./TarjetaNormativaMadrid";
 import { categoriaFiscalPorDistrito } from "@/lib/tasas-madrid";
 import { comprimirImagen, placeholderCategoria, type ResultadoFormularioLocalizacion } from "./ModalFormularioLocalizacion";
 import { useIdioma } from "./IdiomaContexto";
@@ -115,6 +116,12 @@ export default function CapturaRapida({ proyectoId, proyectoNombre, guardando, o
     }
   };
 
+  // Diagnóstico normativo en vivo con la posición GPS, el distrito y la dirección (editables).
+  const normativa = useMemo(
+    () => (gps.punto ? evaluarNormativaMadrid(gps.punto.latitud, gps.punto.longitud, distrito, direccion) : null),
+    [gps.punto, direccion, distrito],
+  );
+
   const sugerencia = direccion.trim() ? direccion.split(",")[0].trim() : t("Captura rápida");
   const listo = gps.estado === "ok" && gps.punto !== null && !guardando && !procesandoFoto;
 
@@ -123,7 +130,8 @@ export default function CapturaRapida({ proyectoId, proyectoNombre, guardando, o
     const { latitud, longitud } = gps.punto;
     const direccionFinal = direccion.trim() || `${latitud.toFixed(5)}, ${longitud.toFixed(5)}`;
     const distritoFinal = distrito.trim();
-    const esZbedepCentro = detectarZbedepCentro({ direccion: direccionFinal, distritoBarrio: distritoFinal, municipio, latitud, longitud });
+    const enMadrid = municipio.trim() === "" || municipio.toLocaleLowerCase("es").includes("madrid");
+    const esZbedepCentro = enMadrid && evaluarNormativaMadrid(latitud, longitud, distritoFinal, direccionFinal).enZbedep;
     onGuardar({
       datos: {
         nombre: nombre.trim() || `${t("Visita")} · ${sugerencia}`,
@@ -153,7 +161,7 @@ export default function CapturaRapida({ proyectoId, proyectoNombre, guardando, o
     });
   };
 
-  const campo = "h-12 w-full rounded-xl border border-[#E7E5E0] bg-white px-3 text-base text-[#1F2420] outline-none focus:border-[#14362B]";
+  const campo = "h-12 w-full rounded-xl border border-[#D6D3D1]/70 bg-white px-3 text-base text-[#111111] outline-none focus:border-[#14362B]";
   const etiqueta = "block text-[10px] font-bold uppercase tracking-[0.12em] text-[#A0784A]";
 
   return (
@@ -165,31 +173,31 @@ export default function CapturaRapida({ proyectoId, proyectoNombre, guardando, o
       role="dialog"
     >
       <div
-        className="flex max-h-[96dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl border border-[#E7E5E0] bg-[#F8F8F6] shadow-2xl sm:rounded-3xl"
+        className="flex max-h-[96dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl border border-[#D6D3D1]/70 bg-[#F4F1EA] shadow-xl sm:rounded-3xl"
         onClick={(evento) => evento.stopPropagation()}
       >
-        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[#F0EEE9] bg-white px-4 py-3">
+        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[#D6D3D1]/50 bg-white px-4 py-3">
           <div className="min-w-0">
             <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">{t("Modo Scouting en Calle")}</p>
             <h2 className="truncate text-lg font-semibold tracking-tight text-[#14362B]">{t("Captura rápida")}</h2>
           </div>
-          <button aria-label={t("Cerrar")} className="grid size-11 shrink-0 place-items-center rounded-full border border-[#E7E5E0] text-[#596158] active:bg-[#F1F0EC]" onClick={onCerrar} type="button">
+          <button aria-label={t("Cerrar")} className="grid size-11 shrink-0 place-items-center rounded-full border border-[#D6D3D1]/70 text-[#596158] active:bg-[#F1F0EC]" onClick={onCerrar} type="button">
             <X size={20} />
           </button>
         </header>
 
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-4 py-4">
           {/* GPS y dirección */}
-          <section aria-live="polite" className="rounded-2xl border border-[#E7E5E0] bg-white p-3.5">
+          <section aria-live="polite" className="rounded-2xl border border-[#D6D3D1]/70 bg-white p-3.5">
             <div className="flex items-start gap-3">
               <span className={`mt-0.5 grid size-9 shrink-0 place-items-center rounded-full ${gps.estado === "ok" ? "bg-[#E1F0E5] text-[#2C6B44]" : gps.estado === "buscando" ? "bg-[#F1F0EC] text-[#6B6962]" : "bg-[#F6E1DC] text-[#9A3B2C]"}`}>
                 {gps.estado === "buscando" ? <LoaderCircle className="animate-spin" size={18} /> : gps.estado === "ok" ? <LocateFixed size={18} /> : <CircleAlert size={18} />}
               </span>
               <div className="min-w-0 flex-1">
-                {gps.estado === "buscando" && <p className="text-sm font-semibold text-[#1F2420]">{t("Buscando señal GPS...")}</p>}
+                {gps.estado === "buscando" && <p className="text-sm font-semibold text-[#111111]">{t("Buscando señal GPS...")}</p>}
                 {gps.estado === "ok" && gps.punto && (
                   <>
-                    <p className="text-sm font-semibold text-[#1F2420]">{t("Posición fijada")}</p>
+                    <p className="text-sm font-semibold text-[#111111]">{t("Posición fijada")}</p>
                     <p className="font-mono text-[11px] text-[#6B6962]">
                       {gps.punto.latitud.toFixed(5)}, {gps.punto.longitud.toFixed(5)} · ±{Math.round(gps.punto.precision)} m
                     </p>
@@ -200,7 +208,7 @@ export default function CapturaRapida({ proyectoId, proyectoNombre, guardando, o
                 {gps.estado === "sinSoporte" && <p className="text-sm font-semibold text-[#9A3B2C]">{t("Tu dispositivo no soporta geolocalización.")}</p>}
               </div>
               {gps.estado !== "buscando" && gps.estado !== "sinSoporte" && (
-                <button aria-label={t("Reintentar GPS")} className="grid size-11 shrink-0 place-items-center rounded-full border border-[#E7E5E0] text-[#14362B] active:bg-[#F1F0EC]" onClick={reintentarGps} type="button">
+                <button aria-label={t("Reintentar GPS")} className="grid size-11 shrink-0 place-items-center rounded-full border border-[#D6D3D1]/70 text-[#14362B] active:bg-[#F1F0EC]" onClick={reintentarGps} type="button">
                   <RefreshCw size={16} />
                 </button>
               )}
@@ -220,6 +228,17 @@ export default function CapturaRapida({ proyectoId, proyectoNombre, guardando, o
               </div>
             )}
           </section>
+
+          {normativa && (
+            <section>
+              {normativa.enZbedep && (
+                <p className="mb-1.5 text-xs font-semibold text-[#8F3A2B]" role="status">
+                  {t("ZBEDEP detectada: se marcará automáticamente al guardar.")}
+                </p>
+              )}
+              <TarjetaNormativaMadrid compacta evaluacion={normativa} />
+            </section>
+          )}
 
           {/* Foto */}
           <section>
@@ -272,7 +291,7 @@ export default function CapturaRapida({ proyectoId, proyectoNombre, guardando, o
                 {TIPOS.map((opcion) => (
                   <button
                     aria-pressed={tipo === opcion}
-                    className={`h-10 rounded-full border px-3.5 text-xs font-semibold transition-all duration-200 ${tipo === opcion ? "border-[#14362B] bg-[#14362B] text-white" : "border-[#E7E5E0] bg-white text-[#4A4842]"}`}
+                    className={`h-10 rounded-full border px-3.5 text-xs font-semibold transition-all duration-200 ${tipo === opcion ? "border-[#14362B] bg-[#14362B] text-white" : "border-[#D6D3D1]/70 bg-white text-[#4A4842]"}`}
                     key={opcion}
                     onClick={() => setTipo(opcion)}
                     type="button"
@@ -288,7 +307,7 @@ export default function CapturaRapida({ proyectoId, proyectoNombre, guardando, o
             </label>
             <label className={etiqueta}>
               {t("Notas")}
-              <textarea className="mt-1 min-h-16 w-full rounded-xl border border-[#E7E5E0] bg-white p-3 text-base text-[#1F2420] outline-none focus:border-[#14362B]" maxLength={500} onChange={(evento) => setNotas(evento.target.value)} placeholder={t("Opcional")} value={notas} />
+              <textarea className="mt-1 min-h-16 w-full rounded-xl border border-[#D6D3D1]/70 bg-white p-3 text-base text-[#111111] outline-none focus:border-[#14362B]" maxLength={500} onChange={(evento) => setNotas(evento.target.value)} placeholder={t("Opcional")} value={notas} />
             </label>
           </section>
 
@@ -304,7 +323,7 @@ export default function CapturaRapida({ proyectoId, proyectoNombre, guardando, o
                       ? valor === "PROPUESTA"
                         ? "border-[#8A6410] bg-[#FBF0D2] text-[#8A6410]"
                         : "border-[#9A4338] bg-[#F1E3E0] text-[#9A4338]"
-                      : "border-[#E7E5E0] bg-white text-[#6B6962]"
+                      : "border-[#D6D3D1]/70 bg-white text-[#6B6962]"
                   }`}
                   key={valor}
                   onClick={() => setEstado(valor)}
@@ -318,7 +337,7 @@ export default function CapturaRapida({ proyectoId, proyectoNombre, guardando, o
           </section>
         </div>
 
-        <footer className="shrink-0 border-t border-[#F0EEE9] bg-white px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] pt-3">
+        <footer className="shrink-0 border-t border-[#D6D3D1]/50 bg-white px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] pt-3">
           <button
             className="flex h-14 w-full items-center justify-center gap-2 rounded-2xl bg-[#14362B] text-base font-semibold text-white shadow-md transition-all duration-200 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45"
             disabled={!listo}

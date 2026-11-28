@@ -1,19 +1,24 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 /**
- * Cliente de Supabase para el navegador (clave anónima: solo lectura y tiempo real).
+ * Cliente de Supabase para el navegador (clave anónima: solo se usa para subir fotos con URL firmada).
  *
  * Variables (Next.js, no Vite):
  *   NEXT_PUBLIC_SUPABASE_URL        https://<proyecto>.supabase.co
  *   NEXT_PUBLIC_SUPABASE_ANON_KEY   clave "anon" pública
  *
  * Si faltan, `getSupabase()` devuelve null y la app sigue funcionando solo con localStorage,
- * sin errores ni cambios visibles. Las escrituras y las subidas de fotos pasan por rutas del
- * servidor (/api/supabase/*) que comprueban el rol del usuario y usan la clave de servicio.
+ * sin errores ni cambios visibles. Lecturas, escrituras y permisos de subida pasan por rutas del
+ * servidor (/api/*) que usan la clave de servicio: la clave anónima no puede leer las tablas.
  */
 
-const URL_SUPABASE = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
-const CLAVE_ANONIMA = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
+/** Los textos de relleno de .env (PEGA_AQUI…, tu-clave…, TU-PROYECTO…) cuentan como "sin configurar". */
+const valorReal = (valor: string | undefined) => {
+  const limpio = valor?.trim();
+  return limpio && !/^(pega|tu-|<)|pega_aqui|tu-proyecto/i.test(limpio) ? limpio : undefined;
+};
+const URL_SUPABASE = valorReal(process.env.NEXT_PUBLIC_SUPABASE_URL);
+const CLAVE_ANONIMA = valorReal(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
 
 export const supabaseConfigurado = Boolean(URL_SUPABASE && CLAVE_ANONIMA);
 
@@ -66,4 +71,28 @@ export async function subirFotoDataUrl(dataUrl: string): Promise<string> {
   const { error } = await supabase.storage.from(BUCKET_FOTOS).uploadToSignedUrl(path, token, blob, { contentType: blob.type });
   if (error) throw error;
   return supabase.storage.from(BUCKET_FOTOS).getPublicUrl(path).data.publicUrl;
+}
+
+export const TABLA_PROYECTOS = "projects";
+export const TABLA_JORNADAS = "hojas_jornada";
+export interface ProyectoPublico {
+  id: string;
+  name: string;
+  client: string | null;
+  status: string | null;
+  notes: string | null;
+  epoca: string | null;
+  kind: string | null;
+  location_ids: string[];
+}
+
+/** Proyecto y localizaciones del enlace de cliente. Los lee el servidor y solo entrega los datos de ese proyecto. */
+export async function leerCatalogoPublico(proyectoId: string): Promise<{ proyecto: ProyectoPublico; filas: unknown[] } | null> {
+  try {
+    const respuesta = await fetch(`/api/cliente/catalogo?proyecto=${encodeURIComponent(proyectoId)}`, { cache: "no-store" });
+    if (!respuesta.ok) return null;
+    return (await respuesta.json()) as { proyecto: ProyectoPublico; filas: unknown[] };
+  } catch {
+    return null;
+  }
 }

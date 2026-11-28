@@ -33,7 +33,20 @@ export interface GestionLocalizacion {
   jornadasMontaje?: number;
   corteTotal?: boolean;
   parquePatrimonio?: boolean;
+  // Notas rápidas de scouting: departamentos que solicitan o validan la localización e interruptores de campo.
+  departamentos?: string[];
+  camionesOk?: boolean;
+  corrienteDisponible?: boolean;
+  silencioControlable?: boolean;
 }
+
+export const DEPARTAMENTOS_SCOUTING = ["Dirección", "Fotografía", "Arte", "Sonido", "Producción"] as const;
+
+export const INTERRUPTORES_CAMPO = [
+  ["camionesOk", "Acceso camiones OK"],
+  ["corrienteDisponible", "Toma de corriente disponible"],
+  ["silencioControlable", "Silencio acústico / Controlable"],
+] as const;
 
 export type NivelVerificacion = "estimado" | "visitado" | "verificado";
 

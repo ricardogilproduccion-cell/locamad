@@ -15,12 +15,16 @@ export default function LoginForm() {
     setError("");
     setPending(true);
 
+    // Solo se admite volver a la portada con parámetros (evita redirecciones a otros sitios).
+    const pedido = new URLSearchParams(window.location.search).get("destino") ?? "";
+    const destino = pedido.startsWith("/?") ? pedido : "/";
+
     try {
       const resultado = await signIn("credentials", {
         email,
         password,
         redirect: false,
-        callbackUrl: "/",
+        callbackUrl: destino,
       });
 
       if (!resultado || resultado.error) {
@@ -28,7 +32,7 @@ export default function LoginForm() {
         return;
       }
 
-      window.location.assign(resultado.url || "/");
+      window.location.assign(destino);
     } catch {
       setError("No se pudo iniciar sesión. Inténtalo de nuevo.");
     } finally {
@@ -42,7 +46,7 @@ export default function LoginForm() {
         Correo electrónico
         <input
           autoComplete="username"
-          className="h-11 border border-[#dfe3db] bg-white px-3 text-sm font-normal text-[#20251f] outline-none placeholder:text-[#92988f] focus:border-[#718a72]"
+          className="h-11 border border-[#dfe3db] bg-white px-3 text-sm font-normal text-[#111111] outline-none placeholder:text-[#92988f] focus:border-[#718a72]"
           id="login-email"
           onChange={(event) => setEmail(event.target.value)}
           placeholder="nombre@locamad.es"
@@ -55,7 +59,7 @@ export default function LoginForm() {
         Contraseña
         <input
           autoComplete="current-password"
-          className="h-11 border border-[#dfe3db] bg-white px-3 text-sm font-normal text-[#20251f] outline-none placeholder:text-[#92988f] focus:border-[#718a72]"
+          className="h-11 border border-[#dfe3db] bg-white px-3 text-sm font-normal text-[#111111] outline-none placeholder:text-[#92988f] focus:border-[#718a72]"
           id="login-password"
           onChange={(event) => setPassword(event.target.value)}
           placeholder="Introduce tu contraseña"

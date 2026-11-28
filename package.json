@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
+    "vercel-build": "prisma generate && npm run build",
     "start": "next start",
     "lint": "eslint",
     "tema:generar": "node scripts/generar-tema-oscuro.mjs",

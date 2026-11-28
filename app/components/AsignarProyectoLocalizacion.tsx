@@ -99,7 +99,7 @@ export default function AsignarProyectoLocalizacion({
           <label className="flex flex-col gap-1.5 text-xs font-medium text-[#50594f]">
             {compact ? <span className="sr-only">Proyecto</span> : "Proyecto"}
             <select
-              className={`${compact ? "h-8 min-w-0 flex-1 px-2 text-[11px]" : "h-10 px-3 text-sm"} border border-[#dfe3db] bg-white font-normal text-[#20251f] outline-none focus:border-[#718a72]`}
+              className={`${compact ? "h-8 min-w-0 flex-1 px-2 text-[11px]" : "h-10 px-3 text-sm"} border border-[#dfe3db] bg-white font-normal text-[#111111] outline-none focus:border-[#718a72]`}
               name="proyectoId"
               onChange={(event) => cambiarProyecto(event.target.value)}
               value={proyectoId}
@@ -112,7 +112,7 @@ export default function AsignarProyectoLocalizacion({
           <label className="flex flex-col gap-1.5 text-xs font-medium text-[#50594f]">
             {compact ? <span className="sr-only">Estado de scouting</span> : "Estado"}
             <select
-              className={`${compact ? "h-8 max-w-[150px] px-2 text-[11px]" : "h-10 px-3 text-sm"} border border-[#dfe3db] bg-white font-normal text-[#20251f] outline-none focus:border-[#718a72]`}
+              className={`${compact ? "h-8 max-w-[150px] px-2 text-[11px]" : "h-10 px-3 text-sm"} border border-[#dfe3db] bg-white font-normal text-[#111111] outline-none focus:border-[#718a72]`}
               name="estadoScouting"
               onChange={(event) => setEstado(event.target.value)}
               value={estado}
@@ -124,7 +124,7 @@ export default function AsignarProyectoLocalizacion({
             <label className="flex flex-col gap-1.5 text-xs font-medium text-[#50594f]">
               Días estimados
               <input
-                className="h-10 border border-[#dfe3db] bg-white px-3 text-sm font-normal text-[#20251f] outline-none focus:border-[#718a72]"
+                className="h-10 border border-[#dfe3db] bg-white px-3 text-sm font-normal text-[#111111] outline-none focus:border-[#718a72]"
                 min="0"
                 name="diasRodajeEstimados"
                 onChange={(event) => setDias(event.target.value)}
@@ -138,7 +138,7 @@ export default function AsignarProyectoLocalizacion({
           {!compact && <label className="flex flex-col gap-1.5 text-xs font-medium text-[#50594f]">
             Notas de producción
             <textarea
-              className="min-h-20 resize-y border border-[#dfe3db] bg-white px-3 py-2 text-sm font-normal text-[#20251f] outline-none placeholder:text-[#92988f] focus:border-[#718a72]"
+              className="min-h-20 resize-y border border-[#dfe3db] bg-white px-3 py-2 text-sm font-normal text-[#111111] outline-none placeholder:text-[#92988f] focus:border-[#718a72]"
               maxLength={2000}
               name="notasProduccion"
               onChange={(event) => setNotas(event.target.value)}

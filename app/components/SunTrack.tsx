@@ -89,7 +89,7 @@ export default function SunTrack({ latitud, longitud, orientacionRegistrada, ori
             <button
               aria-checked={h === hora}
               className={`h-8 rounded-full border px-3 font-mono text-[11px] font-semibold transition-colors disabled:cursor-default ${
-                h === hora ? "border-[#14362B] bg-[#14362B] text-white" : "border-[#E7E5E0] bg-white text-[#4A4842] hover:border-[#14362B]/50"
+                h === hora ? "border-[#14362B] bg-[#14362B] text-white" : "border-[#D6D3D1]/70 bg-white text-[#4A4842] hover:border-[#14362B]/50"
               }`}
               disabled={!editable}
               key={h}
@@ -120,7 +120,7 @@ export default function SunTrack({ latitud, longitud, orientacionRegistrada, ori
             <button
               aria-checked={o.id === orientacion}
               className={`flex h-9 flex-col items-center justify-center rounded-lg border text-[11px] font-bold leading-none transition-colors disabled:cursor-default ${
-                o.id === orientacion ? "border-[#14362B] bg-[#14362B] text-white" : "border-[#E7E5E0] bg-white text-[#4A4842] hover:border-[#14362B]/50"
+                o.id === orientacion ? "border-[#14362B] bg-[#14362B] text-white" : "border-[#D6D3D1]/70 bg-white text-[#4A4842] hover:border-[#14362B]/50"
               }`}
               disabled={!editable}
               key={o.id}

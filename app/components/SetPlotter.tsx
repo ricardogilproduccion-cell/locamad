@@ -58,7 +58,7 @@ function Lienzo({ latitud, longitud, fotoPortada, nombre, fondo, marcadores, sel
 
   return (
     <div
-      className="relative w-full select-none overflow-hidden rounded-2xl border border-[#E7E5E0] bg-[#EDECE8]"
+      className="relative w-full select-none overflow-hidden rounded-2xl border border-[#D6D3D1]/70 bg-[#EDECE8]"
       ref={lienzoRef}
       style={{ aspectRatio: `${LIENZO.ancho} / ${LIENZO.alto}`, ...FORZAR_COLOR }}
     >
@@ -141,8 +141,8 @@ function Lienzo({ latitud, longitud, fotoPortada, nombre, fondo, marcadores, sel
       {hayEscala && (
         // El ancho de la barra (en % del lienzo) equivale a 20 m reales a esta latitud.
         <div className="pointer-events-none absolute bottom-3 left-3" style={{ width: `${anchoEscalaPorcentaje(metrosEscala, latitud)}%`, ...FORZAR_COLOR }}>
-          <span className="block h-1.5 border-x-2 border-b-2 border-[#1F2420] bg-white/30" />
-          <span className="mt-0.5 inline-block rounded bg-white/85 px-1 font-mono text-[9px] font-bold leading-tight text-[#1F2420]">{metrosEscala} m</span>
+          <span className="block h-1.5 border-x-2 border-b-2 border-[#14362B] bg-white/30" />
+          <span className="mt-0.5 inline-block rounded bg-white/85 px-1 font-mono text-[9px] font-bold leading-tight text-[#111111]">{metrosEscala} m</span>
         </div>
       )}
       <span className="pointer-events-none absolute bottom-1 right-1.5 rounded bg-white/80 px-1 text-[8px] text-[#4A4842]">
@@ -246,7 +246,7 @@ export default function SetPlotter({ latitud, longitud, fotoPortada, nombre, pla
   return (
     <div className="mt-3 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div aria-label={t("Fondo de la planta")} className="flex rounded-full border border-[#E7E5E0] bg-white p-0.5" role="group">
+        <div aria-label={t("Fondo de la planta")} className="flex rounded-full border border-[#D6D3D1]/70 bg-white p-0.5" role="group">
           {fondos.map(([id, etiqueta, Icono]) => (
             <button
               aria-pressed={fondo === id}
@@ -273,7 +273,7 @@ export default function SetPlotter({ latitud, longitud, fotoPortada, nombre, pla
           const Icono = ICONO_TIPO[tipo.id];
           return (
             <button
-              className="flex h-9 items-center gap-1.5 rounded-full border border-[#E7E5E0] bg-white px-3 text-[11px] font-semibold text-[#2B2F2A] transition-colors hover:border-[#14362B]/50 disabled:cursor-not-allowed disabled:opacity-40"
+              className="flex h-9 items-center gap-1.5 rounded-full border border-[#D6D3D1]/70 bg-white px-3 text-[11px] font-semibold text-[#2B2F2A] transition-colors hover:border-[#14362B]/50 disabled:cursor-not-allowed disabled:opacity-40"
               disabled={planta.marcadores.length >= MAX_MARCADORES}
               key={tipo.id}
               onClick={() => añadir(tipo.id)}

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ErrorSubida, getSupabase, subirFotoDataUrl, supabaseConfigurado, TABLA_LOCALIZACIONES } from "@/lib/supabase";
+import { ErrorSubida, getSupabase, subirFotoDataUrl, supabaseConfigurado } from "@/lib/supabase";
 import { esFotoDataUrl, filaDesdeSupabase, firmaFila, type FilaLocation } from "@/lib/supabase-mapeo";
 
 /**
@@ -26,7 +26,7 @@ interface Opciones {
   puedeEscribir: boolean;
   /** Localizaciones con cambios o altas locales, ya convertidas a fila. */
   registros: RegistroSync[];
-  /** Filas recibidas de Supabase (lectura inicial o tiempo real). */
+  /** Filas recibidas de Supabase (lectura inicial o consulta periódica). */
   alRecibir: (filas: FilaLocation[]) => void;
   alEliminar: (id: string) => void;
   /** Sustituye en el estado local las fotos base64 por sus URLs de Storage. */
@@ -37,6 +37,7 @@ interface Opciones {
 export const CLAVE_FIRMAS_SUPABASE = "locamad-supabase-firmas-v1";
 const RETARDO_ENVIO_MS = 1200;
 const REINTENTO_MS = 30000;
+const CONSULTA_MS = 20000;
 
 const leerFirmas = (): Map<string, string> => {
   try {
@@ -50,22 +51,28 @@ const leerFirmas = (): Map<string, string> => {
 export function useSupabaseSync(opciones: Opciones) {
   const [estado, setEstado] = useState<EstadoSync>(supabaseConfigurado ? "conectando" : "desactivado");
   const [subiendo, setSubiendo] = useState(false);
+  const [detalleError, setDetalleError] = useState<string | null>(null);
   const [intento, setIntento] = useState(0);
 
   const soloLectura = estado === "solo-lectura";
   const ultimas = useRef(opciones);
   const firmas = useRef<Map<string, string> | null>(null);
   const enCurso = useRef(false);
+  const avisadoEsquema = useRef(false);
   const estadoPrevio = useRef<EstadoSync>(estado);
   const cacheFotos = useRef(new Map<string, string>());
+  // Huellas de la última lectura del servidor, para detectar cambios y borrados.
+  const vistas = useRef<Map<string, string> | null>(null);
   // Filas recién aplicadas desde Supabase: cuando el estado local las refleje, se da por sincronizada su vista local.
   const recienAplicadas = useRef(new Set<string>());
   // Avisos de conexión: como mucho uno cada 5 minutos, y el de "recuperada" solo tras haber avisado del corte.
   const ultimoAvisoCorte = useRef(0);
   const avisadoCorte = useRef(false);
+  const detalleRef = useRef<string | null>(null);
 
   useEffect(() => {
     ultimas.current = opciones;
+    detalleRef.current = detalleError;
   });
 
   const firmasActuales = useCallback(() => {
@@ -99,7 +106,10 @@ export function useSupabaseSync(opciones: Opciones) {
       if (Date.now() - ultimoAvisoCorte.current > 300000) {
         ultimoAvisoCorte.current = Date.now();
         avisadoCorte.current = true;
-        ultimas.current.avisar("Sin conexión con Supabase: los cambios se guardan en este navegador y se enviarán al recuperarla.", "aviso");
+        ultimas.current.avisar(
+          `Sin conexión con Supabase${detalleRef.current ? ` (${detalleRef.current})` : ""}: los cambios se guardan en este navegador y se enviarán al recuperarla.`,
+          "aviso",
+        );
       }
     } else if (estado === "conectado" && avisadoCorte.current) {
       avisadoCorte.current = false;
@@ -107,11 +117,11 @@ export function useSupabaseSync(opciones: Opciones) {
     }
   }, [estado]);
 
-  // ---------- Lectura inicial + tiempo real ----------
+  // ---------- Lectura inicial + consulta periódica al servidor ----------
   useEffect(() => {
-    const supabase = getSupabase();
-    if (!supabase || !opciones.activo) return;
+    if (!supabaseConfigurado || !opciones.activo) return;
     let vigente = true;
+    let leyendo = false;
 
     const aplicar = (filas: FilaLocation[]) => {
       // Lo que llega de Supabase es la verdad, salvo en las localizaciones con cambios locales aún sin enviar.
@@ -130,44 +140,58 @@ export function useSupabaseSync(opciones: Opciones) {
       }
     };
 
-    supabase
-      .from(TABLA_LOCALIZACIONES)
-      .select("*")
-      .then(({ data, error }) => {
+    const fallo = (detalle: string) => {
+      console.error("Supabase: no se pudo leer el catálogo.", detalle);
+      setDetalleError(detalle);
+      setEstado("sin-conexion");
+    };
+
+    const leer = async () => {
+      if (leyendo || document.hidden) return;
+      leyendo = true;
+      try {
+        const respuesta = await fetch("/api/supabase/localizaciones", { cache: "no-store" });
+        const cuerpo = (await respuesta.json().catch(() => ({}))) as { filas?: unknown[]; error?: string };
         if (!vigente) return;
-        if (error) {
-          setEstado("sin-conexion");
+        if (!respuesta.ok || !Array.isArray(cuerpo.filas)) {
+          fallo(cuerpo.error ?? `HTTP ${respuesta.status}`);
           return;
         }
-        aplicar((data ?? []).map(filaDesdeSupabase).filter((fila): fila is FilaLocation => fila !== null));
-        setEstado((actual) => (actual === "solo-lectura" ? actual : "conectado"));
-      });
-
-    const canal = supabase
-      .channel("locamad-locations")
-      .on("postgres_changes", { event: "*", schema: "public", table: TABLA_LOCALIZACIONES }, (cambio) => {
-        if (!vigente) return;
-        if (cambio.eventType === "DELETE") {
-          const id = (cambio.old as { id?: string } | null)?.id;
-          if (id) {
+        const filas = cuerpo.filas.map(filaDesdeSupabase).filter((fila): fila is FilaLocation => fila !== null);
+        const actuales = new Map(filas.map((fila) => [fila.id, firmaFila(fila)]));
+        const previas = vistas.current;
+        vistas.current = actuales;
+        // La primera vez se aplica todo; después, solo lo que ha cambiado desde la lectura anterior.
+        aplicar(previas ? filas.filter((fila) => previas.get(fila.id) !== actuales.get(fila.id)) : filas);
+        // Borradas en otro dispositivo (si la respuesta llegó recortada no se puede saber).
+        if (previas && cuerpo.filas.length < 1000) {
+          for (const id of previas.keys()) {
+            if (actuales.has(id) || pendiente(id)) continue;
             firmasActuales().delete(id);
             guardarFirmas();
             ultimas.current.alEliminar(id);
           }
-          return;
         }
-        const fila = filaDesdeSupabase(cambio.new);
-        if (fila) aplicar([fila]);
-      })
-      .subscribe((estadoCanal) => {
-        if (!vigente) return;
-        if (estadoCanal === "SUBSCRIBED") setEstado((actual) => (actual === "solo-lectura" ? actual : "conectado"));
-        else if (estadoCanal === "CHANNEL_ERROR" || estadoCanal === "TIMED_OUT" || estadoCanal === "CLOSED") setEstado("sin-conexion");
-      });
+        setDetalleError(null);
+        setEstado((actual) => (actual === "solo-lectura" ? actual : "conectado"));
+      } catch {
+        if (vigente) fallo("sin respuesta");
+      } finally {
+        leyendo = false;
+      }
+    };
+
+    void leer();
+    const intervalo = window.setInterval(() => void leer(), CONSULTA_MS);
+    const alVolver = () => void leer();
+    window.addEventListener("focus", alVolver);
+    document.addEventListener("visibilitychange", alVolver);
 
     return () => {
       vigente = false;
-      void supabase.removeChannel(canal);
+      window.clearInterval(intervalo);
+      window.removeEventListener("focus", alVolver);
+      document.removeEventListener("visibilitychange", alVolver);
     };
   }, [opciones.activo, intento, firmasActuales, guardarFirmas, pendiente]);
 
@@ -226,6 +250,15 @@ export function useSupabaseSync(opciones: Opciones) {
           setEstado("solo-lectura");
           return;
         }
+        if (respuesta.status === 409) {
+          // Faltan columnas en Supabase: no es un fallo de red. Se avisa una vez y los datos siguen a salvo en local.
+          if (!avisadoEsquema.current) {
+            avisadoEsquema.current = true;
+            ultimas.current.avisar("Faltan columnas en Supabase: ejecuta supabase_schema_update.sql en el SQL Editor. Tus datos siguen guardados en este navegador.", "aviso");
+          }
+          setEstado("sin-conexion");
+          return;
+        }
         if (!respuesta.ok) throw new Error(`HTTP ${respuesta.status}`);
 
         for (const fila of filas.slice(0, 25)) firmasActuales().set(fila.id, firmaFila(fila));
@@ -258,5 +291,5 @@ export function useSupabaseSync(opciones: Opciones) {
 
   const reintentar = useCallback(() => setIntento((n) => n + 1), []);
 
-  return { estado, subiendo, reintentar };
+  return { estado, subiendo, reintentar, detalleError };
 }

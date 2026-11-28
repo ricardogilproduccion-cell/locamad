@@ -8,6 +8,19 @@ import { validarFila, type FilaLocation } from "@/lib/supabase-mapeo";
 const MAX_FILAS = 25;
 const MAX_BYTES = 1_000_000;
 
+/** Lee el catálogo de Supabase para usuarios con sesión (la clave anónima no tiene permiso de lectura). */
+export async function GET() {
+  if (!(await getServerSession(authOptions))) return Response.json({ error: "Inicia sesión para consultar el catálogo." }, { status: 401 });
+  const supabase = clienteServicio();
+  if (!supabase) return Response.json({ error: "Falta la clave de servicio de Supabase en el servidor." }, { status: 503 });
+  const { data, error } = await supabase.from(TABLA_LOCALIZACIONES).select("*").limit(1000);
+  if (error) {
+    console.error("Supabase: no se pudo leer el catálogo.", error.code, error.message);
+    return Response.json({ error: `${error.code}: ${error.message}` }, { status: 502 });
+  }
+  return Response.json({ filas: data ?? [] }, { headers: { "Cache-Control": "no-store" } });
+}
+
 /** Escribe (upsert) localizaciones en Supabase con la clave de servicio, solo para roles de gestión. */
 export async function POST(request: Request) {
   const sesion = await getServerSession(authOptions);
@@ -41,8 +54,39 @@ export async function POST(request: Request) {
 
   const { error } = await supabase.from(TABLA_LOCALIZACIONES).upsert(filas, { onConflict: "id" });
   if (error) {
-    console.error("Supabase: no se pudo guardar el catálogo.", error.message);
+    console.error("Supabase: no se pudo guardar el catálogo.", error.code, error.message);
+    // 42703 / PGRST204: falta una columna en la tabla (esquema desactualizado). Ver supabase_schema_update.sql.
+    if (error.code === "42703" || error.code === "PGRST204") {
+      return Response.json({ error: "Faltan columnas en Supabase.", codigo: "esquema" }, { status: 409 });
+    }
     return Response.json({ error: "No se pudo guardar en Supabase." }, { status: 502 });
   }
   return Response.json({ ok: true, guardadas: filas.length });
+}
+
+/** Borra localizaciones de Supabase (al eliminar un proyecto cuyas localizaciones eran solo suyas). */
+export async function DELETE(request: Request) {
+  const sesion = await getServerSession(authOptions);
+  if (!sesion) return Response.json({ error: "Inicia sesión para sincronizar." }, { status: 401 });
+  if (!puedeGestionarLocalizaciones(sesion.user.rol)) {
+    return Response.json({ error: "Tu rol no permite modificar el catálogo." }, { status: 403 });
+  }
+  const supabase = clienteServicio();
+  if (!supabase) return Response.json({ error: "Supabase no está configurado en el servidor.", configurado: false }, { status: 503 });
+
+  let ids: string[] = [];
+  try {
+    const cuerpo = (await request.json()) as { ids?: unknown };
+    ids = Array.isArray(cuerpo.ids) ? cuerpo.ids.filter((id): id is string => typeof id === "string" && id.length > 0 && id.length <= 100) : [];
+  } catch {
+    return Response.json({ error: "No se pudo leer la petición." }, { status: 400 });
+  }
+  if (ids.length === 0 || ids.length > 200) return Response.json({ error: "Indica entre 1 y 200 ids." }, { status: 400 });
+
+  const { error } = await supabase.from(TABLA_LOCALIZACIONES).delete().in("id", ids);
+  if (error) {
+    console.error("Supabase: no se pudieron borrar localizaciones.", error.message);
+    return Response.json({ error: "No se pudo borrar en Supabase." }, { status: 502 });
+  }
+  return Response.json({ ok: true, borradas: ids.length });
 }

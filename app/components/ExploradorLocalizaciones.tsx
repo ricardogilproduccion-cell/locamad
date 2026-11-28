@@ -31,6 +31,8 @@ import {
   esMapaDeObjetos,
   formatoEuros,
   parseImporte,
+  DEPARTAMENTOS_SCOUTING,
+  INTERRUPTORES_CAMPO,
   type GestionLocalizacion,
   type TonoSemaforo,
 } from "@/lib/gestion-localizacion";
@@ -42,9 +44,13 @@ import { useVistaPantalla } from "./useVistaPantalla";
 import { useEnLinea } from "./useEnLinea";
 import { limpiarPaginasOffline } from "./RegistroServiceWorker";
 import CapturaRapida from "./CapturaRapida";
+import DossierEditorial, { type TemaDossier } from "./DossierEditorial";
+import TarjetaNormativaMadrid, { evaluarLocalizacion } from "./TarjetaNormativaMadrid";
+import { AJUSTES_MESA_INICIALES, BarraControlesMesa, ComparadorCaraACara, FotoCinematografica, SelectorVista, type AjustesMesa } from "./MesaDeLuz";
 import { CLAVE_FIRMAS_SUPABASE, useSupabaseSync, type RegistroSync } from "./useSupabaseSync";
-import { supabaseConfigurado } from "@/lib/supabase";
-import { datosDesdeFila, esFotoSincronizable, localizacionAFila, localizacionDesdeFila, type FilaLocation } from "@/lib/supabase-mapeo";
+import { leerCatalogoPublico, subirFotoDataUrl, supabaseConfigurado } from "@/lib/supabase";
+import { useSyncRemota } from "./useSyncRemota";
+import { datosDesdeFila, esFotoDataUrl, esFotoSincronizable, filaDesdeSupabase, localizacionAFila, localizacionDesdeFila, type FilaLocation } from "@/lib/supabase-mapeo";
 import SunTrack, { SunTrackImpresion } from "./SunTrack";
 import SetPlotter, { SetPlotterImpresion } from "./SetPlotter";
 import VentanaMeteo from "./VentanaMeteo";
@@ -60,16 +66,12 @@ import {
   Check,
   ClipboardCopy,
   Calculator,
-  Cloud,
-  CloudOff,
-  CloudUpload,
-  Columns2,
-  LayoutGrid,
   CalendarClock,
   ChevronDown,
   Compass,
   Crosshair,
   Download,
+  FolderOpen,
   FolderPlus,
   Droplets,
   Eye,
@@ -82,7 +84,19 @@ import {
   LoaderCircle,
   FileText,
   Megaphone,
+  ArrowLeft,
+  CloudUpload,
+  ArrowRight,
+  Sunrise,
+  Sunset,
+  Film,
+  ListPlus,
+  LocateFixed,
   Mail,
+  RefreshCw,
+  Star,
+  Trash2,
+  UserPlus,
   WifiOff,
   Moon,
   Map as MapIcon,
@@ -92,10 +106,8 @@ import {
   Printer,
   Route,
   Search,
-  ShieldCheck,
   SlidersHorizontal,
   Sun,
-  Truck,
   Upload,
   Volume2,
   Wrench,
@@ -103,6 +115,29 @@ import {
   Zap,
 } from "lucide-react";
 import ModalProyectoLocal from "./ModalProyectoLocal";
+import PanelLuzSol, { type ConoSolar } from "./PanelLuzSol";
+import PaletaComandos, { type AccionPaleta } from "./PaletaComandos";
+import RadarLuz, { type PuntoRadar } from "./RadarLuz";
+import CapsulaLuzSolar from "./CapsulaLuzSolar";
+import HojaJornada from "./HojaJornada";
+import { jornadaVacia, leerJornadas, type JornadaProyecto, type LocalizacionJornada } from "@/lib/jornada";
+import { ORIENTACIONES, orientacionEstimada, type Orientacion } from "@/lib/luz-solar";
+import GeneradorDocumentosRodaje, { type PestanaGenerador } from "./GeneradorDocumentosRodaje";
+import {
+  ConfirmarEliminarProyecto,
+  ModalDuplicarProyecto,
+  ModalEditarProyecto,
+  ModalGestionProyectos,
+  type DatosProyectoEditables,
+} from "./GestionProyectos";
+import { actualizarProyecto as actualizarProyectoEnServidor } from "../actions/actualizarProyecto";
+import { eliminarProyecto as eliminarProyectoEnServidor } from "../actions/eliminarProyecto";
+import type { DatosLocalizacionDoc } from "@/lib/documentos-rodaje";
+import FotosDesdeInternet, { usePegarImagen } from "./FotosDesdeInternet";
+import ImagenSegura from "./ImagenSegura";
+import { MAX_FOTOS_LOCALIZACION, verificarUrlImagen } from "@/lib/fotos-url";
+import { ModalInvitaciones, ResumenInvitacion } from "./InvitacionesProyecto";
+import { leerInvitados, type MiembroInvitado } from "@/lib/invitaciones";
 import PlanificadorRuta from "./PlanificadorRuta";
 import ModalFormularioLocalizacion, {
   comprimirImagen,
@@ -140,6 +175,10 @@ export interface ProyectoCatalogo {
   productora?: string | null;
   estado?: string;
   notas?: string | null;
+  /** Época o ambientación (se guarda en el navegador para todos los proyectos). */
+  epoca?: string | null;
+  /** Colaboradores invitados por correo (se guardan aparte, por proyecto, en el almacén local y en Supabase). */
+  miembrosInvitados?: MiembroInvitado[];
 }
 
 interface ProyectoAsignacion {
@@ -260,12 +299,13 @@ const CLAVE_ALMACEN = "locamad-explorador-v1";
 // Clave antigua del presupuesto previsto (guardado aparte); se migra al almacén principal al cargar.
 const CLAVE_PRESUPUESTO_ANTIGUA = "locamad-presupuesto-objetivo-v1";
 
-type PestanaFicha = "tecnica" | "permisos" | "propiedad";
+type PestanaFicha = "resumen" | "luz" | "logistica" | "galeria";
 
 const PESTANAS_FICHA: ReadonlyArray<readonly [PestanaFicha, string]> = [
-  ["tecnica", "Técnica y Logística"],
-  ["permisos", "Permisos, Luz y Checklist"],
-  ["propiedad", "Propiedad y Notas"],
+  ["resumen", "Resumen"],
+  ["luz", "Luz y Sol"],
+  ["logistica", "Logística y Permisos"],
+  ["galeria", "Galería"],
 ];
 
 interface AlmacenLocal {
@@ -279,6 +319,12 @@ interface AlmacenLocal {
   seleccion: string[];
   /** Presupuesto previsto de localizaciones (€) por proyecto. */
   presupuestos: Record<string, number>;
+  /** Invitados por proyecto (también para proyectos del servidor, que no se pueden ampliar en local). */
+  invitaciones: Record<string, MiembroInvitado[]>;
+  /** Época o ambientación por proyecto. */
+  epocas: Record<string, string>;
+  /** Hoja de jornada (franjas horarias) por proyecto. */
+  jornadas: Record<string, JornadaProyecto>;
 }
 
 const esMapaDeImportes = (valor: unknown): valor is Record<string, number> =>
@@ -310,6 +356,16 @@ function leerAlmacen(bruto: unknown): Partial<AlmacenLocal> {
   if (esMapaDeObjetos<Localizacion>(datos.ediciones)) resultado.ediciones = datos.ediciones;
   if (esMapaDeListas(datos.asignaciones)) resultado.asignaciones = datos.asignaciones;
   if (esMapaDeImportes(datos.presupuestos)) resultado.presupuestos = datos.presupuestos;
+  if (esMapaDeTexto(datos.epocas)) resultado.epocas = datos.epocas;
+  if (typeof datos.jornadas === "object" && datos.jornadas !== null && !Array.isArray(datos.jornadas)) resultado.jornadas = leerJornadas(datos.jornadas);
+  if (typeof datos.invitaciones === "object" && datos.invitaciones !== null && !Array.isArray(datos.invitaciones)) {
+    const invitaciones: Record<string, MiembroInvitado[]> = {};
+    for (const [id, lista] of Object.entries(datos.invitaciones)) {
+      const validos = leerInvitados(lista);
+      if (validos.length > 0) invitaciones[id] = validos;
+    }
+    resultado.invitaciones = invitaciones;
+  }
   if (
     Array.isArray(datos.nuevas) &&
     datos.nuevas.every((item) => typeof item?.id === "string" && typeof item?.nombre === "string")
@@ -371,12 +427,21 @@ const estadoProyectoLabel: Record<string, string> = {
 };
 
 const estadoGeneralProyectoLabel: Record<string, string> = {
-  ACTIVO: "Activo",
-  PREPARACION: "Preparación",
+  ACTIVO: "En Scouting",
+  PREPARACION: "Preproducción",
   RODAJE: "Rodaje",
   POSTPRODUCCION: "Postproducción",
-  CERRADO: "Cerrado",
+  CERRADO: "Archivado",
 };
+
+const claseEstadoGeneral = (estado?: string | null) =>
+  ({
+    ACTIVO: "bg-[#E1F0E5] text-[#2C6B44]",
+    PREPARACION: "bg-[#FBF3E6] text-[#7A4E14]",
+    RODAJE: "bg-[#FBEDEA] text-[#8F3A2B]",
+    POSTPRODUCCION: "bg-[#EEF3F6] text-[#2F5872]",
+    CERRADO: "bg-[#F0EEE9] text-[#6B6962]",
+  })[estado ?? ""] ?? "bg-[#F0EEE9] text-[#6B6962]";
 
 function colorEstadoProyecto(estado: string) {
   switch (estado) {
@@ -422,7 +487,11 @@ function ExploradorInterno({
 }) {
   const router = useRouter();
   const { t, idioma, setIdioma, locale } = useIdioma();
-  const puedeGestionar = puedeGestionarLocalizaciones(usuario?.rol);
+  const puedeGestionarReal = puedeGestionarLocalizaciones(usuario?.rol);
+  // Modo Revisión (?vista=cliente): oculta altas, ediciones y borrados; el cambio de estado sigue operativo.
+  const [vistaCliente, setVistaCliente] = useState(false);
+  const [edicionBloqueada, setEdicionBloqueada] = useState(false);
+  const puedeGestionar = puedeGestionarReal && !edicionBloqueada;
 
   // Estados de vista móvil y utilidades en campo
   const [vistaMovil, setVistaMovil] = useState<"mapa" | "lista">("mapa");
@@ -437,11 +506,40 @@ function ExploradorInterno({
   const [guardandoReserva, setGuardandoReserva] = useState(false);
   const [mensajeReserva, setMensajeReserva] = useState("");
   const [proyectosLocales, setProyectosLocales] = useState<ProyectoCatalogo[]>([]);
+  // Proyectos y localizaciones eliminados en esta sesión (se ocultan al instante, hasta que el servidor refresca).
+  const [proyectosEliminados, setProyectosEliminados] = useState<string[]>([]);
+  // Modo cliente sin datos locales: proyecto y localizaciones leídos de Supabase (solo en memoria, no se guardan).
+  const [remotoCliente, setRemotoCliente] = useState<{ proyecto: ProyectoCatalogo; localizaciones: Localizacion[] } | null>(null);
+  const [localizacionesEliminadas, setLocalizacionesEliminadas] = useState<string[]>([]);
+  const [gestionProyectos, setGestionProyectos] = useState(false);
+  const [proyectoEditando, setProyectoEditando] = useState<string | null>(null);
+  const [proyectoDuplicando, setProyectoDuplicando] = useState<string | null>(null);
+  const [guardandoProyecto, setGuardandoProyecto] = useState(false);
+  // Cambios de proyectos del servidor hechos en esta sesión (hasta que el servidor refresca) y época por proyecto.
+  const [edicionesProyecto, setEdicionesProyecto] = useState<Record<string, Partial<ProyectoCatalogo>>>({});
+  const [epocasProyecto, setEpocasProyecto] = useState<Record<string, string>>({});
+  const [jornadas, setJornadas] = useState<Record<string, JornadaProyecto>>({});
+  const [proyectoPorEliminar, setProyectoPorEliminar] = useState<string | null>(null);
+  const [eliminandoProyecto, setEliminandoProyecto] = useState(false);
   // Proyectos asignados por localización (anulan las asignaciones del servidor).
   const [asignacionesLocales, setAsignacionesLocales] = useState<Record<string, string[]>>({});
+  const [invitacionesLocales, setInvitacionesLocales] = useState<Record<string, MiembroInvitado[]>>({});
   const proyectos = useMemo(
-    () => [...proyectosServidor, ...proyectosLocales],
-    [proyectosServidor, proyectosLocales],
+    () =>
+      [...proyectosServidor, ...proyectosLocales]
+        .filter((proyecto) => !proyectosEliminados.includes(proyecto.id))
+        .map((proyecto) => ({
+          ...proyecto,
+          ...(edicionesProyecto[proyecto.id] ?? {}),
+          epoca: epocasProyecto[proyecto.id] ?? proyecto.epoca ?? null,
+          miembrosInvitados: invitacionesLocales[proyecto.id] ?? proyecto.miembrosInvitados ?? [],
+        }))
+        .concat(
+          remotoCliente && ![...proyectosServidor, ...proyectosLocales].some((proyecto) => proyecto.id === remotoCliente.proyecto.id)
+            ? [{ ...remotoCliente.proyecto, epoca: remotoCliente.proyecto.epoca ?? "", miembrosInvitados: [] }]
+            : [],
+        ),
+    [proyectosServidor, proyectosLocales, invitacionesLocales, proyectosEliminados, edicionesProyecto, epocasProyecto, remotoCliente],
   );
   const [localizacionesNuevas, setLocalizacionesNuevas] = useState<Localizacion[]>([]);
   // Cambios hechos con "Editar localización" (y fotos/datos locales de las altas), guardados en el navegador.
@@ -453,7 +551,26 @@ function ExploradorInterno({
         ...localizacionesNuevas.filter(
           (nueva) => !localizaciones.some((localizacion) => localizacion.id === nueva.id),
         ),
+        ...(remotoCliente
+          ? remotoCliente.localizaciones
+              .filter((remota) => !localizaciones.some((localizacion) => localizacion.id === remota.id) && !localizacionesNuevas.some((nueva) => nueva.id === remota.id))
+              .map((remota) => ({
+                ...remota,
+                asignaciones: [
+                  {
+                    id: `remota-asig-${remota.id}`,
+                    proyectoId: remotoCliente.proyecto.id,
+                    localizacionId: remota.id,
+                    estadoScouting: "EN_VALORACION",
+                    diasRodajeEstimados: null,
+                    notasProduccion: null,
+                    proyecto: { id: remotoCliente.proyecto.id, nombre: remotoCliente.proyecto.nombre, tipo: remotoCliente.proyecto.tipo },
+                  },
+                ],
+              }))
+          : []),
       ]
+        .filter((localizacion) => !localizacionesEliminadas.includes(localizacion.id))
         .map((localizacion) =>
           edicionesLocales[localizacion.id] ? { ...localizacion, ...edicionesLocales[localizacion.id] } : localizacion,
         )
@@ -479,8 +596,13 @@ function ExploradorInterno({
               : [];
           });
           return { ...localizacion, asignaciones };
-        }),
-    [asignacionesLocales, edicionesLocales, localizaciones, localizacionesNuevas, proyectos],
+        })
+        .map((localizacion) =>
+          proyectosEliminados.length === 0
+            ? localizacion
+            : { ...localizacion, asignaciones: localizacion.asignaciones.filter((asignacion) => !proyectosEliminados.includes(asignacion.proyectoId)) },
+        ),
+    [asignacionesLocales, edicionesLocales, localizaciones, localizacionesEliminadas, localizacionesNuevas, proyectos, proyectosEliminados, remotoCliente],
   );
   const basesCercanas = useMemo(() => {
     const mapa = new Map<string, { nombre: string; km: number } | null>();
@@ -510,7 +632,7 @@ function ExploradorInterno({
   const [estadosLocales, setEstadosLocales] = useState<Record<string, string>>({});
   const [menuEstadoId, setMenuEstadoId] = useState<string | null>(null);
   // Pestaña visible de la ficha lateral (vuelve a "Técnica y Logística" al cambiar de localización).
-  const [pestanaFicha, setPestanaFicha] = useState<{ id: string; pestana: PestanaFicha }>({ id: "", pestana: "tecnica" });
+  const [pestanaFicha, setPestanaFicha] = useState<{ id: string; pestana: PestanaFicha }>({ id: "", pestana: "resumen" });
   // Subida rápida de foto de portada (se guarda en este navegador, como el resto de ediciones locales).
   const inputFotoRapidaRef = useRef<HTMLInputElement | null>(null);
   const fotoRapidaDestinoRef = useRef<string | null>(null);
@@ -518,11 +640,18 @@ function ExploradorInterno({
   const [modalComparar, setModalComparar] = useState(false);
   const [localizacionEditando, setLocalizacionEditando] = useState<Localizacion | null>(null);
   const [modalRuta, setModalRuta] = useState(false);
+  // Orden de la ruta de scouting elegido en el planificador (el mapa lo dibuja numerado).
+  const [ordenRuta, setOrdenRuta] = useState<string[]>([]);
   const [documentoActivo, setDocumentoActivo] = useState<{ id: string; pestana: PestanaDocumento } | null>(null);
   const [menuBackup, setMenuBackup] = useState(false);
   const inputImportarRef = useRef<HTMLInputElement | null>(null);
   const [guardandoFormulario, setGuardandoFormulario] = useState(false);
   const [gestionLocal, setGestionLocal] = useState<Record<string, Partial<GestionLocalizacion>>>({});
+  // Dossier editorial: título y cliente de la portada, tema de la vista y formato (editorial apaisado o ficha técnica completa).
+  const [tituloDossier, setTituloDossier] = useState("");
+  const [clienteDossier, setClienteDossier] = useState("");
+  const [temaDossier, setTemaDossier] = useState<TemaDossier>("claro");
+  const [formatoDossier, setFormatoDossier] = useState<"editorial" | "tecnico">("editorial");
   const [ocultarImportes, setOcultarImportes] = useState(false);
   const [incluirChecklist, setIncluirChecklist] = useState(true);
   const [notasJefatura, setNotasJefatura] = useState<Record<string, string>>({});
@@ -536,10 +665,24 @@ function ExploradorInterno({
   const [solicitudFocoMapa, setSolicitudFocoMapa] = useState(0);
   const [modalNuevaLocalizacion, setModalNuevaLocalizacion] = useState(false);
   const [modalNuevoProyecto, setModalNuevoProyecto] = useState(false);
+  const [paletaAbierta, setPaletaAbierta] = useState(false);
+  const [radarAbierto, setRadarAbierto] = useState(false);
+  // Filtro rápido por luz: fachadas con sol de tarde (O/SO/S) o de mañana (E/SE/NE).
+  const [filtroLuz, setFiltroLuz] = useState<"" | "tarde" | "manana">("");
+  const [generadorDocs, setGeneradorDocs] = useState<{ id: string; pestana: PestanaGenerador } | null>(null);
+  // Miniatura de cada tarjeta que se está previsualizando (tira de miniaturas al pasar el ratón).
+  const [miniaturaCard, setMiniaturaCard] = useState<Record<string, number>>({});
+  // Cono de luz solar del mapa (lo mueve el slider de "Luz y Sol") y texto de luz pendiente de volcar a las notas.
+  const [conoSolar, setConoSolar] = useState<ConoSolar | null>(null);
+  const [anexoNota, setAnexoNota] = useState<{ id: string; n: number; texto: string } | null>(null);
+  const [invitacionAbierta, setInvitacionAbierta] = useState<{ id: string; vista: "gestion" | "resumen" } | null>(null);
+  const [estadoSyncInvitacion, setEstadoSyncInvitacion] = useState<string | null>(null);
   const [modalCalculadora, setModalCalculadora] = useState(false);
   const [modalPanelProyecto, setModalPanelProyecto] = useState(false);
   const [capturaRapida, setCapturaRapida] = useState(false);
   const { vista, fijarVista } = useVistaPantalla();
+  // Mesa de Luz: encuadre, simulador de luz y cinta de contacto (compartidos con el comparador).
+  const [ajustesMesa, setAjustesMesa] = useState<AjustesMesa>(AJUSTES_MESA_INICIALES);
   const enLinea = useEnLinea();
   const atajoBuscador = useSyncExternalStore(sinSuscripcion, etiquetaAtajoCliente, etiquetaAtajoServidor);
   const buscadorCabeceraRef = useRef<HTMLInputElement | null>(null);
@@ -553,6 +696,17 @@ function ExploradorInterno({
   const [localizacionesSeleccionadas, setLocalizacionesSeleccionadas] = useState<string[]>([]);
   const [almacenCargado, setAlmacenCargado] = useState(false);
   const [dossierLocalizaciones, setDossierLocalizaciones] = useState<Localizacion[] | null>(null);
+  // Alcance del dossier: todas las localizaciones del proyecto o solo las finalistas (aprobadas / contratadas).
+  const [alcanceDossier, setAlcanceDossier] = useState<"proyecto" | "finalistas">("proyecto");
+  const dossierVisibles = useMemo(
+    () =>
+      dossierLocalizaciones
+        ? alcanceDossier === "finalistas"
+          ? dossierLocalizaciones.filter((localizacion) => localizacion.estado === "APROBADA" || localizacion.estado === "CONTRATADA")
+          : dossierLocalizaciones
+        : null,
+    [dossierLocalizaciones, alcanceDossier],
+  );
 
   // Incorpora un volcado (localStorage o copia .json): lo recibido prevalece en caso de conflicto.
   const fusionarAlmacen = useCallback((datos: Partial<AlmacenLocal>) => {
@@ -576,6 +730,9 @@ function ExploradorInterno({
     }
     if (datos.asignaciones) setAsignacionesLocales((actual) => ({ ...actual, ...datos.asignaciones }));
     if (datos.presupuestos) setPresupuestosPrevistos((actual) => ({ ...actual, ...datos.presupuestos }));
+    if (datos.invitaciones) setInvitacionesLocales((actual) => ({ ...actual, ...datos.invitaciones }));
+    if (datos.epocas) setEpocasProyecto((actual) => ({ ...actual, ...datos.epocas }));
+    if (datos.jornadas) setJornadas((actual) => ({ ...actual, ...datos.jornadas }));
     if (datos.nuevas) {
       const nuevas = datos.nuevas;
       setLocalizacionesNuevas((actual) => fusionarPorId(actual, nuevas));
@@ -621,12 +778,15 @@ function ExploradorInterno({
         nuevas: localizacionesNuevas,
         seleccion: localizacionesSeleccionadas,
         presupuestos: presupuestosPrevistos,
+        invitaciones: invitacionesLocales,
+        epocas: epocasProyecto,
+        jornadas,
       };
       window.localStorage.setItem(CLAVE_ALMACEN, JSON.stringify(datos));
     } catch {
       setNotificacion("No se pudo guardar en este navegador: el almacenamiento está lleno. Reduce el número de fotos.");
     }
-  }, [almacenCargado, asignacionesLocales, edicionesLocales, estadosLocales, gestionLocal, notasJefatura, localizacionesNuevas, localizacionesSeleccionadas, presupuestosPrevistos, proyectosLocales, setNotificacion]);
+  }, [almacenCargado, asignacionesLocales, edicionesLocales, epocasProyecto, estadosLocales, gestionLocal, invitacionesLocales, jornadas, notasJefatura, localizacionesNuevas, localizacionesSeleccionadas, presupuestosPrevistos, proyectosLocales, setNotificacion]);
 
   // ---------- Supabase: catálogo compartido en tiempo real (si no está configurado, no hace nada) ----------
   // Se sincronizan las localizaciones con cambios o altas locales; el resto sigue viniendo de la base de datos principal.
@@ -711,9 +871,86 @@ function ExploradorInterno({
     });
   };
 
+  // Proyectos y hojas de jornada: se guardan en localStorage (arriba) y, con Supabase configurado, también en la nube.
+  const avisoEsquemaMostrado = useRef(false);
+  const alFallarEsquema = useCallback(() => {
+    if (avisoEsquemaMostrado.current) return;
+    avisoEsquemaMostrado.current = true;
+    avisar("Faltan tablas o columnas en Supabase: ejecuta supabase/sync_schema.sql en el SQL Editor. Tus datos siguen guardados en este navegador.", "aviso");
+  }, [avisar]);
+  const sincronizacionRemotaActiva = almacenCargado && supabaseConfigurado && puedeGestionarReal && !vistaCliente;
+  const itemsProyectosSync = useMemo(
+    () =>
+      proyectos
+        .filter((proyecto) => !remotoCliente || proyecto.id !== remotoCliente.proyecto.id)
+        .map((proyecto) => ({
+          clave: proyecto.id,
+          payload: {
+            id: proyecto.id,
+            nombre: proyecto.nombre,
+            productora: proyecto.productora ?? "",
+            estado: proyecto.estado ?? "ACTIVO",
+            notas: proyecto.notas ?? "",
+            epoca: proyecto.epoca ?? "",
+            tipo: proyecto.tipo,
+            location_ids: localizacionesCatalogo
+              .filter((localizacion) => localizacion.asignaciones.some((asignacion) => asignacion.proyectoId === proyecto.id))
+              .map((localizacion) => localizacion.id)
+              .sort(),
+            // Las invitaciones solo se envían si este dispositivo las tiene (así no borra las de otro).
+            ...(invitacionesLocales[proyecto.id] ? { miembros: invitacionesLocales[proyecto.id] } : {}),
+          },
+        })),
+    [proyectos, localizacionesCatalogo, invitacionesLocales, remotoCliente],
+  );
+  const syncProyectos = useSyncRemota({
+    activo: sincronizacionRemotaActiva,
+    alFallarEsquema,
+    claveFirmas: "locamad-supabase-firmas-proyectos-v1",
+    endpoint: "/api/supabase/proyectos",
+    items: itemsProyectosSync,
+  });
+  const itemsJornadasSync = useMemo(
+    () =>
+      Object.entries(jornadas).map(([proyectoId, jornada]) => ({
+        clave: proyectoId,
+        payload: { project_id: proyectoId, fecha: jornada.fecha, visita_min: jornada.visitaMin, paradas: jornada.paradas },
+      })),
+    [jornadas],
+  );
+  const syncJornadas = useSyncRemota({
+    activo: sincronizacionRemotaActiva,
+    alFallarEsquema,
+    claveFirmas: "locamad-supabase-firmas-jornadas-v1",
+    endpoint: "/api/supabase/jornadas",
+    items: itemsJornadasSync,
+  });
+
+  // Al arrancar con Supabase configurado: ¿existen las tablas y el bucket de fotos? Si no, se avisa una sola vez.
+  const esquemaComprobado = useRef(false);
+  useEffect(() => {
+    if (!sincronizacionRemotaActiva || esquemaComprobado.current) return;
+    esquemaComprobado.current = true;
+    void fetch("/api/supabase/estado")
+      .then((respuesta) => (respuesta.ok ? (respuesta.json() as Promise<{ servicio?: boolean; tablas?: Record<string, boolean>; bucket?: boolean }>) : null))
+      .then((estado) => {
+        if (!estado) return;
+        if (!estado.servicio) {
+          avisar("Falta SUPABASE_SERVICE_ROLE_KEY en .env.local: sin ella LocaMAD solo puede leer de Supabase, no guardar.", "aviso");
+          return;
+        }
+        const faltan = [
+          ...Object.entries(estado.tablas ?? {}).filter(([, existe]) => !existe).map(([tabla]) => `tabla ${tabla}`),
+          ...(estado.bucket ? [] : ["bucket locamad-photos"]),
+        ];
+        if (faltan.length > 0) avisar(`Supabase: faltan ${faltan.join(", ")}. Ejecuta supabase/sync_schema.sql en el SQL Editor.`, "aviso");
+      })
+      .catch(() => undefined);
+  }, [sincronizacionRemotaActiva, avisar]);
+
   const sincronizacion = useSupabaseSync({
-    activo: almacenCargado,
-    puedeEscribir: puedeGestionar,
+    activo: almacenCargado && Boolean(usuario),
+    puedeEscribir: puedeGestionarReal,
     registros: registrosSync,
     alRecibir: aplicarFilasRemotas,
     alEliminar: eliminarFilaRemota,
@@ -739,6 +976,12 @@ function ExploradorInterno({
   const actualizarGestion = (id: string, cambios: Partial<GestionLocalizacion>) =>
     setGestionLocal((actual) => ({ ...actual, [id]: { ...actual[id], ...cambios } }));
 
+  // La nota se guarda en el estado local y, con Supabase conectado, viaja en el campo notes de la fila.
+  const guardarNotaScouting = (id: string, texto: string, manual: boolean) => {
+    setNotasJefatura((actual) => ({ ...actual, [id]: texto }));
+    if (manual) setNotificacion(supabaseConfigurado ? "Nota guardada y sincronizada." : "Nota guardada en este dispositivo.");
+  };
+
   const exportarCopia = () => {
     const datos: AlmacenLocal = {
       proyectos: proyectosLocales,
@@ -750,6 +993,9 @@ function ExploradorInterno({
       nuevas: localizacionesNuevas,
       seleccion: localizacionesSeleccionadas,
       presupuestos: presupuestosPrevistos,
+      invitaciones: invitacionesLocales,
+      epocas: epocasProyecto,
+      jornadas,
     };
     const contenido = JSON.stringify({ app: "locamad", version: 1, exportadoEn: new Date().toISOString(), datos }, null, 2);
     const url = URL.createObjectURL(new Blob([contenido], { type: "application/json" }));
@@ -817,18 +1063,356 @@ function ExploradorInterno({
     };
   };
 
-  const crearProyectoLocal = (datos: Pick<ProyectoCatalogo, "nombre" | "productora" | "estado">) => {
+  // Datos de la ficha para el generador de documentación de rodaje (aviso a vecinos y memoria técnica).
+  const datosGeneradorDe = (localizacion: Localizacion): DatosLocalizacionDoc => {
+    const base = datosDocumentoDe(localizacion);
+    const gestion = gestionLocal[localizacion.id];
+    const reservaEstacionamiento = base.metrosTotales > 0 || /calzada|estacion|corte|reserva/i.test(localizacion.afeccionTrafico ?? "");
+    return {
+      nombre: localizacion.nombre,
+      direccion: localizacion.direccion,
+      distrito: localizacion.distritoBarrio ?? "",
+      municipio: localizacion.municipio,
+      latitud: localizacion.latitud,
+      longitud: localizacion.longitud,
+      potenciaKw: localizacion.potenciaElectricaKw,
+      galiboM: localizacion.galiboCamionesM,
+      baseEnSet: localizacion.espacioBaseProd,
+      metrosReserva: base.metrosTotales,
+      reservaEstacionamiento,
+      vehiculos: base.vehiculos.filter((vehiculo) => vehiculo.cantidad > 0).map((vehiculo) => `${vehiculo.cantidad} × ${vehiculo.etiqueta}`),
+      notasScouting: notasJefatura[localizacion.id] ?? "",
+      proyectoActivo: base.proyecto,
+      productoraProyecto: base.productora,
+      fechaRodaje: gestion?.fechaRodaje ?? "",
+      horario: gestion?.horario ?? "",
+      jornadas: gestion?.jornadasRodaje ?? 1,
+    };
+  };
+
+  // Guarda los invitados en Supabase (tabla projects, columna JSONB invited_members) sin bloquear ni romper nada:
+  // si no hay conexión, sesión o tabla, la lista sigue en el navegador y se devuelve un texto explicándolo.
+  const sincronizarInvitados = async (id: string, nombre: string, miembros: MiembroInvitado[]): Promise<string> => {
+    if (!supabaseConfigurado) return "Guardado en este navegador (Supabase no está configurado).";
+    try {
+      const respuesta = await fetch("/api/supabase/proyectos", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, nombre, miembros }),
+      });
+      const resultado = (await respuesta.json().catch(() => ({}))) as { ok?: boolean; motivo?: string };
+      if (respuesta.ok && resultado.ok) return "Invitaciones guardadas y sincronizadas con Supabase.";
+      if (resultado.motivo === "sin-columna") return "Guardado en este navegador. Falta la columna invited_members en projects: ejecuta supabase_schema_update.sql.";
+      if (resultado.motivo === "sin-tabla") return "Guardado en este navegador. Falta crear la tabla projects en Supabase (sección 6 de supabase/schema.sql).";
+    } catch {
+      // Sin conexión: se mantiene la copia local.
+    }
+    return "Guardado en este navegador; no se pudo sincronizar con Supabase.";
+  };
+
+  const temporizadorInvitados = useRef<number | null>(null);
+  const cambiarInvitados = (proyectoId: string, nombre: string, miembros: MiembroInvitado[]) => {
+    setInvitacionesLocales((actual) => ({ ...actual, [proyectoId]: miembros }));
+    if (temporizadorInvitados.current !== null) window.clearTimeout(temporizadorInvitados.current);
+    temporizadorInvitados.current = window.setTimeout(() => void sincronizarInvitados(proyectoId, nombre, miembros), 900);
+  };
+
+  const enviarInvitaciones = async (proyectoId: string, nombre: string, miembros: MiembroInvitado[]) => {
+    setEstadoSyncInvitacion(null);
+    setInvitacionAbierta({ id: proyectoId, vista: "resumen" });
+    setEstadoSyncInvitacion(await sincronizarInvitados(proyectoId, nombre, miembros));
+  };
+
+  // Migración en un clic: sube a Supabase los proyectos, localizaciones y jornadas de este navegador (upsert por id: sin duplicados).
+  const [migrando, setMigrando] = useState(false);
+  const migrarAlmacenLocal = async () => {
+    if (!supabaseConfigurado || migrando) return;
+    if (!puedeGestionarReal || edicionBloqueada) {
+      avisar("Para sincronizar con Supabase inicia sesión con un rol de gestión (Producción o Localizaciones). El servidor comprueba el rol antes de escribir.", "aviso");
+      setMenuBackup(false);
+      return;
+    }
+    setMigrando(true);
+    setMenuBackup(false);
+    try {
+      const proyectosSubidos = await syncProyectos.enviarTodo();
+      const jornadasSubidas = await syncJornadas.enviarTodo();
+      let localizacionesSubidas = 0;
+      for (let i = 0; i < registrosSync.length; i += 25) {
+        const filas: FilaLocation[] = [];
+        for (const { id, fila } of registrosSync.slice(i, i + 25)) {
+          let photos = fila.photos;
+          if (photos.some(esFotoDataUrl)) {
+            photos = await Promise.all(photos.map((foto) => (esFotoDataUrl(foto) ? subirFotoDataUrl(foto) : Promise.resolve(foto))));
+            sustituirFotosSubidas(id, photos);
+          }
+          filas.push({ ...fila, photos });
+        }
+        const respuesta = await fetch("/api/supabase/localizaciones", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ filas }),
+        });
+        if (!respuesta.ok) throw new Error(`HTTP ${respuesta.status}`);
+        localizacionesSubidas += filas.length;
+      }
+      sincronizacion.reintentar();
+      setNotificacion(
+        `Sincronizado con Supabase: ${proyectosSubidos} proyectos, ${localizacionesSubidas} localizaciones y ${jornadasSubidas} jornadas.`,
+      );
+    } catch {
+      setNotificacion("No se pudo completar la sincronización con Supabase. Tus datos siguen guardados en este navegador.");
+    } finally {
+      setMigrando(false);
+    }
+  };
+
+  // Enlace ?vista=cliente&proyecto=ID en un dispositivo sin datos locales: se lee el proyecto de Supabase.
+  const cargarProyectoRemoto = useCallback(
+    async (id: string, silencioso = false) => {
+      const resultado = await leerCatalogoPublico(id);
+      if (!resultado) {
+        if (!silencioso) setNotificacion("No se pudo cargar el proyecto desde Supabase (¿falta ejecutar supabase/sync_schema.sql?).");
+        return;
+      }
+      const { proyecto, filas } = resultado;
+      const remotas = filas
+        .map(filaDesdeSupabase)
+        .filter((fila): fila is FilaLocation => fila !== null)
+        .map((fila) => localizacionDesdeFila(fila));
+      setRemotoCliente({
+        proyecto: { id: proyecto.id, nombre: proyecto.name, tipo: "REMOTO", productora: proyecto.client, estado: proyecto.status ?? "ACTIVO", notas: proyecto.notes, epoca: proyecto.epoca },
+        localizaciones: remotas,
+      });
+      setProyectoActivoId(proyecto.id);
+      setLocalizacionActivaId(null);
+      if (!silencioso) setNotificacion(`Proyecto «${proyecto.name}» cargado desde Supabase (solo lectura).`);
+    },
+    [setNotificacion],
+  );
+
+  const guardarEdicionProyecto = async (proyectoId: string, datos: DatosProyectoEditables) => {
+    const proyecto = proyectos.find((candidato) => candidato.id === proyectoId);
+    if (!proyecto || !puedeGestionar) return;
+    setGuardandoProyecto(true);
+    try {
+      if (proyectosLocales.some((candidato) => candidato.id === proyectoId)) {
+        setProyectosLocales((actuales) =>
+          actuales.map((candidato) =>
+            candidato.id === proyectoId
+              ? { ...candidato, nombre: datos.nombre, productora: datos.productora.trim() || null, estado: datos.estado, notas: datos.notas.trim() || null }
+              : candidato,
+          ),
+        );
+      } else {
+        const resultado = await actualizarProyectoEnServidor(proyectoId, {
+          nombre: datos.nombre,
+          productora: datos.productora,
+          notas: datos.notas,
+          estado: datos.estado,
+        });
+        if (resultado.status === "error") {
+          setNotificacion(resultado.message);
+          return;
+        }
+        setEdicionesProyecto((actuales) => ({
+          ...actuales,
+          [proyectoId]: { nombre: datos.nombre, productora: datos.productora.trim() || null, estado: datos.estado, notas: datos.notas.trim() || null },
+        }));
+        router.refresh();
+      }
+      setEpocasProyecto((actuales) => {
+        const copia = { ...actuales };
+        if (datos.epoca.trim()) copia[proyectoId] = datos.epoca.trim();
+        else delete copia[proyectoId];
+        return copia;
+      });
+      const miembros = invitacionesLocales[proyectoId];
+      if (miembros && miembros.length > 0) void sincronizarInvitados(proyectoId, datos.nombre, miembros);
+      setProyectoEditando(null);
+      setNotificacion(`Proyecto «${datos.nombre}» actualizado.`);
+    } finally {
+      setGuardandoProyecto(false);
+    }
+  };
+
+  const duplicarProyecto = (proyectoId: string, clonarLocalizaciones: boolean) => {
+    const origen = proyectos.find((candidato) => candidato.id === proyectoId);
+    if (!origen || !puedeGestionar) return;
+    const copia: ProyectoCatalogo = {
+      id: `local-proj-${Date.now().toString(36)}`,
+      tipo: "LOCAL",
+      nombre: `${origen.nombre} (Copia)`,
+      productora: origen.productora ?? null,
+      estado: origen.estado,
+      notas: origen.notas ?? null,
+    };
+    setProyectosLocales((actuales) => [...actuales, copia]);
+    if (origen.epoca) setEpocasProyecto((actuales) => ({ ...actuales, [copia.id]: origen.epoca as string }));
+    let vinculadas = 0;
+    if (clonarLocalizaciones) {
+      // Las localizaciones son del catálogo compartido: se vinculan a la copia, no se duplican.
+      const delOrigen = localizacionesCatalogo.filter((localizacion) => localizacion.asignaciones.some((asignacion) => asignacion.proyectoId === proyectoId));
+      vinculadas = delOrigen.length;
+      setAsignacionesLocales((actuales) => {
+        const siguiente = { ...actuales };
+        for (const localizacion of delOrigen) {
+          const base = siguiente[localizacion.id] ?? localizacion.asignaciones.map((asignacion) => asignacion.proyectoId);
+          siguiente[localizacion.id] = Array.from(new Set([...base, copia.id]));
+        }
+        return siguiente;
+      });
+    }
+    setProyectoDuplicando(null);
+    setGestionProyectos(false);
+    setProyectoActivoId(copia.id);
+    setLocalizacionActivaId(null);
+    setNotificacion(`Proyecto «${copia.nombre}» creado${clonarLocalizaciones ? ` con ${vinculadas} ${vinculadas === 1 ? "localización" : "localizaciones"}` : " vacío"}.`);
+  };
+
+  // Plan de borrado: localizaciones que solo pertenecen al proyecto (se eliminan) y compartidas (solo se desvinculan).
+  const planEliminacion = (proyectoId: string) => {
+    const vinculadas = localizacionesCatalogo.filter((localizacion) => localizacion.asignaciones.some((asignacion) => asignacion.proyectoId === proyectoId));
+    const exclusivas = vinculadas.filter((localizacion) => localizacion.asignaciones.every((asignacion) => asignacion.proyectoId === proyectoId));
+    return { exclusivas, compartidas: vinculadas.length - exclusivas.length };
+  };
+
+  const eliminarProyectoConfirmado = async (proyectoId: string) => {
+    const proyecto = proyectos.find((candidato) => candidato.id === proyectoId);
+    if (!proyecto || !puedeGestionar) {
+      setProyectoPorEliminar(null);
+      return;
+    }
+    const { exclusivas } = planEliminacion(proyectoId);
+    const esLocal = proyectosLocales.some((candidato) => candidato.id === proyectoId);
+    // Del catálogo del servidor solo borra el propio servidor; en un proyecto local nunca se tocan localizaciones del servidor.
+    const idsLocales = exclusivas
+      .filter((localizacion) => localizacionesNuevas.some((nueva) => nueva.id === localizacion.id) && !localizaciones.some((servidor) => servidor.id === localizacion.id))
+      .map((localizacion) => localizacion.id);
+    let idsEliminadas = idsLocales;
+
+    setEliminandoProyecto(true);
+    try {
+      if (!esLocal) {
+        const resultado = await eliminarProyectoEnServidor(proyectoId);
+        if (resultado.status === "error") {
+          setNotificacion(resultado.message);
+          return;
+        }
+        idsEliminadas = Array.from(new Set([...idsLocales, ...resultado.idsEliminadas]));
+      }
+
+      // Siguiente proyecto disponible si se borra el activo.
+      if (proyectoActivoId === proyectoId) {
+        const restantes = proyectos.filter((candidato) => candidato.id !== proyectoId);
+        const posicion = proyectos.findIndex((candidato) => candidato.id === proyectoId);
+        setProyectoActivoId((restantes[posicion] ?? restantes[restantes.length - 1])?.id ?? "todos");
+      }
+      setLocalizacionActivaId((activa) => (activa && idsEliminadas.includes(activa) ? null : activa));
+
+      const sinClave = <T,>(registro: Record<string, T>) => {
+        const copia = { ...registro };
+        for (const id of idsEliminadas) delete copia[id];
+        return copia;
+      };
+      setProyectosEliminados((actuales) => [...actuales, proyectoId]);
+      setJornadas((actuales) => {
+        const copia = { ...actuales };
+        delete copia[proyectoId];
+        return copia;
+      });
+      setLocalizacionesEliminadas((actuales) => [...actuales, ...idsEliminadas]);
+      setProyectosLocales((actuales) => actuales.filter((candidato) => candidato.id !== proyectoId));
+      setInvitacionesLocales((actuales) => {
+        const copia = { ...actuales };
+        delete copia[proyectoId];
+        return copia;
+      });
+      setPresupuestosPrevistos((actuales) => {
+        const copia = { ...actuales };
+        delete copia[proyectoId];
+        return copia;
+      });
+      setAsignacionesLocales((actuales) =>
+        Object.fromEntries(
+          Object.entries(sinClave(actuales)).map(([id, lista]) => [id, lista.filter((candidato) => candidato !== proyectoId)]),
+        ),
+      );
+      setLocalizacionesNuevas((actuales) => actuales.filter((nueva) => !idsEliminadas.includes(nueva.id)));
+      setEdicionesLocales(sinClave);
+      setGestionLocal(sinClave);
+      setEstadosLocales(sinClave);
+      setNotasJefatura(sinClave);
+      setLocalizacionesSeleccionadas((actuales) => actuales.filter((id) => !idsEliminadas.includes(id)));
+
+      // Supabase (si está conectado): filas de localizaciones y fila del proyecto; sin bloquear si falla.
+      if (supabaseConfigurado) {
+        const cabeceras = { "Content-Type": "application/json" };
+        if (idsEliminadas.length > 0) {
+          void fetch("/api/supabase/localizaciones", { method: "DELETE", headers: cabeceras, body: JSON.stringify({ ids: idsEliminadas.slice(0, 200) }) }).catch(() => undefined);
+        }
+        void fetch("/api/supabase/proyectos", { method: "DELETE", headers: cabeceras, body: JSON.stringify({ id: proyectoId }) }).catch(() => undefined);
+        void fetch("/api/supabase/jornadas", { method: "DELETE", headers: cabeceras, body: JSON.stringify({ id: proyectoId }) }).catch(() => undefined);
+        syncProyectos.olvidar(proyectoId);
+        syncJornadas.olvidar(proyectoId);
+      }
+      if (!esLocal) router.refresh();
+      setNotificacion(
+        `Proyecto «${proyecto.nombre}» eliminado${idsEliminadas.length > 0 ? ` junto con ${idsEliminadas.length} ${idsEliminadas.length === 1 ? "localización" : "localizaciones"}` : ""}.`,
+      );
+    } finally {
+      setEliminandoProyecto(false);
+      setProyectoPorEliminar(null);
+    }
+  };
+
+  const crearProyectoLocal = (datos: Pick<ProyectoCatalogo, "nombre" | "productora" | "estado"> & { miembrosInvitados: MiembroInvitado[] }) => {
+    const { miembrosInvitados, ...resto } = datos;
     const proyecto: ProyectoCatalogo = {
       id: `local-proj-${Date.now().toString(36)}`,
       tipo: "LOCAL",
-      ...datos,
+      ...resto,
     };
     setProyectosLocales((actuales) => [...actuales, proyecto]);
     setModalNuevoProyecto(false);
     setProyectoActivoId(proyecto.id);
     setLocalizacionActivaId(null);
     setNotificacion(`Proyecto «${proyecto.nombre}» creado.`);
+    if (miembrosInvitados.length > 0) {
+      setInvitacionesLocales((actual) => ({ ...actual, [proyecto.id]: miembrosInvitados }));
+      void enviarInvitaciones(proyecto.id, proyecto.nombre, miembrosInvitados);
+    }
   };
+
+  // Enlace de invitación ?proyecto=ID: al abrir la app se selecciona ese proyecto en el filtro superior.
+  const parametroProyectoAplicado = useRef(false);
+  useEffect(() => {
+    if (!almacenCargado || parametroProyectoAplicado.current) return;
+    parametroProyectoAplicado.current = true;
+    try {
+      const parametros = new URLSearchParams(window.location.search);
+      if (parametros.get("vista") === "cliente") {
+        setVistaCliente(true);
+        setEdicionBloqueada(true);
+      }
+      const id = parametros.get("proyecto");
+      if (!id) return;
+      const proyecto = proyectos.find((candidato) => candidato.id === id);
+      if (proyecto) {
+        setProyectoActivoId(proyecto.id);
+        setLocalizacionActivaId(null);
+        setNotificacion(`Proyecto «${proyecto.nombre}» abierto desde la invitación.`);
+        // Sin sesión, las localizaciones guardadas solo en Supabase llegan por el servidor.
+        if (!usuario && parametros.get("vista") === "cliente" && supabaseConfigurado) void cargarProyectoRemoto(id, true);
+      } else if (parametros.get("vista") === "cliente" && supabaseConfigurado) {
+        void cargarProyectoRemoto(id);
+      } else {
+        setNotificacion("El proyecto de la invitación no está disponible en este dispositivo.");
+      }
+    } catch {
+      // URL no legible: se ignora.
+    }
+  }, [almacenCargado, cargarProyectoRemoto, proyectos, setNotificacion, usuario]);
 
   const alternarProyectoEnLocalizacion = (localizacion: Localizacion, proyectoId: string) => {
     const actuales = localizacion.asignaciones.map((asignacion) => asignacion.proyectoId);
@@ -866,6 +1450,9 @@ function ExploradorInterno({
     setPresupuestosPrevistos({});
     setEstadosLocales({});
     setProyectosLocales([]);
+    setInvitacionesLocales({});
+    setEpocasProyecto({});
+    setJornadas({});
     setAsignacionesLocales({});
     setProyectoActivoId("todos");
     setEdicionesLocales({});
@@ -914,7 +1501,12 @@ function ExploradorInterno({
     setObteniendoGps(true);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        const coords = { lat: Number(pos.coords.latitude), lng: Number(pos.coords.longitude) };
+        if (!Number.isFinite(coords.lat) || !Number.isFinite(coords.lng)) {
+          setObteniendoGps(false);
+          setNotificacion("Error GPS: coordenadas no válidas.");
+          return;
+        }
         localizacionEnfocadaRef.current = "gps-posicion-usuario";
         setPosicionGps(coords);
         setLocalizacionEnfocadaId("gps-posicion-usuario");
@@ -1060,6 +1652,16 @@ function ExploradorInterno({
     (filtro) => filtro.id === filtroProduccionActivo,
   );
   const minimoKw = potenciaMinima === "" ? null : Number(potenciaMinima);
+  // Orientación de la fachada: la editada en la ficha, la registrada en el texto o una estimada por coordenadas.
+  const orientacionDe = useCallback(
+    (localizacion: Localizacion): { id: Orientacion; estimada: boolean } => {
+      const editada = ORIENTACIONES.find((o) => o.id === gestionLocal[localizacion.id]?.orientacionFachada)?.id;
+      if (editada) return { id: editada, estimada: false };
+      return orientacionEstimada(localizacion.latitud, localizacion.orientacionLuz);
+    },
+    [gestionLocal],
+  );
+
   const filtradas = useMemo(
     () => localizacionesCatalogo.filter((localizacion) => {
       const texto = normalizar(
@@ -1073,6 +1675,7 @@ function ExploradorInterno({
           filtroProduccion.terminos.some((palabra) => texto.includes(normalizar(palabra)))) &&
         (!soloZbedep || localizacion.esZbedepCentro) &&
         (!soloBase || localizacion.espacioBaseProd) &&
+        (!filtroLuz || (filtroLuz === "tarde" ? ["O", "SO", "S"] : ["E", "SE", "NE"]).includes(orientacionDe(localizacion).id)) &&
         (!logSinZbedep || !localizacion.esZbedepCentro) &&
         (!logGalibo4 || localizacion.galiboCamionesM == null || localizacion.galiboCamionesM >= 4) &&
         (!logConAgua || localizacion.tomaAgua) &&
@@ -1083,8 +1686,10 @@ function ExploradorInterno({
     }),
     [
       ambitoBusqueda,
+      filtroLuz,
       filtroProduccion,
       localizacionesCatalogo,
+      orientacionDe,
       logConAgua,
       logGalibo4,
       logSinZbedep,
@@ -1095,6 +1700,32 @@ function ExploradorInterno({
       termino,
     ],
   );
+
+  // Hoja de jornada: catálogo en formato reducido y jornada del proyecto activo.
+  const catalogoJornada = useMemo<LocalizacionJornada[]>(
+    () =>
+      localizacionesCatalogo.map((localizacion) => ({
+        id: localizacion.id,
+        nombre: localizacion.nombre,
+        direccion: localizacion.direccion,
+        distrito: localizacion.distritoBarrio ?? "",
+        municipio: localizacion.municipio,
+        latitud: localizacion.latitud,
+        longitud: localizacion.longitud,
+        esZbedepCentro: localizacion.esZbedepCentro,
+        espacioBaseProd: localizacion.espacioBaseProd,
+        orientacion: orientacionDe(localizacion).id,
+      })),
+    [localizacionesCatalogo, orientacionDe],
+  );
+  const idsProyectoJornada = useMemo(
+    () =>
+      localizacionesCatalogo
+        .filter((localizacion) => proyectoActivoId === "todos" || localizacion.asignaciones.some((asignacion) => asignacion.proyectoId === proyectoActivoId))
+        .map((localizacion) => localizacion.id),
+    [localizacionesCatalogo, proyectoActivoId],
+  );
+  const jornadaActual = jornadas[proyectoActivoId] ?? jornadaVacia();
 
   const localizacionActiva = useMemo(
     () => localizacionesCatalogo.find((localizacion) => localizacion.id === localizacionActivaId),
@@ -1144,12 +1775,22 @@ function ExploradorInterno({
     [localizacionesCatalogo],
   );
 
+  const rutaMapa = useMemo(
+    () => [
+      ...ordenRuta.filter((id) => localizacionesSeleccionadas.includes(id)),
+      ...localizacionesSeleccionadas.filter((id) => !ordenRuta.includes(id)),
+    ],
+    [ordenRuta, localizacionesSeleccionadas],
+  );
+
   const elementosMapa = useMemo(() => {
-    const elementos = filtradas.map((localizacion) => ({
+    const elementos = filtradas
+      .filter((localizacion) => Number.isFinite(Number(localizacion.latitud)) && Number.isFinite(Number(localizacion.longitud)))
+      .map((localizacion) => ({
       id: localizacion.id,
       nombre: localizacion.nombre,
-      latitud: localizacion.latitud,
-      longitud: localizacion.longitud,
+      latitud: Number(localizacion.latitud),
+      longitud: Number(localizacion.longitud),
       esZbedepCentro: localizacion.esZbedepCentro,
       esZbe: localizacion.esZbe,
       distritoBarrio: localizacion.distritoBarrio,
@@ -1162,7 +1803,7 @@ function ExploradorInterno({
       )?.estadoScouting ?? null,
     }));
 
-    if (posicionGps) {
+    if (posicionGps && Number.isFinite(posicionGps.lat) && Number.isFinite(posicionGps.lng)) {
       elementos.push({
         id: "gps-posicion-usuario",
         nombre: "📍 Tu ubicación actual (GPS)",
@@ -1198,10 +1839,34 @@ function ExploradorInterno({
     return () => window.clearTimeout(timer);
   }, [localizacionResaltadaId]);
 
+  const abrirDossier = () => abrirDossierConAlcance(alcanceDossier);
+
+  const abrirDossierConAlcance = (alcance: "proyecto" | "finalistas") => {
+    const porId = new Map(localizacionesCatalogo.map((localizacion) => [localizacion.id, localizacion]));
+    const seleccionadas = localizacionesSeleccionadas
+      .map((id) => porId.get(id))
+      .filter((localizacion): localizacion is Localizacion => Boolean(localizacion));
+    // Con un proyecto activo, "todas las del proyecto" son todas las vinculadas a él (sin depender de los filtros del listado).
+    const delProyecto =
+      proyectoActivoId === "todos"
+        ? []
+        : localizacionesCatalogo.filter((localizacion) => localizacion.asignaciones.some((asignacion) => asignacion.proyectoId === proyectoActivoId));
+    // Sin selección manual ni proyecto se usan las filtradas (lo que se ve en el listado).
+    const origen = seleccionadas.length > 0 ? seleccionadas : delProyecto.length > 0 ? delProyecto : filtradas;
+    setAlcanceDossier(alcance);
+    if (origen.length === 0) {
+      setNotificacion("No hay localizaciones para el dossier: ajusta los filtros o marca alguna en el listado.");
+      return;
+    }
+    setMenuBackup(false);
+    setModalCalculadora(false);
+    setDossierLocalizaciones(origen.map((localizacion) => ({ ...localizacion, estado: estadoActual(localizacion) })));
+  };
+
   const exportarDossierPdf = () => {
     void Promise.all(
       Array.from(
-        document.querySelectorAll<HTMLImageElement>(".locamad-dossier-print img"),
+        document.querySelectorAll<HTMLImageElement>(".locamad-dossier-print img, .dsr-raiz img"),
       ).map((imagen) => imagen.decode().catch(() => undefined)),
     ).then(() => window.print());
   };
@@ -1235,6 +1900,14 @@ function ExploradorInterno({
         capturaRapida ||
         modalNuevaLocalizacion ||
         modalNuevoProyecto ||
+        paletaAbierta ||
+        radarAbierto ||
+        gestionProyectos ||
+        Boolean(proyectoEditando) ||
+        Boolean(proyectoDuplicando) ||
+        Boolean(proyectoPorEliminar) ||
+        Boolean(generadorDocs) ||
+        Boolean(invitacionAbierta) ||
         Boolean(documentoActivo) ||
         Boolean(dossierLocalizaciones) ||
         Boolean(localizacionEditando);
@@ -1246,6 +1919,12 @@ function ExploradorInterno({
     capturaRapida,
     documentoActivo,
     dossierLocalizaciones,
+    generadorDocs,
+    gestionProyectos,
+    proyectoEditando,
+    proyectoDuplicando,
+    proyectoPorEliminar,
+    invitacionAbierta,
     localizacionActiva,
     localizacionEditando,
     menuBackup,
@@ -1255,26 +1934,17 @@ function ExploradorInterno({
     modalNuevoProyecto,
     modalPanelProyecto,
     modalRuta,
+    paletaAbierta,
+    radarAbierto,
   ]);
 
-  // ⌘K / Ctrl+K: enfoca el buscador principal (en móvil abre el catálogo y enfoca su buscador).
+  // ⌘K / Ctrl+K: abre o cierra la paleta de comandos (búsqueda instantánea y acciones rápidas).
   useEffect(() => {
     const alPulsar = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || event.altKey || event.key.toLowerCase() !== "k") return;
       event.preventDefault();
       setMenuBackup(false);
-      setLocalizacionActivaId(null);
-      const cabecera = buscadorCabeceraRef.current;
-      if (cabecera && cabecera.offsetParent !== null) {
-        cabecera.focus();
-        cabecera.select();
-        return;
-      }
-      setVistaMovil("lista");
-      window.setTimeout(() => {
-        buscadorPanelRef.current?.focus();
-        buscadorPanelRef.current?.select();
-      }, 60);
+      setPaletaAbierta((abierta) => !abierta);
     };
     window.addEventListener("keydown", alPulsar);
     return () => window.removeEventListener("keydown", alPulsar);
@@ -1481,10 +2151,34 @@ function ExploradorInterno({
     }
   };
 
+  // Columnas del comparador: 2-3 localizaciones marcadas o, sin selección, las 2 primeras del listado filtrado.
+  const columnasComparador = (() => {
+    const porId = new Map(localizacionesCatalogo.map((localizacion) => [localizacion.id, localizacion]));
+    const marcadas = localizacionesSeleccionadas
+      .map((id) => porId.get(id))
+      .filter((localizacion): localizacion is Localizacion => Boolean(localizacion));
+    const origen = marcadas.length >= 2 ? marcadas.slice(0, 3) : filtradas.slice(0, 2);
+    return origen.map((localizacion) => ({ ...localizacion, estado: estadoActual(localizacion) }));
+  })();
+
+  const cambiarColumnaComparador = (indice: number, id: string) => {
+    const ids = columnasComparador.map((localizacion) => localizacion.id);
+    ids[indice] = id;
+    setLocalizacionesSeleccionadas(ids);
+  };
+
+  const marcarDesdeComparador = (localizacion: Localizacion, estado: "APROBADA" | "DESCARTADA") => {
+    void cambiarEstado(localizacion, estado);
+    setNotificacion(
+      estado === "APROBADA" ? `«${localizacion.nombre}» marcada como ganadora / aprobada.` : `«${localizacion.nombre}» descartada.`,
+    );
+  };
+
   const hayFiltrosActivos =
     filtroProduccionActivo !== null ||
     soloZbedep ||
     soloBase ||
+    filtroLuz !== "" ||
     potenciaMinima !== "" ||
     logSinZbedep ||
     logGalibo4 ||
@@ -1494,6 +2188,7 @@ function ExploradorInterno({
     setFiltroProduccionActivo(null);
     setSoloZbedep(false);
     setSoloBase(false);
+    setFiltroLuz("");
     setPotenciaMinima("");
     setLogSinZbedep(false);
     setLogGalibo4(false);
@@ -1537,6 +2232,7 @@ function ExploradorInterno({
     });
   }
   if (soloZbedep) chipsActivos.push({ id: "zbedep", etiqueta: t("ZBEDEP Centro"), quitar: () => { setSoloZbedep(false); setLocalizacionActivaId(null); } });
+  if (filtroLuz) chipsActivos.push({ id: "luz", etiqueta: filtroLuz === "tarde" ? t("Luz de tarde (O/S)") : t("Luz de mañana (E)"), quitar: () => { setFiltroLuz(""); setLocalizacionActivaId(null); } });
   if (soloBase) chipsActivos.push({ id: "base", etiqueta: t("Base prod."), quitar: () => { setSoloBase(false); setLocalizacionActivaId(null); } });
   if (logSinZbedep) chipsActivos.push({ id: "sinzbedep", etiqueta: t("Sin ZBEDEP Centro"), quitar: () => { setLogSinZbedep(false); setLocalizacionActivaId(null); } });
   if (logGalibo4) chipsActivos.push({ id: "galibo", etiqueta: t("Gálibo ≥ 4 m (Camiones)"), quitar: () => { setLogGalibo4(false); setLocalizacionActivaId(null); } });
@@ -1572,7 +2268,7 @@ function ExploradorInterno({
     `flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-[11px] font-semibold transition-colors ${
       activo
         ? "border-[#14362B] bg-[#14362B] text-white"
-        : "border-[#E7E5E0] bg-white text-[#4A4842] hover:border-[#14362B]/40"
+        : "border-[#D6D3D1]/70 bg-white text-[#4A4842] hover:border-[#14362B]/40"
     }`;
 
   const descargarCsv = () => {
@@ -1709,10 +2405,51 @@ function ExploradorInterno({
   };
 
   const pestanaFichaActual: PestanaFicha =
-    localizacionActiva && pestanaFicha.id === localizacionActiva.id ? pestanaFicha.pestana : "tecnica";
+    localizacionActiva && pestanaFicha.id === localizacionActiva.id ? pestanaFicha.pestana : "resumen";
+
+  // Fotos de la galería: se guardan en el mismo array de fotos de la ficha (localStorage + Supabase si es https).
+  const fotosRealesDe = (id: string) =>
+    (localizacionesCatalogo.find((item) => item.id === id)?.fotos ?? []).filter((foto) => !esPlaceholder(foto));
+  const fijarFotosLocalizacion = (id: string, fotos: string[]) =>
+    setEdicionesLocales((actuales) => ({ ...actuales, [id]: { ...actuales[id], fotos: fotos.slice(0, MAX_FOTOS_LOCALIZACION) } }));
+  const incorporarFoto = (id: string, foto: string, aviso: string) => {
+    const reales = fotosRealesDe(id);
+    if (reales.includes(foto)) {
+      setNotificacion("Esa foto ya está en la galería.");
+      return;
+    }
+    if (reales.length >= MAX_FOTOS_LOCALIZACION) {
+      setNotificacion(`Máximo ${MAX_FOTOS_LOCALIZACION} fotografías por localización.`);
+      return;
+    }
+    fijarFotosLocalizacion(id, [...reales, foto]);
+    setNotificacion(aviso);
+  };
+  const añadirFotoDesdeUrl = (id: string, url: string, sincronizable: boolean) =>
+    incorporarFoto(id, url, sincronizable ? "Foto añadida desde internet." : "Foto añadida (enlace http: solo se guarda en este navegador).");
+  const añadirFotoPegada = async (id: string, archivo: File) => {
+    try {
+      incorporarFoto(id, await comprimirImagen(archivo), "Imagen pegada añadida a la galería.");
+    } catch {
+      setNotificacion("No se pudo procesar la imagen pegada.");
+    }
+  };
+  usePegarImagen(Boolean(localizacionActiva) && pestanaFichaActual === "galeria" && puedeGestionar, {
+    onArchivo: (archivo) => {
+      if (localizacionActiva) void añadirFotoPegada(localizacionActiva.id, archivo);
+    },
+    onUrl: (url) => {
+      const id = localizacionActiva?.id;
+      if (!id) return;
+      void verificarUrlImagen(url).then((resultado) => {
+        if (resultado.ok) añadirFotoDesdeUrl(id, resultado.url, resultado.sincronizable);
+        else setNotificacion(resultado.mensaje);
+      });
+    },
+  });
 
   return (
-    <div className="min-h-screen bg-[#F8F8F6] text-[#1F2420] pb-[calc(4rem+env(safe-area-inset-bottom,0px))] md:h-screen md:overflow-hidden md:pb-0 print:h-auto print:overflow-visible">
+    <div className="min-h-screen bg-[#F4F1EA] text-[#111111] pb-[calc(4rem+env(safe-area-inset-bottom,0px))] md:flex md:h-screen md:flex-col md:overflow-hidden md:pb-0 print:h-auto print:overflow-visible">
       {/* Input oculto para asignar en 1 clic la foto de portada de cualquier localización */}
       <input
         accept="image/jpeg,image/png,image/webp"
@@ -1741,27 +2478,22 @@ function ExploradorInterno({
         type="file"
       />
 
-      <header className={`relative ${menuBackup ? "z-[1100]" : "z-20"} flex h-16 shrink-0 items-center gap-3 border-b border-[#E7E5E0] bg-white px-4 sm:gap-5 sm:px-6`}>
+      <header className={`relative ${menuBackup || radarAbierto || gestionProyectos ? "z-[1100]" : "z-30"} flex h-16 shrink-0 items-center gap-3 border-b border-[#D6D3D1]/70 bg-[#FBF9F6] px-4 sm:gap-5 sm:px-6`}>
         {/* Izquierda: marca */}
-        <div className="flex shrink-0 items-center gap-2.5">
-          <div className="grid size-8 place-items-center rounded-md bg-[#14362B] text-white">
-            <Compass size={17} strokeWidth={1.8} />
-          </div>
-          <div className="hidden sm:block">
-            <p className="text-[14px] font-bold leading-none tracking-[0.18em] text-[#14362B]">LOCAMAD</p>
-            <p className="mt-1 text-[9px] font-medium uppercase tracking-[0.2em] text-[#8C8A82]">{t("Estudio de localizaciones")}</p>
-          </div>
+        <div className="flex shrink-0 items-baseline gap-2.5">
+          <p className="font-serif text-[22px] font-normal uppercase leading-none tracking-tight text-[#111111]">LocaMAD</p>
+          <p className="hidden font-mono text-[10px] uppercase tracking-wider text-stone-500 2xl:block">— {t("Estudio de localizaciones")}</p>
         </div>
 
         {/* Centro: buscador principal + proyecto activo */}
         <div className="flex min-w-0 flex-1 items-center justify-center gap-2">
-          <label className="group hidden h-10 w-full max-w-[460px] items-center gap-2.5 rounded-md border border-[#E7E5E0] bg-[#F8F8F6] px-3 text-[#8C8A82] transition-colors focus-within:border-[#14362B] focus-within:bg-white md:flex">
+          <label className="group hidden h-10 w-full min-w-[9rem] max-w-[420px] shrink items-center gap-2.5 rounded-md border border-[#D6D3D1]/70 bg-[#F4F1EA] px-3 text-[#8C8A82] transition-colors focus-within:border-[#14362B] focus-within:bg-white md:flex">
             <Search aria-hidden="true" className="shrink-0" size={16} />
             <input
               aria-keyshortcuts="Control+K Meta+K"
               aria-label={t("Buscar negocios o localizaciones")}
               ref={buscadorCabeceraRef}
-              className="h-full min-w-0 flex-1 bg-transparent text-sm text-[#1F2420] outline-none placeholder:text-[#A09E96]"
+              className="h-full min-w-0 flex-1 bg-transparent text-sm text-[#111111] outline-none placeholder:text-[#A09E96]"
               maxLength={120}
               onChange={(event) => {
                 setBusqueda(event.target.value);
@@ -1777,31 +2509,116 @@ function ExploradorInterno({
             {!busqueda && (
               <kbd
                 aria-hidden="true"
-                className="shrink-0 rounded-md border border-[#E7E5E0] bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#8C8A82] transition-opacity duration-200 group-focus-within:opacity-0"
+                className="shrink-0 rounded-md border border-[#D6D3D1]/70 bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#8C8A82] transition-opacity duration-200 group-focus-within:opacity-0"
               >
                 {atajoBuscador}
               </kbd>
             )}
           </label>
-          <label className="flex h-10 min-w-[8.5rem] max-w-[220px] items-center gap-2 rounded-md border border-[#E7E5E0] bg-white px-2.5 text-xs font-medium text-[#5E5C55] focus-within:border-[#14362B]">
-            <span className="hidden text-[9px] font-bold uppercase tracking-[0.14em] text-[#A0784A] xl:inline">{t("Proyecto")}</span>
-            <select
-              aria-label={t("Filtrar por proyecto")}
-              className="min-w-0 flex-1 bg-transparent text-[#2B2F2A] outline-none"
-              onChange={(event) => {
-                setProyectoActivoId(event.target.value);
-                setLocalizacionActivaId(null);
-              }}
-              value={proyectoActivoId}
+          <div className="relative shrink-0">
+            <button
+              aria-expanded={radarAbierto}
+              aria-haspopup="dialog"
+              aria-label={t("A caza de luz")}
+              className={`grid size-10 place-items-center rounded-md border bg-white text-[#14362B] transition-colors duration-200 hover:bg-[#F1F0EC] ${
+                radarAbierto ? "border-[#14362B]" : "border-[#D6D3D1]/70"
+              }`}
+              onClick={() => setRadarAbierto((abierto) => !abierto)}
+              title={t("A caza de luz")}
+              type="button"
             >
-              <option value="todos">{t("Todos los proyectos")}</option>
-              {proyectos.map((proyecto) => (
-                <option key={proyecto.id} value={proyecto.id}>
-                  {proyecto.nombre} · {t(estadoGeneralProyectoLabel[proyecto.estado ?? ""] ?? "Activo")}
-                </option>
-              ))}
-            </select>
-          </label>
+              <Sunset size={16} />
+            </button>
+            {radarAbierto && (
+              <RadarLuz
+                onCerrar={() => setRadarAbierto(false)}
+                onElegir={seleccionarLocalizacion}
+                proyecto={proyectos.find((candidato) => candidato.id === proyectoActivoId)?.nombre ?? t("Todos los proyectos")}
+                puntos={localizacionesCatalogo
+                  .filter((localizacion) => proyectoActivoId === "todos" || localizacion.asignaciones.some((asignacion) => asignacion.proyectoId === proyectoActivoId))
+                  .filter((localizacion) => Number.isFinite(localizacion.latitud) && Number.isFinite(localizacion.longitud))
+                  .map((localizacion): PuntoRadar => {
+                    const orientacion = orientacionDe(localizacion);
+                    return {
+                      id: localizacion.id,
+                      nombre: localizacion.nombre,
+                      barrio: localizacion.distritoBarrio || localizacion.municipio,
+                      latitud: localizacion.latitud,
+                      longitud: localizacion.longitud,
+                      orientacion: orientacion.id,
+                      orientacionEstimada: orientacion.estimada,
+                    };
+                  })}
+              />
+            )}
+          </div>
+          {(() => {
+            const proyectoCabecera = proyectos.find((candidato) => candidato.id === proyectoActivoId);
+            const totalCabecera = proyectoCabecera
+              ? localizacionesCatalogo.filter((localizacion) => localizacion.asignaciones.some((asignacion) => asignacion.proyectoId === proyectoCabecera.id)).length
+              : localizacionesCatalogo.length;
+            return (
+              <div className="relative min-w-0 shrink">
+              <button
+                aria-expanded={gestionProyectos}
+                aria-haspopup="dialog"
+                aria-label={t("Cambiar de proyecto")}
+                className={`flex h-10 min-w-0 max-w-[175px] items-center gap-2 rounded-md border bg-white px-2.5 text-left transition-colors duration-200 hover:bg-[#F1F0EC] ${
+                  proyectoCabecera ? "border-[#14362B]" : "border-[#D6D3D1]/70"
+                }`}
+                onClick={() => setGestionProyectos(true)}
+                title={t("Cambiar de proyecto")}
+                type="button"
+              >
+                <FolderOpen className="shrink-0 text-[#14362B]" size={15} />
+                <span className="min-w-0 truncate text-xs font-semibold text-[#111111]">{proyectoCabecera?.nombre ?? t("Todos los proyectos")}</span>
+                {proyectoCabecera && (
+                  <span className={`hidden shrink-0 rounded-sm px-1.5 py-px text-[10px] font-semibold md:inline ${claseEstadoGeneral(proyectoCabecera.estado)}`}>
+                    {t(estadoGeneralProyectoLabel[proyectoCabecera.estado ?? ""] ?? "En Scouting")}
+                  </span>
+                )}
+                <span className="shrink-0 font-mono text-[10px] text-stone-500" title={t("Localizaciones")}>{totalCabecera}</span>
+                <ChevronDown className="shrink-0 text-stone-500" size={12} />
+              </button>
+              {gestionProyectos && (
+                <ModalGestionProyectos
+                  onCerrar={() => setGestionProyectos(false)}
+                  onDuplicar={(id) => setProyectoDuplicando(id)}
+                  onEditar={(id) => setProyectoEditando(id)}
+                  onEliminar={(id) => setProyectoPorEliminar(id)}
+                  onSeleccionar={(id) => {
+                    setProyectoActivoId(id);
+                    setLocalizacionActivaId(null);
+                    setGestionProyectos(false);
+                  }}
+                  proyectoActivoId={proyectoActivoId}
+                  proyectos={proyectos.map((proyecto) => ({
+                    id: proyecto.id,
+                    nombre: proyecto.nombre,
+                    productora: proyecto.productora,
+                    estado: t(estadoGeneralProyectoLabel[proyecto.estado ?? ""] ?? "En Scouting"),
+                    claseEstado: claseEstadoGeneral(proyecto.estado),
+                    localizaciones: localizacionesCatalogo.filter((localizacion) => localizacion.asignaciones.some((asignacion) => asignacion.proyectoId === proyecto.id)).length,
+                  }))}
+                  puedeGestionar={puedeGestionar}
+                  totalLocalizaciones={localizacionesCatalogo.length}
+                  variante="desplegable"
+                />
+              )}
+              </div>
+            );
+          })()}
+          {puedeGestionar && proyectoActivoId !== "todos" && (
+            <button
+              aria-label={t("Invitar equipo al proyecto")}
+              className="grid size-10 shrink-0 place-items-center rounded-md border border-[#D6D3D1]/70 bg-white text-[#14362B] transition-colors hover:bg-[#F4F1EA]"
+              onClick={() => setInvitacionAbierta({ id: proyectoActivoId, vista: "gestion" })}
+              title={t("Invitar equipo al proyecto")}
+              type="button"
+            >
+              <UserPlus size={16} />
+            </button>
+          )}
         </div>
 
         {/* Derecha: acción primaria + herramientas + sesión */}
@@ -1819,7 +2636,7 @@ function ExploradorInterno({
             <button
               aria-expanded={menuBackup}
               aria-haspopup="menu"
-              className="flex h-10 items-center gap-1.5 whitespace-nowrap rounded-md border border-[#E7E5E0] bg-white px-3 text-xs font-semibold text-[#2B2F2A] transition-colors hover:bg-[#F8F8F6]"
+              className="flex h-10 items-center gap-1.5 whitespace-nowrap rounded-md border border-[#D6D3D1]/70 bg-white px-3 text-xs font-semibold text-[#2B2F2A] transition-colors hover:bg-[#F4F1EA]"
               onClick={() => setMenuBackup((abierto) => !abierto)}
               type="button"
             >
@@ -1836,10 +2653,10 @@ function ExploradorInterno({
                   tabIndex={-1}
                   type="button"
                 />
-                <div className="absolute right-0 top-full z-20 mt-2 w-64 overflow-hidden rounded-lg border border-[#E7E5E0] bg-white py-1 shadow-xl" role="menu">
+                <div className="absolute right-0 top-full z-20 mt-2 w-64 overflow-hidden rounded-lg border border-[#D6D3D1]/70 bg-white py-1 shadow-xl" role="menu">
                   <p className="px-3 pb-1 pt-2 text-[9px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">{t("Producción")}</p>
                   <button
-                    className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F8F8F6]"
+                    className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F4F1EA]"
                     onClick={() => {
                       setMenuBackup(false);
                       setModalCalculadora(true);
@@ -1850,7 +2667,26 @@ function ExploradorInterno({
                     <Calculator size={15} className="text-[#14362B]" /> {t("Calculadora Logística")}
                   </button>
                   <button
-                    className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F8F8F6]"
+                    className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F4F1EA]"
+                    onClick={abrirDossier}
+                    role="menuitem"
+                    type="button"
+                  >
+                    <Printer size={15} className="text-[#14362B]" /> {t("Exportar Dossier PDF")}
+                    <span className="ml-auto font-mono text-[10px] text-[#8C8A82]">
+                      {localizacionesSeleccionadas.length > 0 ? localizacionesSeleccionadas.length : filtradas.length}
+                    </span>
+                  </button>
+                  <button
+                    className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F4F1EA]"
+                    onClick={() => abrirDossierConAlcance("finalistas")}
+                    role="menuitem"
+                    type="button"
+                  >
+                    <Printer size={15} className="text-[#14362B]" /> {t("Dossier · Solo Finalistas / Aprobadas")}
+                  </button>
+                  <button
+                    className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F4F1EA]"
                     onClick={() => {
                       setMenuBackup(false);
                       setModalPanelProyecto(true);
@@ -1862,7 +2698,7 @@ function ExploradorInterno({
                   </button>
                   {puedeGestionar && (
                     <button
-                      className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F8F8F6]"
+                      className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F4F1EA]"
                       onClick={() => {
                         setMenuBackup(false);
                         setModalNuevoProyecto(true);
@@ -1873,9 +2709,9 @@ function ExploradorInterno({
                       <FolderPlus size={15} className="text-[#14362B]" /> {t("Nuevo proyecto")}
                     </button>
                   )}
-                  <p className="mt-1 border-t border-[#F0EEE9] px-3 pb-1 pt-2.5 text-[9px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">{t("Exportar")}</p>
+                  <p className="mt-1 border-t border-[#D6D3D1]/50 px-3 pb-1 pt-2.5 text-[9px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">{t("Exportar")}</p>
                   <button
-                    className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F8F8F6]"
+                    className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F4F1EA]"
                     onClick={() => {
                       setMenuBackup(false);
                       descargarCsv();
@@ -1893,68 +2729,92 @@ function ExploradorInterno({
                       {localizacionesSeleccionadas.length > 0 ? localizacionesSeleccionadas.length : filtradas.length}
                     </span>
                   </button>
-                  <p className="mt-1 border-t border-[#F0EEE9] px-3 pb-1 pt-2.5 text-[9px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">{t("Datos / Backup JSON")}</p>
+                  <p className="mt-1 border-t border-[#D6D3D1]/50 px-3 pb-1 pt-2.5 text-[9px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">{t("Datos / Backup JSON")}</p>
                   <button
-                    className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F8F8F6]"
+                    className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F4F1EA]"
                     onClick={exportarCopia}
                     role="menuitem"
                     type="button"
                   >
                     <Download size={15} className="text-[#14362B]" /> {t("Exportar copia (.json)")}
                   </button>
-                  <button
-                    className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F8F8F6]"
-                    onClick={() => {
-                      setMenuBackup(false);
-                      inputImportarRef.current?.click();
-                    }}
-                    role="menuitem"
-                    type="button"
-                  >
-                    <Upload size={15} className="text-[#14362B]" /> {t("Importar copia (.json)")}
-                  </button>
+                  {!edicionBloqueada && (
+                    <button
+                      className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F4F1EA]"
+                      onClick={() => {
+                        setMenuBackup(false);
+                        inputImportarRef.current?.click();
+                      }}
+                      role="menuitem"
+                      type="button"
+                    >
+                      <Upload size={15} className="text-[#14362B]" /> {t("Importar copia (.json)")}
+                    </button>
+                  )}
+                  {supabaseConfigurado && (
+                    <button
+                      className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F4F1EA] disabled:opacity-50"
+                      disabled={migrando}
+                      onClick={() => void migrarAlmacenLocal()}
+                      role="menuitem"
+                      type="button"
+                    >
+                      <CloudUpload size={15} className="text-[#14362B]" /> {t("Sincronizar datos locales → Supabase")}
+                    </button>
+                  )}
                 </div>
               </>
             )}
           </div>
-          {supabaseConfigurado && (
-            <button
-              aria-live="polite"
-              className={`hidden h-10 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[11px] font-semibold transition-all duration-200 md:flex ${
-                sincronizacion.estado === "sin-conexion"
-                  ? "border-[#EBD3AE] bg-[#FBF3E6] text-[#7A4E14]"
-                  : "border-[#E7E5E0] bg-white text-[#6B6962]"
-              }`}
-              onClick={sincronizacion.reintentar}
-              title={
-                sincronizacion.estado === "sin-conexion"
-                  ? t("Sin conexión con Supabase: los cambios se guardan en este navegador y se reenviarán solos (clic para reintentar).")
-                  : sincronizacion.estado === "solo-lectura"
-                    ? t("Catálogo en tiempo real en modo solo lectura: inicia sesión con un rol de gestión para enviar cambios.")
-                    : t("Catálogo sincronizado en tiempo real con Supabase.")
-              }
-              type="button"
-            >
-              {sincronizacion.estado === "sin-conexion" ? (
-                <CloudOff size={15} />
-              ) : sincronizacion.subiendo || sincronizacion.estado === "conectando" ? (
-                <CloudUpload className="animate-pulse text-[#14362B]" size={15} />
-              ) : (
-                <Cloud className="text-[#14362B]" size={15} />
-              )}
-              <span className="hidden 2xl:inline">
-                {sincronizacion.estado === "sin-conexion"
-                  ? t("Sin conexión")
-                  : sincronizacion.estado === "solo-lectura"
-                    ? t("Solo lectura")
-                    : sincronizacion.subiendo
-                      ? t("Sincronizando...")
-                      : sincronizacion.estado === "conectando"
-                        ? t("Conectando...")
-                        : t("Sincronizado")}
-              </span>
-            </button>
-          )}
+          {(() => {
+            const local = !supabaseConfigurado || sincronizacion.estado === "sin-conexion" || !enLinea;
+            const trabajando = !local && (sincronizacion.subiendo || sincronizacion.estado === "conectando");
+            const etiqueta = local
+              ? t("Modo local (offline)")
+              : trabajando
+                ? t("Sincronizando...")
+                : sincronizacion.estado === "solo-lectura"
+                  ? t("Supabase · solo lectura")
+                  : t("Supabase conectado");
+            const ayuda = !supabaseConfigurado
+              ? t("Supabase no está configurado: todo se guarda en este navegador.")
+              : local
+                ? `${t("Sin conexión con Supabase: los cambios se guardan en este navegador y se reenviarán solos.")}${sincronizacion.detalleError ? ` · ${sincronizacion.detalleError}` : ""}`
+                : sincronizacion.estado === "solo-lectura"
+                  ? t("Catálogo en modo solo lectura: inicia sesión con un rol de gestión para enviar cambios.")
+                  : t("Catálogo sincronizado con Supabase (se actualiza cada 20 segundos).");
+            return (
+              <div
+                aria-live="polite"
+                className={`h-10 shrink-0 items-center gap-2 rounded-full border pl-3 pr-1.5 text-[11px] font-semibold transition-colors ${usuario ? "hidden md:flex" : "hidden"} ${
+                  local
+                    ? "border-[#EBD3AE] bg-[#FBF3E6] text-[#7A4E14]"
+                    : sincronizacion.estado === "conectado" && !trabajando
+                      ? "border-[#14362B]/40 bg-[#EEF3EF] text-[#14362B]"
+                      : "border-[#D6D3D1]/70 bg-white text-[#6B6962]"
+                }`}
+                role="status"
+                title={ayuda}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`size-2 shrink-0 rounded-full ${local ? "bg-[#D99A2B]" : trabajando ? "animate-pulse bg-[#6FA284]" : "bg-[#2F8F5B]"}`}
+                />
+                <span className="hidden whitespace-nowrap xl:inline">{etiqueta}</span>
+                {supabaseConfigurado && (
+                  <button
+                    aria-label={t("Resincronizar")}
+                    className="grid size-7 place-items-center rounded-full text-[#14362B] transition-colors hover:bg-black/5"
+                    onClick={sincronizacion.reintentar}
+                    title={t("Resincronizar")}
+                    type="button"
+                  >
+                    <RefreshCw className={trabajando ? "animate-spin" : ""} size={13} />
+                  </button>
+                )}
+              </div>
+            );
+          })()}
           {!enLinea && (
             <span
               aria-label={t("Modo Offline · Guardando en local")}
@@ -1966,38 +2826,18 @@ function ExploradorInterno({
               <span className="hidden xl:inline">{t("Modo Offline · Guardando en local")}</span>
             </span>
           )}
-          <div aria-label={t("Vista")} className="hidden h-10 shrink-0 items-center rounded-full border border-[#E7E5E0] bg-white p-0.5 md:flex" role="group">
-            {([
-              ["dividida", "Dividida", Columns2],
-              ["galeria", "Galería Lookbook", LayoutGrid],
-              ["mapa", "Mapa", MapIcon],
-            ] as const).map(([id, etiquetaVista, IconoVista]) => (
-              <button
-                aria-pressed={vista === id}
-                className={`flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[11px] font-semibold transition-all duration-200 ${
-                  vista === id ? "bg-[#14362B] text-white" : "text-[#6B6962] hover:text-[#14362B]"
-                }`}
-                key={id}
-                onClick={() => fijarVista(id)}
-                title={t(etiquetaVista)}
-                type="button"
-              >
-                <IconoVista aria-hidden="true" size={14} />
-                <span className="hidden 2xl:inline">{t(etiquetaVista)}</span>
-              </button>
-            ))}
-          </div>
           <button
             aria-label={oscuro ? t("Activar modo claro") : t("Activar modo nocturno")}
             aria-pressed={oscuro}
-            className="grid size-10 shrink-0 place-items-center rounded-full border border-[#E7E5E0] bg-white text-[#14362B] transition-all duration-200 hover:bg-[#F8F8F6]"
+            className="flex h-10 min-w-10 shrink-0 items-center justify-center gap-2 rounded-full border border-[#D6D3D1]/70 bg-white px-2.5 text-[#14362B] transition-all duration-200 hover:bg-[#F4F1EA]"
             onClick={() => fijarOscuro(!oscuro)}
             title={oscuro ? t("Activar modo claro") : t("Activar modo nocturno")}
             type="button"
           >
             {oscuro ? <Sun size={17} /> : <Moon size={17} />}
+            <span className="hidden whitespace-nowrap text-xs font-semibold xl:inline">{oscuro ? t("Modo Claro") : t("Sala Oscura")}</span>
           </button>
-          <div aria-label={t("Idioma")} className="flex h-10 items-center rounded-full border border-[#E7E5E0] bg-white p-0.5" role="group">
+          <div aria-label={t("Idioma")} className="flex h-10 items-center rounded-full border border-[#D6D3D1]/70 bg-white p-0.5" role="group">
             {(["es", "en"] as const).map((codigo) => (
               <button
                 aria-pressed={idioma === codigo}
@@ -2014,7 +2854,7 @@ function ExploradorInterno({
             ))}
           </div>
           {usuario && (
-            <div className="hidden min-w-0 border-l border-[#E7E5E0] pl-3 text-right 2xl:block">
+            <div className="hidden min-w-0 border-l border-[#D6D3D1]/70 pl-3 text-right 2xl:block">
               <p className="max-w-[140px] truncate text-xs font-semibold text-[#2B2F2A]">{usuario.nombre}</p>
               <p className="text-[10px] text-[#8C8A82]">{nombreRol(usuario.rol)}</p>
             </div>
@@ -2022,7 +2862,7 @@ function ExploradorInterno({
           {usuario ? (
             <button
               aria-label={t("Cerrar sesión")}
-              className="grid size-10 place-items-center rounded-md border border-[#E7E5E0] text-[#5E5C55] transition-colors hover:bg-[#F8F8F6]"
+              className="grid size-10 place-items-center rounded-md border border-[#D6D3D1]/70 text-[#5E5C55] transition-colors hover:bg-[#F4F1EA]"
               onClick={() => {
                 limpiarPaginasOffline();
                 void signOut({ callbackUrl: "/login" });
@@ -2033,18 +2873,33 @@ function ExploradorInterno({
               <LogOut size={15} />
             </button>
           ) : (
-            <Link className="flex h-10 items-center rounded-md border border-[#E7E5E0] px-3 text-xs font-medium text-[#5E5C55] hover:bg-[#F8F8F6]" href="/login">
+            <Link className="flex h-10 items-center rounded-md border border-[#D6D3D1]/70 px-3 text-xs font-medium text-[#5E5C55] hover:bg-[#F4F1EA]" href="/login">
               {t("Iniciar sesión")}
             </Link>
           )}
         </div>
       </header>
 
+      {vistaCliente && (
+        <div className="locamad-no-print flex shrink-0 items-center justify-center gap-3 border-b border-[#E8DDB5] bg-[#FAF6E6] px-4 py-1.5 text-xs text-[#6B5A22]" role="status">
+          <span className="font-semibold">{edicionBloqueada ? t("Modo Revisión (Dirección / Cliente)") : t("Edición activada")}</span>
+          {puedeGestionarReal && !remotoCliente && (
+            <button
+              className="rounded-full border border-[#6B5A22]/30 bg-white px-3 py-0.5 text-[11px] font-semibold text-[#6B5A22] transition-colors hover:bg-[#FFFDF5]"
+              onClick={() => setEdicionBloqueada((actual) => !actual)}
+              type="button"
+            >
+              {edicionBloqueada ? t("Activar edición") : t("Volver a modo revisión")}
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Barra contextual flotante: acciones sobre las localizaciones marcadas */}
       {localizacionesSeleccionadas.length > 0 && (
         <div
           aria-label={t("Acciones sobre la selección")}
-          className={`fixed bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] left-1/2 z-[950] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-1.5 overflow-x-auto rounded-full border border-[#E7E5E0] bg-white/95 p-1.5 shadow-2xl backdrop-blur-sm md:bottom-6 print:hidden ${vista === "dividida" ? "md:left-[22.5vw]" : "md:left-1/2"}`}
+          className={`fixed bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] left-1/2 z-[950] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-1.5 overflow-x-auto rounded-full border border-[#D6D3D1]/70 bg-white/95 p-1.5 shadow-xl backdrop-blur-sm md:bottom-6 print:hidden ${vista === "dividida" ? "md:left-[22.5vw]" : "md:left-1/2"}`}
           role="toolbar"
         >
           <span className="hidden shrink-0 pl-3 pr-1 text-[10px] font-bold uppercase tracking-[0.14em] text-[#A0784A] sm:inline">
@@ -2052,19 +2907,7 @@ function ExploradorInterno({
           </span>
           <button
             className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#14362B] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#0E271F]"
-            onClick={() => {
-              // Respeta el orden en que se marcaron los checkboxes.
-              const seleccionadas = localizacionesSeleccionadas
-                .map((id) => localizacionesCatalogo.find((localizacion) => localizacion.id === id))
-                .filter((localizacion): localizacion is Localizacion => Boolean(localizacion))
-                .map((localizacion) => ({ ...localizacion, estado: estadoActual(localizacion) }));
-              if (seleccionadas.length === 0) {
-                setNotificacion("Marca al menos una localización en el listado para generar el dossier.");
-                return;
-              }
-              setModalCalculadora(false);
-              setDossierLocalizaciones(seleccionadas);
-            }}
+            onClick={abrirDossier}
             title={t("Vista previa del dossier de scouting")}
             type="button"
           >
@@ -2086,16 +2929,16 @@ function ExploradorInterno({
               onClick={() => setModalRuta(true)}
               type="button"
             >
-              <Route size={14} /> {t("Planificar Ruta")} ({localizacionesSeleccionadas.length})
+              <Route size={14} /> {t("Ruta Scouting")} ({localizacionesSeleccionadas.length})
             </button>
           )}
         </div>
       )}
 
-      <main className={`grid min-h-[calc(100vh-64px-4rem-env(safe-area-inset-bottom,0px))] w-full grid-cols-1 md:h-[calc(100vh-64px)] md:min-h-0 ${vista === "dividida" ? "md:grid-cols-[45%_55%]" : "md:grid-cols-1"}`}>
+      <main className={`grid min-h-[calc(100vh-64px-4rem-env(safe-area-inset-bottom,0px))] w-full grid-cols-1 md:h-auto md:min-h-0 md:flex-1 md:grid-rows-[minmax(0,1fr)] ${vista === "dividida" ? "md:grid-cols-[45%_55%]" : "md:grid-cols-1"}`}>
         {/* Sección de Catálogo / Filtros: Visible en desktop o si en móvil se pulsa 'Lista' */}
-        <section className={`${vistaMovil === "lista" ? "flex" : "hidden"} ${vista === "mapa" ? "md:hidden" : "md:flex"} min-h-[500px] flex-col ${vista === "dividida" ? "border-r border-[#E7E5E0]" : ""} bg-[#F8F8F6] md:h-full md:min-h-0 md:overflow-y-auto md:overscroll-contain`}>
-          <div className="sticky top-0 z-10 max-h-[70vh] shrink-0 overflow-y-auto border-b border-[#E7E5E0] bg-[#F8F8F6] px-4 pb-3 pt-4 sm:px-6">
+        <section className={`${vistaMovil === "lista" ? "flex" : "hidden"} ${vista === "mapa" ? "md:hidden" : "md:flex"} min-h-[500px] flex-col ${vista === "dividida" ? "border-r border-[#D6D3D1]/70" : ""} bg-[#F4F1EA] md:h-full md:min-h-0 md:overflow-y-auto md:overscroll-contain`}>
+          <div className="sticky top-0 z-10 max-h-[70vh] shrink-0 overflow-y-auto border-b border-[#D6D3D1]/70 bg-[#F4F1EA] px-4 pb-3 pt-4 sm:px-6">
             {/* Título + barra de métricas compacta en una sola línea */}
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
               <div className="flex items-baseline gap-2">
@@ -2106,10 +2949,11 @@ function ExploradorInterno({
                     : String(filtradas.length).padStart(2, "0")}
                   /{String(ambitoBusqueda === "internet" ? resultadosInternet.length : localizacionesCatalogo.length).padStart(2, "0")}
                 </span>
+                <SelectorVista className="ml-2 hidden self-center md:flex" onChange={fijarVista} vista={vista} />
               </div>
               <div
                 aria-label={t("Métricas del catálogo")}
-                className="flex items-center divide-x divide-[#E7E5E0] rounded-full border border-[#E7E5E0] bg-white py-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#6B6962]"
+                className="flex items-center divide-x divide-[#E7E5E0] rounded-full border border-[#D6D3D1]/70 bg-white py-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#6B6962]"
               >
                 <span className="flex items-baseline gap-1 px-2.5">
                   <b className="font-mono text-xs text-[#14362B]">{localizacionesCatalogo.length}</b> {t("en catálogo")}
@@ -2123,14 +2967,16 @@ function ExploradorInterno({
               </div>
             </div>
 
+            {(vista === "galeria" || vista === "comparador") && <BarraControlesMesa ajustes={ajustesMesa} onChange={setAjustesMesa} />}
+
             <div aria-label={t("Buscador global de localizaciones")} className="mt-3">
               {/* En escritorio el buscador principal vive en la cabecera; aquí solo se muestra en móvil/tablet. */}
-              <label className="mb-2.5 flex h-10 items-center gap-2.5 rounded-md border border-[#E7E5E0] bg-white px-3 text-[#8C8A82] focus-within:border-[#14362B] md:hidden">
+              <label className="mb-2.5 flex h-10 items-center gap-2.5 rounded-md border border-[#D6D3D1]/70 bg-white px-3 text-[#8C8A82] focus-within:border-[#14362B] md:hidden">
                 <Search aria-hidden="true" size={16} />
                 <input
                   aria-label={t("Buscar negocios o localizaciones")}
                   ref={buscadorPanelRef}
-                  className="h-full min-w-0 flex-1 bg-transparent text-sm text-[#1F2420] outline-none placeholder:text-[#A09E96]"
+                  className="h-full min-w-0 flex-1 bg-transparent text-sm text-[#111111] outline-none placeholder:text-[#A09E96]"
                   maxLength={120}
                   onChange={(event) => {
                     setBusqueda(event.target.value);
@@ -2148,7 +2994,7 @@ function ExploradorInterno({
               <div className="flex flex-wrap items-center gap-2">
                 <fieldset>
                   <legend className="sr-only">{t("Ámbito de búsqueda")}</legend>
-                  <div className="flex rounded-full border border-[#E7E5E0] bg-white p-0.5">
+                  <div className="flex rounded-full border border-[#D6D3D1]/70 bg-white p-0.5">
                     {([
                       ["todo", "Todo"],
                       ["catalogo", "En catálogo"],
@@ -2173,12 +3019,12 @@ function ExploradorInterno({
                   </div>
                 </fieldset>
                 {ambitoBusqueda !== "catalogo" && (
-                  <label className="flex h-8 min-w-[150px] flex-1 items-center gap-1.5 rounded-full border border-[#E7E5E0] bg-white px-3 text-[#6B6962] focus-within:border-[#14362B]">
+                  <label className="flex h-8 min-w-[150px] flex-1 items-center gap-1.5 rounded-full border border-[#D6D3D1]/70 bg-white px-3 text-[#6B6962] focus-within:border-[#14362B]">
                     <MapPin aria-hidden="true" className="shrink-0 text-[#A0784A]" size={13} />
                     <span className="sr-only">{t("Zona de búsqueda en internet")}</span>
                     <select
                       aria-label={t("Zona de búsqueda en internet")}
-                      className="w-full min-w-0 bg-transparent text-[11px] text-[#1F2420] outline-none"
+                      className="w-full min-w-0 bg-transparent text-[11px] text-[#111111] outline-none"
                       onChange={(event) => setZonaId(event.target.value)}
                       value={zonaId}
                     >
@@ -2215,7 +3061,7 @@ function ExploradorInterno({
                 className={`flex h-8 shrink-0 items-center gap-1.5 rounded-full border px-3 text-[11px] font-semibold transition-colors ${
                   mostrarFiltrosMovil || filtrosAvanzadosActivos > 0
                     ? "border-[#14362B] bg-[#14362B] text-white"
-                    : "border-[#E7E5E0] bg-white text-[#2B2F2A] hover:border-[#14362B]"
+                    : "border-[#D6D3D1]/70 bg-white text-[#2B2F2A] hover:border-[#14362B]"
                 }`}
                 onClick={() => setMostrarFiltrosMovil((abierto) => !abierto)}
                 type="button"
@@ -2224,7 +3070,7 @@ function ExploradorInterno({
                 {t("Filtros avanzados")}{filtrosAvanzadosActivos > 0 ? ` (${filtrosAvanzadosActivos})` : ""}
                 <ChevronDown size={12} className={`transition-transform ${mostrarFiltrosMovil ? "rotate-180" : ""}`} />
               </button>
-              <span aria-hidden="true" className="mx-0.5 h-4 shrink-0 border-l border-[#E7E5E0]" />
+              <span aria-hidden="true" className="mx-0.5 h-4 shrink-0 border-l border-[#D6D3D1]/70" />
               <button
                 aria-pressed={soloZbedep}
                 className={chipFiltro(soloZbedep)}
@@ -2247,6 +3093,30 @@ function ExploradorInterno({
                 type="button"
               >
                 <Building2 size={12} /> {t("Base prod.")}
+              </button>
+              <button
+                aria-pressed={filtroLuz === "tarde"}
+                className={chipFiltro(filtroLuz === "tarde")}
+                onClick={() => {
+                  setFiltroLuz((actual) => (actual === "tarde" ? "" : "tarde"));
+                  setLocalizacionActivaId(null);
+                }}
+                title={t("Fachadas orientadas al oeste o al sur: luz de última hora de la tarde")}
+                type="button"
+              >
+                <Sunset size={12} /> {t("Luz de tarde (O/S)")}
+              </button>
+              <button
+                aria-pressed={filtroLuz === "manana"}
+                className={chipFiltro(filtroLuz === "manana")}
+                onClick={() => {
+                  setFiltroLuz((actual) => (actual === "manana" ? "" : "manana"));
+                  setLocalizacionActivaId(null);
+                }}
+                title={t("Fachadas orientadas al este: luz de primera hora de la mañana")}
+                type="button"
+              >
+                <Sunrise size={12} /> {t("Luz de mañana (E)")}
               </button>
               {filtrosProduccion.map((filtro) => (
                 <button
@@ -2306,7 +3176,7 @@ function ExploradorInterno({
             )}
 
             {mostrarFiltrosMovil && (
-              <div className="mt-2.5 rounded-xl border border-[#E7E5E0] bg-white p-3" id="filtros-avanzados">
+              <div className="mt-2.5 rounded-xl border border-[#D6D3D1]/70 bg-white p-3" id="filtros-avanzados">
                 <p className="mb-1.5 text-[9px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">{t("Técnicos y logísticos")}</p>
                 <div className="flex flex-wrap items-center gap-1.5">
                   {filtrosLogisticos
@@ -2325,12 +3195,12 @@ function ExploradorInterno({
                         {t(filtro.etiqueta)}
                       </button>
                     ))}
-                  <label className="flex h-8 w-[130px] items-center gap-1.5 rounded-full border border-[#E7E5E0] bg-white px-3 text-[#6B6962] focus-within:border-[#14362B]">
+                  <label className="flex h-8 w-[130px] items-center gap-1.5 rounded-full border border-[#D6D3D1]/70 bg-white px-3 text-[#6B6962] focus-within:border-[#14362B]">
                     <Zap size={12} className="shrink-0 text-[#A0784A]" />
                     <span className="shrink-0 text-[11px]">{t("Mín.")}</span>
                     <input
                       aria-label={t("Potencia eléctrica mínima en kilovatios")}
-                      className="w-full min-w-0 bg-transparent text-[11px] text-[#1F2420] outline-none placeholder:text-[#A09E96]"
+                      className="w-full min-w-0 bg-transparent text-[11px] text-[#111111] outline-none placeholder:text-[#A09E96]"
                       min="0"
                       onChange={(event) => {
                         setPotenciaMinima(event.target.value);
@@ -2344,7 +3214,7 @@ function ExploradorInterno({
                     <span className="text-[10px] text-[#A09E96]">kW</span>
                   </label>
                 </div>
-                <p className="mb-1.5 mt-3 border-t border-[#F0EEE9] pt-2.5 text-[9px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">
+                <p className="mb-1.5 mt-3 border-t border-[#D6D3D1]/50 pt-2.5 text-[9px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">
                   {t("Búsqueda por tipología de rodaje")}
                 </p>
                 <div className="flex flex-wrap gap-1.5">
@@ -2370,6 +3240,35 @@ function ExploradorInterno({
             )}
           </div>
 
+          {vista === "jornada" ? (
+            <div className="min-h-[240px] flex-1 md:flex-none">
+              <HojaJornada
+                catalogo={catalogoJornada}
+                editable={puedeGestionar}
+                idsProyecto={idsProyectoJornada}
+                idsSeleccion={localizacionesSeleccionadas}
+                jornada={jornadaActual}
+                onAbrirFicha={seleccionarLocalizacion}
+                onCambiar={(nueva) => setJornadas((actuales) => ({ ...actuales, [proyectoActivoId]: nueva }))}
+                proyecto={proyectos.find((candidato) => candidato.id === proyectoActivoId)?.nombre ?? "Todos los proyectos"}
+              />
+            </div>
+          ) : vista === "comparador" ? (
+            <div className="min-h-[240px] flex-1 overflow-y-auto px-4 py-4 sm:px-5 md:flex-none md:overflow-visible">
+              <ComparadorCaraACara
+                ajustes={ajustesMesa}
+                candidatas={[...columnasComparador, ...filtradas.filter((candidata) => !columnasComparador.some((columna) => columna.id === candidata.id))]}
+                columnas={columnasComparador}
+                etiquetaEstado={(estado) => t(estadoLabel[estado] ?? estado)}
+                gestion={gestionLocal}
+                onAbrirFicha={seleccionarLocalizacion}
+                onCambiarColumna={cambiarColumnaComparador}
+                onEstado={marcarDesdeComparador}
+                puedeGestionar={puedeGestionarReal}
+                relleno={(localizacion) => <PortadaSinFoto categoria={localizacion.tipoEspacio} />}
+              />
+            </div>
+          ) : (
           <div aria-label={t("Resultados de localizaciones")} className="min-h-[240px] flex-1 overflow-y-auto px-4 py-4 sm:px-5 md:flex-none md:overflow-visible md:pb-24">
             {ambitoBusqueda !== "catalogo" && (busqueda.trim() || presetActivo) && (
               <section aria-labelledby="resultados-internet-titulo" className="mb-3 border border-[#dfe3db] bg-white p-3">
@@ -2464,9 +3363,23 @@ function ExploradorInterno({
               (ambitoBusqueda === "catalogo" || (!buscando && resultadosInternet.length === 0)) ? (
                 <div className="grid min-h-48 place-items-center border border-dashed border-[#cfd5cb] bg-white p-8 text-center">
                   <div>
-                    <MapPin className="mx-auto text-[#8b9788]" size={22} />
+                    <svg aria-hidden="true" className="mx-auto h-16 w-24 text-[#B9B6AD]" fill="none" viewBox="0 0 96 64">
+                      <rect height="40" rx="6" stroke="currentColor" strokeWidth="2" width="76" x="10" y="16" />
+                      <path d="M10 28h76M24 16l-6 12M42 16l-6 12M60 16l-6 12M78 16l-6 12" stroke="currentColor" strokeWidth="2" />
+                      <circle cx="48" cy="44" r="7" stroke="#C27A2C" strokeWidth="2" />
+                      <path d="m53 49 7 7" stroke="#C27A2C" strokeLinecap="round" strokeWidth="2" />
+                    </svg>
                     <p className="mt-3 text-sm font-medium">{t("No hay resultados")}</p>
                     <p className="mt-1 text-xs text-[#7b8179]">{t("Prueba a cambiar los filtros de búsqueda.")}</p>
+                    {puedeGestionar && (
+                      <button
+                        className="mt-3 inline-flex h-9 items-center gap-1.5 rounded-full bg-[#14362B] px-4 text-xs font-semibold text-white transition-all duration-200 hover:bg-[#0E271F]"
+                        onClick={() => setModalNuevaLocalizacion(true)}
+                        type="button"
+                      >
+                        <Plus size={14} /> {t("Nueva localización")}
+                      </button>
+                    )}
                     <button
                       className="mt-3 text-xs font-semibold text-[#14362B] underline underline-offset-2"
                       onClick={() => {
@@ -2488,7 +3401,7 @@ function ExploradorInterno({
                   </div>
                 </div>
               ) : (
-                <div className={`grid grid-cols-1 sm:grid-cols-2 ${vista === "galeria" ? "gap-5 lg:grid-cols-3 2xl:grid-cols-4" : "gap-4 md:grid-cols-1 2xl:grid-cols-2"}`}>
+                <div className={`grid grid-cols-1 sm:grid-cols-2 ${vista === "galeria" ? "gap-5 lg:grid-cols-3 2xl:grid-cols-4" : "gap-x-8 gap-y-10 md:grid-cols-1 2xl:grid-cols-2"}`}>
                   {filtradas.map((localizacion, index) => {
                     const activa = localizacion.id === localizacionActivaId;
                     const asignacionActiva = proyectoActivoId === "todos"
@@ -2504,42 +3417,8 @@ function ExploradorInterno({
                       ) ?? NIVELES_VERIFICACION[0];
                     const baseCercana = textoBaseCercana(localizacion);
                     const portada = localizacion.fotos.find((foto) => !esPlaceholder(foto));
-                    return (
-                      <article
-                        aria-current={activa ? "true" : undefined}
-                        aria-label={`Abrir ficha técnica de ${localizacion.nombre}`}
-                        className={`group flex w-full scroll-mt-48 cursor-pointer flex-col rounded-2xl border bg-white p-2 text-left transition-all duration-200 ease-out focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14362B] ${
-                          activa
-                            ? "border-[#14362B] shadow-md ring-2 ring-[#14362B]/20"
-                            : localizacionResaltadaId === localizacion.id
-                              ? "animate-pulse border-[#C27A2C] ring-2 ring-[#C27A2C]"
-                              : "border-[#E7E5E0] hover:-translate-y-0.5 hover:border-[#D8D5CE] hover:shadow-lg"
-                        }`}
-                        id={`localizacion-${localizacion.id}`}
-                        key={localizacion.id}
-                        onClick={() => seleccionarLocalizacion(localizacion.id)}
-                        onMouseEnter={() => enfocarLocalizacion(localizacion.id)}
-                        onFocus={() => enfocarLocalizacion(localizacion.id)}
-                        tabIndex={0}
-                      >
-                        {/* Fotografía panorámica 16:9 con controles flotantes */}
-                        <div className="relative">
-                          <div className="relative aspect-video overflow-hidden rounded-xl bg-[#EDECE8]">
-                            {portada ? (
-                              <Image
-                                alt={`Foto de portada: ${localizacion.nombre}`}
-                                className="object-cover transition-transform duration-500 ease-out group-hover:scale-105"
-                                fill
-                                sizes="(min-width: 1536px) 22vw, (min-width: 1024px) 42vw, (min-width: 640px) 50vw, 100vw"
-                                src={portada}
-                                unoptimized
-                              />
-                            ) : (
-                              <span className="absolute inset-0 transition-transform duration-500 ease-out group-hover:scale-105">
-                                <PortadaSinFoto categoria={localizacion.tipoEspacio} />
-                              </span>
-                            )}
-                            {!portada && puedeGestionar && (
+                    const botonAnadirFoto =
+                      !portada && puedeGestionar ? (
                               <span className="absolute inset-0 grid place-items-center opacity-100 transition-opacity duration-200 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
                                 <button
                                   aria-label={`Añadir foto a ${localizacion.nombre}`}
@@ -2555,12 +3434,140 @@ function ExploradorInterno({
                                   {t("Añadir foto")}
                                 </button>
                               </span>
-                            )}
-                            <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-black/30 to-transparent" />
-                          </div>
+                                                  ) : null;
+                    return (
+                      <article
+                        aria-current={activa ? "true" : undefined}
+                        aria-label={`Abrir ficha técnica de ${localizacion.nombre}`}
+                        className={`group flex w-full scroll-mt-48 cursor-pointer flex-col border-b pb-8 text-left transition-colors duration-200 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#14362B] ${
+                          activa
+                            ? "border-[#14362B]"
+                            : localizacionResaltadaId === localizacion.id
+                              ? "animate-pulse border-[#C27A2C]"
+                              : "border-[#D6D3D1]/70 hover:border-[#14362B]/40"
+                        }`}
+                        id={`localizacion-${localizacion.id}`}
+                        key={localizacion.id}
+                        onClick={() => seleccionarLocalizacion(localizacion.id)}
+                        onMouseEnter={() => enfocarLocalizacion(localizacion.id)}
+                        onFocus={() => enfocarLocalizacion(localizacion.id)}
+                        tabIndex={0}
+                      >
+                        {/* Fotografía panorámica 16:9 con controles flotantes */}
+                        <div className="relative">
+                          {vista === "galeria" ? (
+                            <FotoCinematografica
+                              ajustes={ajustesMesa}
+                              fotos={localizacion.fotos.filter((foto) => !esPlaceholder(foto))}
+                              latitud={localizacion.latitud}
+                              longitud={localizacion.longitud}
+                              nombre={localizacion.nombre}
+                              relleno={<PortadaSinFoto categoria={localizacion.tipoEspacio} />}
+                            >
+                              {botonAnadirFoto}
+                            </FotoCinematografica>
+                          ) : (
+                          (() => {
+                            const fotosCard = localizacion.fotos.filter((foto) => !esPlaceholder(foto));
+                            const indiceMini = Math.min(miniaturaCard[localizacion.id] ?? 0, Math.max(0, fotosCard.length - 1));
+                            const fotoMostrada = fotosCard[indiceMini] ?? portada;
+                            const visibleAlHover =
+                              "opacity-0 transition-all duration-200 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100";
+                            return (
+                              <div className="relative aspect-[3/2] overflow-hidden rounded-sm bg-[#EDECE8]">
+                                {fotoMostrada ? (
+                                  <Image
+                                    alt={`Foto de ${localizacion.nombre}`}
+                                    className="object-cover"
+                                    fill
+                                    key={fotoMostrada}
+                                    sizes="(min-width: 1536px) 22vw, (min-width: 1024px) 42vw, (min-width: 640px) 50vw, 100vw"
+                                    src={fotoMostrada}
+                                    unoptimized
+                                  />
+                                ) : (
+                                  <span className="absolute inset-0 transition-transform duration-500 ease-out group-hover:scale-105">
+                                    <PortadaSinFoto categoria={localizacion.tipoEspacio} />
+                                  </span>
+                                )}
+                                {botonAnadirFoto}
+
+                                {fotosCard.length > 1 && (
+                                  <span className={`absolute bottom-2 left-2 flex max-w-[60%] gap-1 ${visibleAlHover}`}>
+                                    {fotosCard.slice(0, 5).map((foto, indice) => (
+                                      <button
+                                        aria-label={`Ver foto ${indice + 1} de ${localizacion.nombre}`}
+                                        className={`h-7 w-10 shrink-0 overflow-hidden rounded-md ring-2 transition-all duration-150 ${
+                                          indice === indiceMini ? "ring-white" : "opacity-80 ring-transparent hover:opacity-100 hover:ring-white/70"
+                                        }`}
+                                        key={`${indice}-${foto.slice(-16)}`}
+                                        onClick={(event) => {
+                                          event.stopPropagation();
+                                          setMiniaturaCard((actual) => ({ ...actual, [localizacion.id]: indice }));
+                                        }}
+                                        onMouseEnter={() => setMiniaturaCard((actual) => (actual[localizacion.id] === indice ? actual : { ...actual, [localizacion.id]: indice }))}
+                                        type="button"
+                                      >
+                                        <ImagenSegura alt="" className="size-full object-cover" loading="lazy" src={foto} />
+                                      </button>
+                                    ))}
+                                  </span>
+                                )}
+
+                                <span className={`absolute right-2 top-1/2 flex -translate-y-1/2 flex-col gap-1.5 ${visibleAlHover}`}>
+                                  {([
+                                    [
+                                      "Mesa de Luz",
+                                      <Film key="mesa" size={14} />,
+                                      () => {
+                                        enfocarLocalizacion(localizacion.id);
+                                        fijarVista("galeria");
+                                        window.setTimeout(() => document.getElementById(`localizacion-${localizacion.id}`)?.scrollIntoView({ block: "center", behavior: "smooth" }), 200);
+                                      },
+                                    ],
+                                    [
+                                      "Centrar en mapa",
+                                      <LocateFixed key="centrar" size={14} />,
+                                      () => {
+                                        localizacionEnfocadaRef.current = localizacion.id;
+                                        setLocalizacionEnfocadaId(localizacion.id);
+                                        setSolicitudFocoMapa((solicitud) => solicitud + 1);
+                                        setVistaMovil("mapa");
+                                      },
+                                    ],
+                                    [
+                                      "Marcar para Dossier/Ruta",
+                                      seleccionada ? <Check key="marcar" size={14} /> : <ListPlus key="marcar" size={14} />,
+                                      () =>
+                                        setLocalizacionesSeleccionadas((seleccionadas) =>
+                                          seleccionadas.includes(localizacion.id)
+                                            ? seleccionadas.filter((id) => id !== localizacion.id)
+                                            : [...seleccionadas, localizacion.id],
+                                        ),
+                                    ],
+                                  ] as const).map(([etiquetaBoton, icono, accion]) => (
+                                    <button
+                                      aria-label={t(etiquetaBoton)}
+                                      className="grid size-8 place-items-center rounded-[2px] bg-white/90 text-[#14362B] transition-colors duration-200 hover:bg-white"
+                                      key={etiquetaBoton}
+                                      onClick={(event) => {
+                                        event.stopPropagation();
+                                        accion();
+                                      }}
+                                      title={t(etiquetaBoton)}
+                                      type="button"
+                                    >
+                                      {icono}
+                                    </button>
+                                  ))}
+                                </span>
+                              </div>
+                            );
+                          })()
+                          )}
 
                           <label
-                            className={`absolute left-2.5 top-2.5 flex h-8 cursor-pointer items-center gap-1.5 rounded-full px-2.5 shadow-sm backdrop-blur-sm transition-colors ${
+                            className={`absolute left-2.5 top-2.5 flex h-7 cursor-pointer items-center gap-1.5 rounded-[2px] px-2.5 transition-colors ${
                               seleccionada ? "bg-[#14362B] text-white" : "bg-white/90 text-[#2B2F2A] hover:bg-white"
                             }`}
                             onClick={(event) => event.stopPropagation()}
@@ -2593,12 +3600,12 @@ function ExploradorInterno({
                           </label>
 
                           <span className="absolute right-2.5 top-2.5">
-                            {puedeGestionar ? (
+                            {puedeGestionarReal ? (
                               <button
                                 aria-expanded={menuEstadoId === localizacion.id}
                                 aria-haspopup="menu"
                                 aria-label={`Cambiar estado de ${localizacion.nombre}`}
-                                className={`flex h-8 items-center gap-1 rounded-full px-3 text-[10px] font-bold shadow-sm ${colorEstadoLocalizacion(estadoActual(localizacion))}`}
+                                className={`flex h-7 items-center gap-1 rounded-[2px] px-2.5 font-mono text-[10px] font-medium uppercase tracking-wider ${colorEstadoLocalizacion(estadoActual(localizacion))}`}
                                 onClick={(event) => {
                                   event.stopPropagation();
                                   setMenuEstadoId((abierto) => (abierto === localizacion.id ? null : localizacion.id));
@@ -2609,15 +3616,15 @@ function ExploradorInterno({
                                 <ChevronDown size={11} />
                               </button>
                             ) : (
-                              <span className={`flex h-8 items-center rounded-full px-3 text-[10px] font-bold shadow-sm ${colorEstadoLocalizacion(estadoActual(localizacion))}`}>
+                              <span className={`flex h-7 items-center rounded-[2px] px-2.5 font-mono text-[10px] font-medium uppercase tracking-wider ${colorEstadoLocalizacion(estadoActual(localizacion))}`}>
                                 {t(estadoLabel[estadoActual(localizacion)] ?? estadoActual(localizacion))}
                               </span>
                             )}
                             {menuEstadoId === localizacion.id && (
-                              <span className="absolute right-0 top-full z-20 mt-1.5 flex w-36 flex-col overflow-hidden rounded-lg border border-[#E7E5E0] bg-white py-1 shadow-xl" role="menu">
+                              <span className="absolute right-0 top-full z-20 mt-1.5 flex w-36 flex-col overflow-hidden rounded-lg border border-[#D6D3D1]/70 bg-white py-1 shadow-xl" role="menu">
                                 {estadosEditables.map((opcion) => (
                                   <button
-                                    className="flex items-center gap-2 px-3 py-1.5 text-left text-[11px] font-semibold text-[#2B2F2A] hover:bg-[#F8F8F6]"
+                                    className="flex items-center gap-2 px-3 py-1.5 text-left text-[11px] font-semibold text-[#2B2F2A] hover:bg-[#F4F1EA]"
                                     key={opcion}
                                     onClick={(event) => {
                                       event.stopPropagation();
@@ -2636,67 +3643,75 @@ function ExploradorInterno({
                           </span>
                         </div>
 
-                        {/* Cuerpo de la tarjeta */}
-                        <div className="flex flex-1 flex-col px-1.5 pt-3">
-                          <h3 className="line-clamp-1 text-[15px] font-semibold leading-5 tracking-tight text-[#1F2420]">
+                        {/* Ficha bibliográfica */}
+                        <div className="flex flex-1 flex-col pt-5">
+                          <div className="flex items-baseline justify-between gap-3">
+                            <p className="font-serif text-3xl font-light leading-none tracking-tight text-stone-400">
+                              {String(index + 1).padStart(2, "0")}
+                              <span className="text-stone-300"> / {String(filtradas.length).padStart(2, "0")}</span>
+                            </p>
+                            <p className="font-mono text-[11px] uppercase tracking-wider text-stone-500">
+                              Archivo {String(index + 1).padStart(2, "0")} / {localizacion.municipio || "Madrid"}
+                            </p>
+                          </div>
+                          <h3 className="mt-3 line-clamp-2 font-serif text-2xl font-normal leading-[1.12] tracking-tight text-[#111111] sm:text-[1.7rem]">
                             {localizacion.nombre}
                           </h3>
-                          <p className="mt-0.5 line-clamp-1 text-xs text-[#8C8A82]">
+                          <p className="mt-1.5 line-clamp-1 font-serif text-sm italic text-stone-600">
                             {localizacion.tipoEspacio}{localizacion.estilo ? ` · ${localizacion.estilo}` : ""}
                           </p>
-                          <p className="mt-1.5 flex min-w-0 items-center gap-1.5 text-[11px] text-[#6B6962]">
-                            <MapPin className="shrink-0 text-[#A0784A]" size={12} />
-                            <span className="truncate font-medium" title={localizacion.direccion}>
-                              {localizacion.distritoBarrio || localizacion.municipio}
-                            </span>
-                            {localizacion.esZbedepCentro && (
-                              <span className="shrink-0 rounded-full border border-[#E9C9B8] bg-[#FBF1EB] px-1.5 py-px text-[9px] font-bold uppercase tracking-[0.06em] text-[#A24E32]">
-                                ZBEDEP
-                              </span>
-                            )}
-                            {localizacion.esZbe && (
-                              <span className="shrink-0 rounded-full border border-[#E8DDB5] bg-[#FAF6E6] px-1.5 py-px text-[9px] font-bold uppercase tracking-[0.06em] text-[#826A2C]">
-                                ZBE
-                              </span>
-                            )}
+                          <p className="mt-3 font-mono text-[11px] leading-5 text-stone-500" title={localizacion.direccion}>
+                            {[
+                              localizacion.distritoBarrio || localizacion.municipio,
+                              localizacion.municipio || "Madrid",
+                              Number.isFinite(localizacion.latitud) && Number.isFinite(localizacion.longitud)
+                                ? `${localizacion.latitud.toFixed(4)}, ${localizacion.longitud.toFixed(4)}`
+                                : null,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </p>
+                          <p className="mt-2 font-mono text-[11px] uppercase leading-5 tracking-wider text-stone-600">
+                            {[
+                              localizacion.potenciaElectricaKw !== null ? `${localizacion.potenciaElectricaKw} kW` : null,
+                              localizacion.galiboCamionesM !== null ? `${t("Gálibo")} ${localizacion.galiboCamionesM}m` : null,
+                              localizacion.espacioBaseProd ? t("Base prod.") : null,
+                              localizacion.esZbedepCentro ? "ZBEDEP" : null,
+                              localizacion.tomaAgua ? t("Agua") : null,
+                            ]
+                              .filter(Boolean)
+                              .join(" · ") || "—"}
                           </p>
 
-                          <div className="mt-3 flex flex-wrap items-center gap-x-3.5 gap-y-1.5 border-t border-[#F0EEE9] pt-2.5 text-[11px] text-[#4A4842]">
-                            <span className="flex items-center gap-1" title={t("Potencia eléctrica")}>
-                              <Zap size={13} className="text-[#C27A2C]" />
-                              <span className="font-mono">{localizacion.potenciaElectricaKw ?? "—"}</span> kW
-                            </span>
-                            <span className="flex items-center gap-1" title={t("Gálibo para camiones")}>
-                              <Truck size={13} className="text-[#14362B]" />
-                              <span className="font-mono">{localizacion.galiboCamionesM ?? "—"}</span> m
-                            </span>
-                            <span className="flex items-center gap-1" title={localizacion.espacioBaseProd ? "Con base de producción" : "Sin base de producción"}>
-                              <Building2 size={13} className={localizacion.espacioBaseProd ? "text-[#14362B]" : "text-[#BDBAB2]"} />
-                              {localizacion.espacioBaseProd ? "Base" : t("Sin base")}
-                            </span>
-                            <span className="flex items-center gap-1" title={localizacion.tomaAgua ? "Toma de agua disponible" : "Sin toma de agua"}>
-                              <Droplets size={13} className={localizacion.tomaAgua ? "text-[#3D6F8A]" : "text-[#BDBAB2]"} />
-                              {localizacion.tomaAgua ? "Agua" : "Sin agua"}
-                            </span>
-                            <span
-                              className={`flex items-center gap-1 rounded-full px-1.5 py-px text-[10px] font-bold ${
-                                verificacion.tono === "neutro" ? "bg-[#F0EEE9] text-[#6B6962]" : clasesTonoSemaforo[verificacion.tono]
-                              }`}
-                              title={t(verificacion.etiqueta)}
-                            >
-                              <ShieldCheck size={12} /> {t(verificacion.corta)}
-                            </span>
-                          </div>
+                          {(() => {
+                            const departamentos = gestionLocal[localizacion.id]?.departamentos ?? [];
+                            const hayEtiquetas = localizacion.esZbe || departamentos.length > 0;
+                            return (
+                              <div className="mt-3 flex flex-wrap items-center gap-1.5" aria-label={t("Etiquetas técnicas")}>
+                                {localizacion.esZbe && (
+                                  <span className="border border-[#826A2C]/40 px-1.5 py-px font-mono text-[9px] uppercase tracking-wider text-[#826A2C]">ZBE</span>
+                                )}
+                                {departamentos.map((departamento) => (
+                                  <span className="border border-[#D9D5CB] px-1.5 py-px font-mono text-[9px] uppercase tracking-wider text-stone-600" key={departamento}>{t(departamento)}</span>
+                                ))}
+                                <span
+                                  className="font-mono text-[9px] uppercase tracking-wider text-stone-500"
+                                  title={t(verificacion.etiqueta)}
+                                >
+                                  {hayEtiquetas ? "· " : ""}{t(verificacion.corta)}
+                                </span>
+                              </div>
+                            );
+                          })()}
 
                           {baseCercana && (
-                            <p className="mt-1.5 flex min-w-0 items-center gap-1.5 text-[11px] text-[#6B6962]">
-                              <Route size={12} className="shrink-0 text-[#14362B]" />
+                            <p className="mt-2 flex min-w-0 items-center gap-1.5 text-[11px] text-stone-500">
+                              <Route size={12} className="shrink-0" />
                               <span className="truncate">{baseCercana}</span>
                             </p>
                           )}
 
                           <div className="mt-2 flex flex-wrap items-center gap-1.5 empty:hidden">
-                            <BadgesSemaforo gestion={gestionLocal[localizacion.id]} sinVerificacion />
                             {(() => {
                               const g = gestionLocal[localizacion.id];
                               if (!g?.fechaRodaje) return null;
@@ -2705,7 +3720,7 @@ function ExploradorInterno({
                               const limite = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${plazo.limite}T12:00:00Z`));
                               return (
                                 <span
-                                  className={`flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${CLASE_ESTADO_PLAZO[plazo.estado]}`}
+                                  className={`flex items-center gap-1 rounded-sm px-2 py-0.5 text-[10px] font-semibold ${CLASE_ESTADO_PLAZO[plazo.estado]}`}
                                   title={t("Fecha límite de presentación en el Ayuntamiento")}
                                 >
                                   <CalendarClock size={11} /> {t(ETIQUETA_ESTADO_PLAZO[plazo.estado])} · {t("límite")} {limite}
@@ -2713,23 +3728,23 @@ function ExploradorInterno({
                               );
                             })()}
                             {asignacionActiva && (
-                              <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${colorEstadoProyecto(asignacionActiva.estadoScouting)}`}>
+                              <span className={`rounded-sm px-2 py-0.5 text-[10px] font-semibold ${colorEstadoProyecto(asignacionActiva.estadoScouting)}`}>
                                 {t(estadoProyectoLabel[asignacionActiva.estadoScouting] ?? asignacionActiva.estadoScouting)}
                               </span>
                             )}
                           </div>
 
-                          {/* Pie: accesos rápidos a cartografía */}
-                          <div className="mt-auto flex items-center gap-1 border-t border-[#F0EEE9] pb-0.5 pt-2">
+                          {/* Pie: accesos a cartografía y ficha */}
+                          <div className="mt-auto flex items-center gap-1 pt-4">
                             <EnlacesMapa
-                              claseCatastro="grid size-8 place-items-center rounded-full text-[#6B6962] transition-colors hover:bg-[#F1F4F1] hover:text-[#14362B]"
-                              claseEnlace="grid size-8 place-items-center rounded-full text-[#6B6962] transition-colors hover:bg-[#F1F4F1] hover:text-[#14362B]"
+                              claseCatastro="grid size-8 place-items-center rounded-full text-stone-500 transition-colors hover:bg-black/5 hover:text-[#111111]"
+                              claseEnlace="grid size-8 place-items-center rounded-full text-stone-500 transition-colors hover:bg-black/5 hover:text-[#111111]"
                               compacto
                               lugar={localizacion}
                               onCatastro={() => setNotificacion("Coordenadas copiadas: pégalas en el buscador del visor del Catastro.")}
                             />
                             <button
-                              className="ml-auto flex h-8 items-center gap-1 rounded-full px-3 text-xs font-semibold text-[#14362B] transition-colors hover:bg-[#F1F4F1]"
+                              className="ml-auto flex h-8 items-center gap-1 font-serif text-sm italic text-[#111111] underline decoration-stone-300 underline-offset-4 transition-colors hover:decoration-[#111111]"
                               onClick={(event) => {
                                 event.stopPropagation();
                                 seleccionarLocalizacion(localizacion.id);
@@ -2747,6 +3762,7 @@ function ExploradorInterno({
               )
             )}
           </div>
+          )}
           <div className="relative flex shrink-0 items-center justify-between border-t border-[#e3e6df] px-5 py-2 sm:px-7">
             <input
               accept="application/json,.json"
@@ -2760,18 +3776,20 @@ function ExploradorInterno({
               type="file"
             />
             <span className="text-[10px] text-[#A09E96]">{t("Copias JSON en Herramientas")}</span>
-            <button
-              className="text-[10px] font-medium text-[#8a9188] underline-offset-2 transition-colors hover:text-[#a33c32] hover:underline"
-              onClick={restaurarCatalogoOriginal}
-              type="button"
-            >
-              {t("Restaurar catálogo original")}
-            </button>
+            {!edicionBloqueada && (
+              <button
+                className="text-[10px] font-medium text-[#8a9188] underline-offset-2 transition-colors hover:text-[#a33c32] hover:underline"
+                onClick={restaurarCatalogoOriginal}
+                type="button"
+              >
+                {t("Restaurar catálogo original")}
+              </button>
+            )}
           </div>
         </section>
 
         {/* Sección de Mapa: Visible en desktop o si en móvil se pulsa 'Mapa' */}
-        <section aria-label={t("Mapa de localizaciones")} className={`${vistaMovil === "mapa" ? "flex" : "hidden"} ${vista === "galeria" ? "md:hidden" : "md:flex"} relative h-[calc(100vh-64px-4rem-env(safe-area-inset-bottom,0px))] min-h-0 flex-col overflow-hidden bg-[#EDECE8] md:h-full`}>
+        <section aria-label={t("Mapa de localizaciones")} className={`${vistaMovil === "mapa" ? "flex" : "hidden"} ${vista === "galeria" || vista === "comparador" || vista === "jornada" ? "md:hidden" : "md:flex"} relative h-[calc(100vh-64px-4rem-env(safe-area-inset-bottom,0px))] min-h-0 flex-col overflow-hidden bg-[#EDECE8] md:h-full`}>
           {/* Indicador superior del mapa */}
           <div className="absolute left-4 top-4 z-[400] flex items-center gap-2 border border-[#dfe2db] bg-white/95 px-3 py-1.5 shadow-sm backdrop-blur-sm sm:left-6 sm:top-6">
             <span className="size-2 rounded-full bg-[#4b8c68]" />
@@ -2779,6 +3797,11 @@ function ExploradorInterno({
             <span className="mx-1 h-3 border-l border-[#dfe2db]" />
             <span className="text-[10px] text-[#747b72]">Madrid</span>
           </div>
+          {vista === "mapa" && (
+            <div className="absolute left-[14rem] top-4 z-[400] hidden md:block sm:left-[16rem] sm:top-6">
+              <SelectorVista className="flex shadow-sm" onChange={fijarVista} vista={vista} />
+            </div>
+          )}
 
           {/* Botones flotantes de campo sobre el mapa (GPS y cámara rápida) */}
           <div className="absolute right-4 bottom-6 md:bottom-auto md:top-6 z-[400] flex flex-col gap-2.5">
@@ -2807,7 +3830,7 @@ function ExploradorInterno({
             </button>
           </div>
 
-          <div className="min-h-0 w-full flex-1 overflow-hidden">
+          <div className="min-h-0 w-full flex-1 overflow-hidden p-0 md:p-6">
             <MapaLocalizacionesCliente
               activeId={localizacionActivaId}
               focusedId={localizacionEnfocadaId}
@@ -2816,7 +3839,8 @@ function ExploradorInterno({
               onSelect={seleccionarLocalizacion}
               onFocus={enfocarLocalizacion}
               onPinSelect={seleccionarPinMapa}
-              rutaIds={localizacionesSeleccionadas}
+              rutaIds={rutaMapa}
+              solarCone={conoSolar && conoSolar.id === localizacionActivaId ? conoSolar : null}
             />
           </div>
         </section>
@@ -2824,9 +3848,9 @@ function ExploradorInterno({
 
       {/* Ficha técnica: panel lateral deslizable (slide-over) en escritorio / bottom sheet en móvil */}
       {localizacionActiva && (
-        <div className="locamad-detail-overlay fixed inset-x-0 top-0 bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] z-[1000] flex items-end justify-center bg-[#0E1A15]/35 backdrop-blur-[2px] transition-all duration-200 md:inset-0 md:items-stretch md:justify-end" role="presentation">
+        <div className="locamad-detail-overlay fixed inset-x-0 top-0 bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] z-[1000] flex items-end justify-center bg-[#0E1A15]/35 backdrop-blur-[2px] transition-all duration-200 md:pointer-events-none md:inset-y-0 md:left-auto md:right-0 md:items-stretch md:justify-end md:bg-transparent md:backdrop-blur-none" role="presentation">
           <button
-            className="locamad-no-print absolute inset-0 size-full cursor-default"
+            className="locamad-no-print absolute inset-0 size-full cursor-default md:hidden"
             aria-label={t("Cerrar ficha")}
             onClick={() => setLocalizacionActivaId(null)}
             tabIndex={-1}
@@ -2835,7 +3859,7 @@ function ExploradorInterno({
           <aside
             aria-labelledby="ficha-titulo"
             aria-modal="true"
-            className="locamad-detail-panel relative z-10 flex h-[90%] max-h-full w-full flex-col overflow-y-auto overscroll-contain rounded-t-3xl bg-white transition-all duration-200 ease-out shadow-[0_0_80px_-12px_rgba(14,26,21,0.55)] md:h-full md:max-w-2xl md:rounded-l-3xl md:rounded-tr-none"
+            className="locamad-detail-panel relative z-10 md:pointer-events-auto flex h-[90%] max-h-full w-full flex-col overflow-y-auto overscroll-contain rounded-t-3xl bg-white transition-all duration-200 ease-out shadow-[0_0_32px_-16px_rgba(17,17,17,0.35)] md:h-full md:max-w-2xl md:rounded-l-3xl md:rounded-tr-none"
             role="dialog"
           >
             <button
@@ -2847,27 +3871,16 @@ function ExploradorInterno({
               <span className="h-1.5 w-12 rounded-full bg-[#DAD7CF]" />
             </button>
 
-            {/* Cabecera fija con acciones principales */}
-            <div className="sticky top-0 z-20 shrink-0 border-b border-[#F0EEE9] bg-white/95 px-5 pb-3 pt-3 backdrop-blur-md sm:px-7 sm:pt-5 print:static">
-              <div className="flex items-start justify-between gap-4">
-                <div className="min-w-0">
-                  <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-[#A0784A]">
-                    {t("Ficha de localización")} · {localizacionActiva.tipoEspacio}
-                  </p>
-                  <h2 className="mt-1 truncate text-xl font-semibold leading-tight tracking-tight text-[#14362B] sm:text-2xl" id="ficha-titulo">
-                    {localizacionActiva.nombre}
-                  </h2>
-                  <p className="mt-1 flex items-start gap-1.5 text-xs leading-5 text-[#6B6962]">
-                    <MapPin className="mt-0.5 shrink-0 text-[#A0784A]" size={13} />
-                    <span className="line-clamp-1">
-                      {localizacionActiva.direccion}, {localizacionActiva.distritoBarrio || localizacionActiva.municipio}
-                    </span>
-                  </p>
-                </div>
-                <div className="locamad-no-print flex shrink-0 items-center gap-1.5">
+            {/* Página de monografía: número de archivo, título grande y panorámica */}
+            <div className="shrink-0 bg-white px-5 pb-6 pt-3 sm:px-9 sm:pt-6 print:bg-white">
+              <div className="flex items-start justify-between gap-3">
+                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-stone-500">
+                  Archivo {String(Math.max(0, filtradas.findIndex((item) => item.id === localizacionActiva.id)) + 1).padStart(2, "0")} / {localizacionActiva.municipio || "Madrid"} · {localizacionActiva.tipoEspacio}
+                </p>
+                <div className="locamad-no-print flex shrink-0 items-center gap-1">
                   <button
                     aria-label={t("Disparar foto con cámara")}
-                    className="grid size-9 place-items-center rounded-full border border-[#E7E5E0] text-[#14362B] transition-colors hover:bg-[#F8F8F6]"
+                    className="grid size-9 place-items-center rounded-full text-[#111111] transition-colors hover:bg-black/5"
                     onClick={() => camaraInputRef.current?.click()}
                     title={t("Hacer foto en campo")}
                     type="button"
@@ -2876,7 +3889,7 @@ function ExploradorInterno({
                   </button>
                   <button
                     aria-label={t("Imprimir ficha")}
-                    className="hidden size-9 place-items-center rounded-full border border-[#E7E5E0] text-[#6B6962] transition-colors hover:bg-[#F8F8F6] sm:grid"
+                    className="hidden size-9 place-items-center rounded-full text-[#111111] transition-colors hover:bg-black/5 sm:grid"
                     onClick={() => window.print()}
                     title={t("Imprimir ficha")}
                     type="button"
@@ -2885,46 +3898,163 @@ function ExploradorInterno({
                   </button>
                   <button
                     aria-label={t("Cerrar ficha")}
-                    className="grid size-9 place-items-center rounded-full bg-[#F1F0EC] text-[#2B2F2A] transition-colors hover:bg-[#E7E5E0]"
+                    className="grid size-9 place-items-center rounded-full text-[#111111] transition-colors hover:bg-black/5"
                     onClick={() => setLocalizacionActivaId(null)}
+                    title="Esc"
                     type="button"
                   >
-                    <X size={17} />
+                    <X size={18} />
                   </button>
                 </div>
               </div>
 
-              <div className="locamad-no-print mt-3 flex gap-1.5 overflow-x-auto pb-0.5">
-                {puedeGestionar && (
-                  <button
-                    className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[#14362B] px-4 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-[#0E271F]"
-                    onClick={() => setLocalizacionEditando(localizacionActiva)}
-                    title={t("Editar localización")}
-                    type="button"
+              <h2 className="mt-6 font-serif text-4xl font-normal leading-[1.04] tracking-tight text-[#111111] sm:text-5xl" id="ficha-titulo">
+                {localizacionActiva.nombre}
+              </h2>
+              <button
+                className="group/dir mt-3 flex max-w-full items-center gap-1.5 text-left font-serif text-[15px] italic leading-6 text-stone-600 transition-colors hover:text-[#111111]"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(`${localizacionActiva.direccion}, ${localizacionActiva.distritoBarrio || localizacionActiva.municipio}`);
+                    setNotificacion("Dirección copiada.");
+                  } catch {
+                    setNotificacion("No se pudo copiar la dirección.");
+                  }
+                }}
+                title={t("Copiar dirección")}
+                type="button"
+              >
+                <span className="truncate">
+                  {localizacionActiva.direccion}, {localizacionActiva.distritoBarrio || localizacionActiva.municipio}
+                </span>
+                <ClipboardCopy className="shrink-0 opacity-50 transition-opacity group-hover/dir:opacity-100" size={12} />
+              </button>
+              {Number.isFinite(localizacionActiva.latitud) && Number.isFinite(localizacionActiva.longitud) && (
+                <p className="mt-1 font-mono text-[11px] text-stone-500">
+                  {localizacionActiva.latitud.toFixed(5)}, {localizacionActiva.longitud.toFixed(5)}
+                  {" · "}
+                  <a
+                    className="font-sans font-semibold underline underline-offset-2 hover:text-[#14362B]"
+                    href={urlStreetView(localizacionActiva.latitud, localizacionActiva.longitud)}
+                    rel="noreferrer"
+                    target="_blank"
                   >
-                    <Pencil size={13} /> {t("Editar")}
-                  </button>
+                    {t("Abrir en Street View")} ↗
+                  </a>
+                </p>
+              )}
+
+              {(() => {
+                const heroFoto = localizacionActiva.fotos.find((foto) => !esPlaceholder(foto));
+                return heroFoto ? (
+                  <figure className="mt-6">
+                    <div className="aspect-[21/9] overflow-hidden rounded-sm bg-[#EDECE8]">
+                      <ImagenSegura alt={`${localizacionActiva.nombre}`} className="size-full object-cover" src={heroFoto} />
+                    </div>
+                  </figure>
+                ) : null;
+              })()}
+
+              <div className="locamad-no-print mt-5 flex flex-wrap items-center gap-2">
+                {puedeGestionarReal ? (
+                  <label className="relative inline-flex">
+                    <select
+                      aria-label={t("Estado de la localización")}
+                      className={`h-8 cursor-pointer appearance-none rounded-sm py-0 pl-3 pr-8 text-[11px] font-semibold outline-none transition-colors duration-200 ${colorEstadoLocalizacion(estadoActual(localizacionActiva))}`}
+                      onChange={(event) => void cambiarEstado(localizacionActiva, event.target.value)}
+                      value={estadoActual(localizacionActiva)}
+                    >
+                      {(estadosEditables as readonly string[]).includes(estadoActual(localizacionActiva))
+                        ? null
+                        : <option value={estadoActual(localizacionActiva)}>{t(estadoLabel[estadoActual(localizacionActiva)] ?? estadoActual(localizacionActiva))}</option>}
+                      {estadosEditables.map((opcion) => (
+                        <option key={opcion} value={opcion}>{t(estadoLabel[opcion])}</option>
+                      ))}
+                    </select>
+                    <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" size={12} />
+                  </label>
+                ) : (
+                  <span className={`flex h-8 items-center rounded-sm px-3 text-[11px] font-semibold ${colorEstadoLocalizacion(estadoActual(localizacionActiva))}`}>
+                    {t(estadoLabel[estadoActual(localizacionActiva)] ?? estadoActual(localizacionActiva))}
+                  </span>
                 )}
-                {([
-                  ["aviso", "Aviso Vecinos", Megaphone],
-                  ["memoria", "Memoria Ayuntamiento", FileText],
-                  ["orden", "Copiar Orden Rodaje", ClipboardCopy],
-                ] as const).map(([pestana, etiqueta, Icono]) => (
-                  <button
-                    className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#14362B]/20 bg-white px-3.5 text-xs font-semibold text-[#14362B] transition-colors hover:bg-[#F1F4F1]"
-                    key={pestana}
-                    onClick={() => setDocumentoActivo({ id: localizacionActiva.id, pestana })}
-                    title={t("Plantilla lista para copiar o imprimir en PDF a partir de los datos de esta ficha")}
-                    type="button"
-                  >
-                    <Icono size={13} /> {t(etiqueta)}
-                  </button>
-                ))}
               </div>
             </div>
 
-            {/* Galería fotográfica amplia */}
+            {/* Acciones principales */}
+            <div className="locamad-no-print flex shrink-0 gap-1.5 overflow-x-auto border-b border-[#D6D3D1]/50 bg-white px-5 py-3 sm:px-7">
+              {puedeGestionar && (
+                <button
+                  className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[#14362B] px-4 text-xs font-semibold text-white shadow-sm transition-all duration-200 hover:bg-[#0E271F]"
+                  onClick={() => setLocalizacionEditando(localizacionActiva)}
+                  title={t("Editar localización")}
+                  type="button"
+                >
+                  <Pencil size={13} /> {t("Editar")}
+                </button>
+              )}
+              {([
+                ["aviso", "Aviso Vecinos", Megaphone],
+                ["memoria", "Memoria Ayuntamiento", FileText],
+                ["orden", "Copiar Orden Rodaje", ClipboardCopy],
+              ] as const).map(([pestana, etiqueta, Icono]) => (
+                <button
+                  className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#14362B]/20 bg-white px-3.5 text-xs font-semibold text-[#14362B] transition-all duration-200 hover:bg-[#F4F1EA]"
+                  key={pestana}
+                  onClick={() =>
+                    pestana === "orden"
+                      ? setDocumentoActivo({ id: localizacionActiva.id, pestana })
+                      : setGeneradorDocs({ id: localizacionActiva.id, pestana })
+                  }
+                  title={t("Plantilla lista para copiar o imprimir en PDF a partir de los datos de esta ficha")}
+                  type="button"
+                >
+                  <Icono size={13} /> {t(etiqueta)}
+                </button>
+              ))}
+            </div>
+
+            {/* Estado y avisos de la localización (la galería vive en su pestaña) */}
             <div className="shrink-0 px-5 pt-5 sm:px-7">
+              <div className="flex flex-wrap gap-1.5">
+                <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${colorEstadoLocalizacion(estadoActual(localizacionActiva))}`}>
+                  {t(estadoLabel[estadoActual(localizacionActiva)] ?? estadoActual(localizacionActiva))}
+                </span>
+                {localizacionActiva.esZbedepCentro && <span className="rounded-full border border-[#E9C9B8] bg-[#FBF1EB] px-2.5 py-1 text-[10px] font-bold text-[#A24E32]">{t("ZBEDEP Centro")}</span>}
+                {localizacionActiva.esZbe && <span className="rounded-full border border-[#E8DDB5] bg-[#FAF6E6] px-2.5 py-1 text-[10px] font-bold text-[#826A2C]">{t("ZBE Madrid")}</span>}
+                <BadgesSemaforo gestion={gestionLocal[localizacionActiva.id]} />
+              </div>
+            </div>
+            <div className="px-5 pb-10 pt-5 sm:px-7">
+              <div aria-label={t("Secciones de la ficha")} className="locamad-no-print sticky top-0 z-20 -mx-5 flex gap-1 overflow-x-auto border-b border-[#D6D3D1]/50 bg-white/95 px-5 backdrop-blur-md sm:-mx-7 sm:px-7" role="tablist">
+                {PESTANAS_FICHA.map(([id, etiqueta]) => (
+                  <button
+                    aria-controls={`ficha-panel-${id}`}
+                    aria-selected={pestanaFichaActual === id}
+                    className={`relative h-11 shrink-0 whitespace-nowrap px-3 font-mono text-[10px] uppercase tracking-[0.12em] transition-colors duration-200 ${
+                      pestanaFichaActual === id ? "text-[#111111]" : "text-stone-500 hover:text-[#111111]"
+                    }`}
+                    id={`ficha-tab-${id}`}
+                    key={id}
+                    onClick={() => setPestanaFicha({ id: localizacionActiva.id, pestana: id })}
+                    role="tab"
+                    type="button"
+                  >
+                    {t(etiqueta)}
+                    <span
+                      aria-hidden="true"
+                      className={`absolute inset-x-2 bottom-0 h-px bg-[#111111] transition-opacity duration-200 ${pestanaFichaActual === id ? "opacity-100" : "opacity-0"}`}
+                    />
+                  </button>
+                ))}
+              </div>
+
+              <div
+                aria-labelledby="ficha-tab-galeria"
+                className={`${pestanaFichaActual === "galeria" ? "block locamad-tab-panel" : "hidden"} space-y-4 pt-5 print:block`}
+                id="ficha-panel-galeria"
+                role="tabpanel"
+              >
               {(() => {
                 const fotosReales = localizacionActiva.fotos.filter((foto) => !esPlaceholder(foto));
                 return (
@@ -2950,45 +4080,220 @@ function ExploradorInterno({
                   </div>
                 );
               })()}
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${colorEstadoLocalizacion(estadoActual(localizacionActiva))}`}>
-                  {t(estadoLabel[estadoActual(localizacionActiva)] ?? estadoActual(localizacionActiva))}
-                </span>
-                {localizacionActiva.esZbedepCentro && <span className="rounded-full border border-[#E9C9B8] bg-[#FBF1EB] px-2.5 py-1 text-[10px] font-bold text-[#A24E32]">{t("ZBEDEP Centro")}</span>}
-                {localizacionActiva.esZbe && <span className="rounded-full border border-[#E8DDB5] bg-[#FAF6E6] px-2.5 py-1 text-[10px] font-bold text-[#826A2C]">{t("ZBE Madrid")}</span>}
-                <BadgesSemaforo gestion={gestionLocal[localizacionActiva.id]} />
-              </div>
-            </div>
-            <div className="px-5 pb-10 pt-5 sm:px-7">
-              <div aria-label={t("Secciones de la ficha")} className="locamad-no-print grid grid-cols-3 gap-1 rounded-2xl border border-[#E7E5E0] bg-[#F8F8F6] p-1" role="tablist">
-                {PESTANAS_FICHA.map(([id, etiqueta]) => (
-                  <button
-                    aria-controls={`ficha-panel-${id}`}
-                    aria-selected={pestanaFichaActual === id}
-                    className={`min-h-9 rounded-xl px-2 py-1.5 text-[11px] font-semibold leading-tight transition-all duration-200 sm:text-xs ${
-                      pestanaFichaActual === id
-                        ? "bg-white text-[#14362B] shadow-sm ring-1 ring-[#E7E5E0]"
-                        : "text-[#6B6962] hover:text-[#14362B]"
-                    }`}
-                    id={`ficha-tab-${id}`}
-                    key={id}
-                    onClick={() => setPestanaFicha({ id: localizacionActiva.id, pestana: id })}
-                    role="tab"
-                    type="button"
-                  >
-                    {t(etiqueta)}
-                  </button>
-                ))}
+                {(() => {
+                  const id = localizacionActiva.id;
+                  const fotosGaleria = localizacionActiva.fotos.filter((foto) => !esPlaceholder(foto));
+                  const mover = (indice: number, destino: number) => {
+                    const copia = [...fotosGaleria];
+                    [copia[indice], copia[destino]] = [copia[destino], copia[indice]];
+                    fijarFotosLocalizacion(id, copia);
+                  };
+                  return (
+                    <>
+                      {fotosGaleria.length > 0 && (
+                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                          {fotosGaleria.map((foto, indice) => (
+                            <figure className="group relative aspect-video overflow-hidden rounded-lg border border-[#D6D3D1]/70 bg-[#EDECE8]" key={`${indice}-${foto.slice(-24)}`}>
+                              <ImagenSegura alt={`${localizacionActiva.nombre} ${indice + 1}`} className="size-full object-cover" loading="lazy" src={foto} />
+                              {indice === 0 ? (
+                                <span className="absolute left-1 top-1 flex items-center gap-1 rounded-full bg-[#14362B]/90 px-2 py-0.5 text-[10px] font-semibold text-white">
+                                  <Star fill="currentColor" size={10} /> {t("Foto de portada")}
+                                </span>
+                              ) : (
+                                puedeGestionar && (
+                                  <button
+                                    className="locamad-no-print absolute left-1 top-1 flex items-center gap-1 rounded-full bg-black/65 px-2 py-0.5 text-[10px] font-semibold text-white hover:bg-[#14362B]"
+                                    onClick={() => fijarFotosLocalizacion(id, [foto, ...fotosGaleria.filter((_, i) => i !== indice)])}
+                                    type="button"
+                                  >
+                                    <Star size={10} /> {t("★ Foto de portada")}
+                                  </button>
+                                )
+                              )}
+                              {puedeGestionar && (
+                                <span className="locamad-no-print absolute inset-x-1 bottom-1 flex items-center justify-between">
+                                  <span className="flex gap-1">
+                                    <button
+                                      aria-label={t("Mover a la izquierda")}
+                                      className="grid size-6 place-items-center rounded-full bg-white/90 text-[#14362B] disabled:opacity-40"
+                                      disabled={indice === 0}
+                                      onClick={() => mover(indice, indice - 1)}
+                                      type="button"
+                                    >
+                                      <ArrowLeft size={12} />
+                                    </button>
+                                    <button
+                                      aria-label={t("Mover a la derecha")}
+                                      className="grid size-6 place-items-center rounded-full bg-white/90 text-[#14362B] disabled:opacity-40"
+                                      disabled={indice === fotosGaleria.length - 1}
+                                      onClick={() => mover(indice, indice + 1)}
+                                      type="button"
+                                    >
+                                      <ArrowRight size={12} />
+                                    </button>
+                                  </span>
+                                  <button
+                                    aria-label={t("Eliminar foto")}
+                                    className="grid size-6 place-items-center rounded-full bg-white/90 text-[#a33c32]"
+                                    onClick={() => fijarFotosLocalizacion(id, fotosGaleria.filter((_, i) => i !== indice))}
+                                    type="button"
+                                  >
+                                    <Trash2 size={12} />
+                                  </button>
+                                </span>
+                              )}
+                            </figure>
+                          ))}
+                        </div>
+                      )}
+                      {puedeGestionar && (
+                        <FotosDesdeInternet
+                          fotosActuales={fotosGaleria.length}
+                          onAñadir={(url, sincronizable) => añadirFotoDesdeUrl(id, url, sincronizable)}
+                        />
+                      )}
+                    </>
+                  );
+                })()}
               </div>
 
               <div
-                aria-labelledby={`ficha-tab-tecnica`}
-                className={`${pestanaFichaActual === "tecnica" ? "block locamad-tab-panel" : "hidden"} space-y-5 pt-5 print:block`}
-                id="ficha-panel-tecnica"
+                aria-labelledby="ficha-tab-resumen"
+                className={`${pestanaFichaActual === "resumen" ? "block" : "hidden"} space-y-6 pt-5 print:block`}
+                id="ficha-panel-resumen-notas"
+              >
+                <h3 className="border-b border-[#D6D3D1]/50 pb-2 text-sm font-semibold tracking-tight text-[#14362B]">
+                  {t("Notas de Scouting y Validación por Departamento")}
+                </h3>
+                <section>
+                  <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">{t("Notas de Scouting")}</h3>
+                  <NotaScouting
+                    anexo={anexoNota?.id === localizacionActiva.id ? anexoNota : null}
+                    key={localizacionActiva.id}
+                    onGuardar={(texto, manual) => guardarNotaScouting(localizacionActiva.id, texto, manual)}
+                    sincronizada={supabaseConfigurado}
+                    valor={notasJefatura[localizacionActiva.id] ?? ""}
+                  />
+                </section>
+
+                <section className="locamad-no-print">
+                  <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">{t("Departamentos")}</h3>
+                  <p className="mt-1 text-[11px] text-[#737a71]">{t("Quién solicita o valida esta localización")}</p>
+                  <div className="mt-2.5 flex flex-wrap gap-1.5" role="group" aria-label={t("Departamentos")}>
+                    {DEPARTAMENTOS_SCOUTING.map((departamento) => {
+                      const marcados = gestionLocal[localizacionActiva.id]?.departamentos ?? [];
+                      const activo = marcados.includes(departamento);
+                      return (
+                        <button
+                          aria-pressed={activo}
+                          className={`h-8 rounded-full border px-3.5 text-xs font-semibold transition-colors ${
+                            activo
+                              ? "border-[#14362B] bg-[#14362B] text-white"
+                              : "border-[#D6D3D1]/70 bg-white text-[#14362B] hover:bg-[#F4F1EA]"
+                          }`}
+                          disabled={!puedeGestionar}
+                          key={departamento}
+                          onClick={() =>
+                            actualizarGestion(localizacionActiva.id, {
+                              departamentos: activo ? marcados.filter((d) => d !== departamento) : [...marcados, departamento],
+                            })
+                          }
+                          type="button"
+                        >
+                          {t(departamento)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+
+                <section className="locamad-no-print">
+                  <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">{t("Campo")}</h3>
+                  <div className="mt-2.5 space-y-1.5">
+                    {INTERRUPTORES_CAMPO.map(([clave, etiqueta]) => {
+                      const activo = Boolean(gestionLocal[localizacionActiva.id]?.[clave]);
+                      return (
+                        <button
+                          aria-checked={activo}
+                          className="flex w-full items-center justify-between gap-3 rounded-xl border border-[#D6D3D1]/70 bg-white px-3.5 py-2.5 text-left text-xs font-semibold text-[#111111] transition-colors hover:bg-[#F4F1EA] disabled:opacity-60"
+                          disabled={!puedeGestionar}
+                          key={clave}
+                          onClick={() => actualizarGestion(localizacionActiva.id, { [clave]: !activo })}
+                          role="switch"
+                          type="button"
+                        >
+                          <span>{t(etiqueta)}</span>
+                          <span className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${activo ? "bg-[#14362B]" : "bg-[#DAD7CF]"}`}>
+                            <span className={`absolute top-0.5 size-4 rounded-full bg-white shadow transition-all ${activo ? "left-[1.1rem]" : "left-0.5"}`} />
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+              </div>
+
+              <div
+                aria-labelledby="ficha-tab-luz"
+                className={`${pestanaFichaActual === "luz" ? "block locamad-tab-panel" : "hidden"} space-y-5 pt-5 print:block`}
+                id="ficha-panel-luz"
+                role="tabpanel"
+              >
+                <CapsulaLuzSolar
+                  key={`capsula-${localizacionActiva.id}`}
+                  latitud={localizacionActiva.latitud}
+                  longitud={localizacionActiva.longitud}
+                  orientacion={orientacionDe(localizacionActiva).id}
+                />
+
+                <PanelLuzSol
+                  abierto
+                  coneActivo={conoSolar?.id === localizacionActiva.id}
+                  fechaRodaje={gestionLocal[localizacionActiva.id]?.fechaRodaje}
+                  key={localizacionActiva.id}
+                  latitud={localizacionActiva.latitud}
+                  localizacionId={localizacionActiva.id}
+                  longitud={localizacionActiva.longitud}
+                  nombre={localizacionActiva.nombre}
+                  onAñadirANotas={(texto) => {
+                    setAnexoNota({ id: localizacionActiva.id, n: Date.now(), texto });
+                    setNotificacion("Datos de luz añadidos a las notas de scouting.");
+                  }}
+                  onCono={setConoSolar}
+                  onGuardarFecha={puedeGestionar ? (fecha) => actualizarGestion(localizacionActiva.id, { fechaRodaje: fecha }) : undefined}
+                />
+
+                <section className="border-t border-[#D6D3D1]/50 pt-5">
+                  <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">
+                    {t("Orientación y Luz Solar")}
+                  </h3>
+                  <SunTrack
+                    horaGuardada={gestionLocal[localizacionActiva.id]?.horaLuz}
+                    key={localizacionActiva.id}
+                    latitud={localizacionActiva.latitud}
+                    longitud={localizacionActiva.longitud}
+                    onCambiar={(cambios) => actualizarGestion(localizacionActiva.id, cambios)}
+                    orientacionGuardada={gestionLocal[localizacionActiva.id]?.orientacionFachada}
+                    orientacionRegistrada={localizacionActiva.orientacionLuz}
+                  />
+                </section>
+
+                <section className="border-t border-[#D6D3D1]/50 pt-5">
+                  <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">
+                    {t("Luz Solar en Madrid (Fecha actual)")}
+                  </h3>
+                  <LuzSolarMadrid tipoEspacio={localizacionActiva.tipoEspacio} />
+                </section>
+              </div>
+
+              <div
+                aria-labelledby="ficha-tab-logistica"
+                className={`${pestanaFichaActual === "logistica" ? "block locamad-tab-panel" : "hidden"} space-y-5 pt-5 print:block`}
+                id="ficha-panel-logistica"
                 role="tabpanel"
               >
                 <section>
-                  <h3 className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0784A]">{t("Espacio")}</h3>
+                  <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">{t("Espacio")}</h3>
                   <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3">
                     <Detail label={t("Tipo")} value={localizacionActiva.tipoEspacio} />
                     <Detail label={t("Estilo")} value={localizacionActiva.estilo} />
@@ -3000,8 +4305,8 @@ function ExploradorInterno({
                   </dl>
                 </section>
 
-                <section className="border-t border-[#F0EEE9] pt-5">
-                  <h3 className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0784A]">
+                <section className="border-t border-[#D6D3D1]/50 pt-5">
+                  <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">
                     {t("Logística y accesos")}
                     {gestionLocal[localizacionActiva.id]?.estimado && (
                       <span className="ml-2 font-semibold normal-case tracking-normal text-[#8a6410]">{ETIQUETA_ESTIMADO}</span>
@@ -3025,7 +4330,7 @@ function ExploradorInterno({
                   </dl>
                   
                   {/* Calculadora Reserva de Espacio */}
-                  <div className="my-4 rounded-xl border border-[#E7E5E0] bg-[#F8F8F6] p-3.5">
+                  <div className="my-4 rounded-xl border border-[#D6D3D1]/70 bg-[#F4F1EA] p-3.5">
                     <div className="mb-2 text-[10px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">
                       {t("Calculadora Reserva de Espacio (Vía Pública)")}
                     </div>
@@ -3034,32 +4339,32 @@ function ExploradorInterno({
                       <div className="flex items-center justify-between">
                         <span className="text-xs sm:text-sm">{t("Camión pesado / Grupo (14m)")}</span>
                         <div className="flex items-center gap-2">
-                          <button type="button" onClick={() => setCamionesPesados(Math.max(0, camionesPesados - 1))} className="grid size-7 place-items-center rounded-full border border-[#E7E5E0] bg-white text-[#14362B] hover:border-[#14362B]">-</button>
+                          <button type="button" onClick={() => setCamionesPesados(Math.max(0, camionesPesados - 1))} className="grid size-7 place-items-center rounded-full border border-[#D6D3D1]/70 bg-white text-[#14362B] hover:border-[#14362B]">-</button>
                           <span className="w-6 text-center font-bold">{camionesPesados}</span>
-                          <button type="button" onClick={() => setCamionesPesados(camionesPesados + 1)} className="grid size-7 place-items-center rounded-full border border-[#E7E5E0] bg-white text-[#14362B] hover:border-[#14362B]">+</button>
+                          <button type="button" onClick={() => setCamionesPesados(camionesPesados + 1)} className="grid size-7 place-items-center rounded-full border border-[#D6D3D1]/70 bg-white text-[#14362B] hover:border-[#14362B]">+</button>
                         </div>
                       </div>
 
                       <div className="flex items-center justify-between">
                         <span className="text-xs sm:text-sm">{t("Camión medio / Grip (10m)")}</span>
                         <div className="flex items-center gap-2">
-                          <button type="button" onClick={() => setCamionesMedios(Math.max(0, camionesMedios - 1))} className="grid size-7 place-items-center rounded-full border border-[#E7E5E0] bg-white text-[#14362B] hover:border-[#14362B]">-</button>
+                          <button type="button" onClick={() => setCamionesMedios(Math.max(0, camionesMedios - 1))} className="grid size-7 place-items-center rounded-full border border-[#D6D3D1]/70 bg-white text-[#14362B] hover:border-[#14362B]">-</button>
                           <span className="w-6 text-center font-bold">{camionesMedios}</span>
-                          <button type="button" onClick={() => setCamionesMedios(camionesMedios + 1)} className="grid size-7 place-items-center rounded-full border border-[#E7E5E0] bg-white text-[#14362B] hover:border-[#14362B]">+</button>
+                          <button type="button" onClick={() => setCamionesMedios(camionesMedios + 1)} className="grid size-7 place-items-center rounded-full border border-[#D6D3D1]/70 bg-white text-[#14362B] hover:border-[#14362B]">+</button>
                         </div>
                       </div>
 
                       <div className="flex items-center justify-between">
                         <span className="text-xs sm:text-sm">{t("Furgonetas rodaje (6m)")}</span>
                         <div className="flex items-center gap-2">
-                          <button type="button" onClick={() => setFurgonetas(Math.max(0, furgonetas - 1))} className="grid size-7 place-items-center rounded-full border border-[#E7E5E0] bg-white text-[#14362B] hover:border-[#14362B]">-</button>
+                          <button type="button" onClick={() => setFurgonetas(Math.max(0, furgonetas - 1))} className="grid size-7 place-items-center rounded-full border border-[#D6D3D1]/70 bg-white text-[#14362B] hover:border-[#14362B]">-</button>
                           <span className="w-6 text-center font-bold">{furgonetas}</span>
-                          <button type="button" onClick={() => setFurgonetas(furgonetas + 1)} className="grid size-7 place-items-center rounded-full border border-[#E7E5E0] bg-white text-[#14362B] hover:border-[#14362B]">+</button>
+                          <button type="button" onClick={() => setFurgonetas(furgonetas + 1)} className="grid size-7 place-items-center rounded-full border border-[#D6D3D1]/70 bg-white text-[#14362B] hover:border-[#14362B]">+</button>
                         </div>
                       </div>
                     </div>
 
-                    <div className="mt-3 flex items-center justify-between border-t border-[#E7E5E0] pt-3 text-xs">
+                    <div className="mt-3 flex items-center justify-between border-t border-[#D6D3D1]/70 pt-3 text-xs">
                       <div>
                         <span className="text-[#6B6962]">{t("Total")}: </span>
                         <span className="text-sm font-bold text-[#14362B]">
@@ -3087,8 +4392,8 @@ function ExploradorInterno({
                   </div>
                 </section>
 
-                <section className="border-t border-[#F0EEE9] pt-5">
-                  <h3 className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0784A]">
+                <section className="border-t border-[#D6D3D1]/50 pt-5">
+                  <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">
                     {t("Planta de Implantación y Logística")}
                   </h3>
                   <SetPlotter
@@ -3105,12 +4410,16 @@ function ExploradorInterno({
 
               <div
                 aria-labelledby={`ficha-tab-permisos`}
-                className={`${pestanaFichaActual === "permisos" ? "block locamad-tab-panel" : "hidden"} space-y-5 pt-5 print:block`}
+                className={`${pestanaFichaActual === "logistica" ? "block locamad-tab-panel" : "hidden"} space-y-5 pt-5 print:block`}
                 id="ficha-panel-permisos"
                 role="tabpanel"
               >
                 <section>
-                  <h3 className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0784A]">
+                  <TarjetaNormativaMadrid evaluacion={evaluarLocalizacion(localizacionActiva)} />
+                </section>
+
+                <section className="border-t border-[#D6D3D1]/50 pt-5">
+                  <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">
                     {t("Tramitación y Permisos Municipales (Madrid)")}
                   </h3>
                   <TramitacionMunicipal localizacion={localizacionActiva} />
@@ -3121,14 +4430,14 @@ function ExploradorInterno({
                   />
                 </section>
 
-                <section className="border-t border-[#F0EEE9] pt-5">
-                  <h3 className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0784A]">
+                <section className="border-t border-[#D6D3D1]/50 pt-5">
+                  <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">
                     {t("Permisos y gestión")}
                   </h3>
                   {localizacionActiva.permisos.length > 0 ? (
                     <div className="mt-3 space-y-2">
                       {localizacionActiva.permisos.map((permiso) => (
-                        <article className="rounded-xl border border-[#E7E5E0] bg-white p-3" key={permiso.id}>
+                        <article className="rounded-xl border border-[#D6D3D1]/70 bg-white p-3" key={permiso.id}>
                           <p className="text-xs font-semibold">{permiso.tipo.replaceAll("_", " ")}</p>
                           <p className="mt-1 text-[11px] text-[#737a71]">
                             {permiso.organismo} · {permiso.estado.replaceAll("_", " ")}
@@ -3166,9 +4475,9 @@ function ExploradorInterno({
                   )}
                 </section>
 
-                {pestanaFichaActual === "permisos" && (
-                  <section className="border-t border-[#F0EEE9] pt-5">
-                    <h3 className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0784A]">
+                {pestanaFichaActual === "logistica" && (
+                  <section className="border-t border-[#D6D3D1]/50 pt-5">
+                    <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">
                       {t("Ventana Meteorológica (5 días)")}
                     </h3>
                     <VentanaMeteo
@@ -3179,30 +4488,9 @@ function ExploradorInterno({
                   </section>
                 )}
 
-                <section className="border-t border-[#F0EEE9] pt-5">
-                  <h3 className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0784A]">
-                    {t("Orientación y Luz Solar")}
-                  </h3>
-                  <SunTrack
-                    horaGuardada={gestionLocal[localizacionActiva.id]?.horaLuz}
-                    key={localizacionActiva.id}
-                    latitud={localizacionActiva.latitud}
-                    longitud={localizacionActiva.longitud}
-                    onCambiar={(cambios) => actualizarGestion(localizacionActiva.id, cambios)}
-                    orientacionGuardada={gestionLocal[localizacionActiva.id]?.orientacionFachada}
-                    orientacionRegistrada={localizacionActiva.orientacionLuz}
-                  />
-                </section>
 
-                <section className="border-t border-[#F0EEE9] pt-5">
-                  <h3 className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0784A]">
-                    {t("Luz Solar en Madrid (Fecha actual)")}
-                  </h3>
-                  <LuzSolarMadrid tipoEspacio={localizacionActiva.tipoEspacio} />
-                </section>
-
-                <section className="border-t border-[#F0EEE9] pt-5">
-                  <h3 className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0784A]">{t("Luz y sonido")}</h3>
+                <section className="border-t border-[#D6D3D1]/50 pt-5">
+                  <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">{t("Luz y sonido")}</h3>
                   <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3">
                     <Detail icon={<Sun size={14} />} label={t("Orientación solar")} value={localizacionActiva.orientacionLuz} />
                     <Detail
@@ -3214,7 +4502,7 @@ function ExploradorInterno({
                   </dl>
                   <div className="locamad-no-print mt-3 flex flex-wrap gap-2">
                     <a
-                      className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#E7E5E0] bg-white px-3 text-[11px] font-semibold text-[#14362B] hover:bg-[#f5f6f3]"
+                      className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#D6D3D1]/70 bg-white px-3 text-[11px] font-semibold text-[#14362B] hover:bg-[#f5f6f3]"
                       href={`https://www.sunsurveyor.com/?latitude=${localizacionActiva.latitud}&longitude=${localizacionActiva.longitud}`}
                       rel="noreferrer"
                       target="_blank"
@@ -3222,7 +4510,7 @@ function ExploradorInterno({
                       <ExternalLink size={12} /> Sun Surveyor
                     </a>
                     <a
-                      className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#E7E5E0] bg-white px-3 text-[11px] font-semibold text-[#14362B] hover:bg-[#f5f6f3]"
+                      className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#D6D3D1]/70 bg-white px-3 text-[11px] font-semibold text-[#14362B] hover:bg-[#f5f6f3]"
                       href={`https://app.photoephemeris.com/?ll=${localizacionActiva.latitud},${localizacionActiva.longitud}`}
                       rel="noreferrer"
                       target="_blank"
@@ -3230,7 +4518,7 @@ function ExploradorInterno({
                       <ExternalLink size={12} /> Calcular luz solar
                     </a>
                     <a
-                      className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#E7E5E0] bg-white px-3 text-[11px] font-semibold text-[#14362B] hover:bg-[#f5f6f3]"
+                      className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#D6D3D1]/70 bg-white px-3 text-[11px] font-semibold text-[#14362B] hover:bg-[#f5f6f3]"
                       href={`https://www.google.com/maps/@?api=1&map_action=map&center=${localizacionActiva.latitud},${localizacionActiva.longitud}&zoom=19&basemap=satellite&tilt=45`}
                       rel="noreferrer"
                       target="_blank"
@@ -3238,16 +4526,16 @@ function ExploradorInterno({
                       <ExternalLink size={12} /> Google Maps 3D
                     </a>
                     <EnlacesMapa
-                      claseCatastro="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#E7E5E0] bg-white px-3 text-[11px] font-semibold text-[#747b72] hover:bg-[#f5f6f3]"
-                      claseEnlace="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#E7E5E0] bg-white px-3 text-[11px] font-semibold text-[#14362B] hover:bg-[#f5f6f3]"
+                      claseCatastro="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#D6D3D1]/70 bg-white px-3 text-[11px] font-semibold text-[#747b72] hover:bg-[#f5f6f3]"
+                      claseEnlace="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#D6D3D1]/70 bg-white px-3 text-[11px] font-semibold text-[#14362B] hover:bg-[#f5f6f3]"
                       lugar={localizacionActiva}
                       onCatastro={() => setNotificacion("Coordenadas copiadas: pégalas en el buscador del visor del Catastro.")}
                     />
                   </div>
                 </section>
 
-                <section className="border-t border-[#F0EEE9] pt-5">
-                  <h3 className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0784A]">
+                <section className="border-t border-[#D6D3D1]/50 pt-5">
+                  <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">
                     {t("Grado de verificación y scouting técnico")}
                   </h3>
                   {(() => {
@@ -3308,8 +4596,8 @@ function ExploradorInterno({
                   })()}
                 </section>
 
-                <section className="border-t border-[#F0EEE9] pt-5">
-                  <h3 className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0784A]">
+                <section className="border-t border-[#D6D3D1]/50 pt-5">
+                  <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">
                     {t("Evaluación rápida de rodaje")}
                   </h3>
                   <div className="mt-3 space-y-3">
@@ -3331,17 +4619,17 @@ function ExploradorInterno({
 
               <div
                 aria-labelledby={`ficha-tab-propiedad`}
-                className={`${pestanaFichaActual === "propiedad" ? "block locamad-tab-panel" : "hidden"} space-y-5 pt-5 print:block`}
+                className={`${pestanaFichaActual === "resumen" ? "block locamad-tab-panel" : "hidden"} space-y-5 pt-5 print:block`}
                 id="ficha-panel-propiedad"
                 role="tabpanel"
               >
                 <section>
-                  <h3 className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0784A]">
+                  <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">
                     {t("Gestión de Propiedad y Contratación")}
                   </h3>
                   {(() => {
                     const gestion = gestionLocal[localizacionActiva.id] ?? {};
-                    const campo = "mt-1 w-full rounded-lg border border-[#E7E5E0] bg-white px-2.5 py-1.5 text-xs text-[#20251f] outline-none focus:border-[#718a72]";
+                    const campo = "mt-1 w-full rounded-lg border border-[#D6D3D1]/70 bg-white px-2.5 py-1.5 text-xs text-[#111111] outline-none focus:border-[#718a72]";
                     const etiqueta = "block text-[10px] font-semibold uppercase tracking-[0.06em] text-[#788276]";
                     return (
                       <div className="mt-3 grid grid-cols-2 gap-3">
@@ -3426,26 +4714,9 @@ function ExploradorInterno({
                   })()}
                 </section>
 
-                <section className="border-t border-[#F0EEE9] pt-5">
-                  <label className="block">
-                    <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0784A]">
-                      {t("Notas de jefatura de localizaciones")}
-                    </span>
-                    <textarea
-                      className="mt-3 min-h-20 w-full resize-y rounded-xl border border-[#E7E5E0] bg-white p-2.5 text-xs text-[#20251f] outline-none focus:border-[#718a72]"
-                      maxLength={1500}
-                      onChange={(event) =>
-                        setNotasJefatura((notas) => ({ ...notas, [localizacionActiva.id]: event.target.value }))
-                      }
-                      placeholder={t("Notas rápidas de scouting (se incluyen en la ficha del dossier)")}
-                      value={notasJefatura[localizacionActiva.id] ?? ""}
-                    />
-                  </label>
-                </section>
-
-                <section className="border-t border-[#F0EEE9] pt-5">
+                <section className="border-t border-[#D6D3D1]/50 pt-5">
                   <div className="flex items-center justify-between">
-                    <h3 className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0784A]">{t("Contactos responsables")}</h3>
+                    <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">{t("Contactos responsables")}</h3>
                     <span className="font-mono text-[11px] text-[#798176]">{localizacionActiva.contactos.length}</span>
                   </div>
                   {localizacionActiva.contactos.length === 0 ? (
@@ -3453,7 +4724,7 @@ function ExploradorInterno({
                   ) : (
                     <div className="mt-3 space-y-2">
                       {localizacionActiva.contactos.map((contacto) => (
-                        <article className="rounded-xl border border-[#E7E5E0] bg-white p-3.5" key={contacto.id}>
+                        <article className="rounded-xl border border-[#D6D3D1]/70 bg-white p-3.5" key={contacto.id}>
                           <p className="text-sm font-semibold">{contacto.nombre}</p>
                           {contacto.rolCargo && <p className="mt-0.5 text-xs text-[#737a71]">{contacto.rolCargo}</p>}
                           {contacto.telefono && (
@@ -3478,8 +4749,8 @@ function ExploradorInterno({
                   )}
                 </section>
 
-                <section className="border-t border-[#F0EEE9] pt-5">
-                  <h3 className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#A0784A]">{t("Proyectos")}</h3>
+                <section className="border-t border-[#D6D3D1]/50 pt-5">
+                  <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">{t("Proyectos")}</h3>
                   {proyectos.length === 0 ? (
                     <p className="mt-3 text-xs text-[#747b72]">Crea un proyecto con «+ Nuevo proyecto» para asignarle localizaciones.</p>
                   ) : (
@@ -3487,8 +4758,12 @@ function ExploradorInterno({
                       {proyectos.map((proyecto) => {
                         const asignado = localizacionActiva.asignaciones.some((asignacion) => asignacion.proyectoId === proyecto.id);
                         return (
-                          <li key={proyecto.id}>
-                            <label className="flex cursor-pointer items-center gap-2 text-xs text-[#31382f]">
+                          <li className="flex items-stretch gap-1.5" key={proyecto.id}>
+                            <label
+                              className={`min-w-0 flex-1 flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 text-xs text-[#111111] transition-colors duration-200 ${
+                                asignado ? "border-[#14362B] bg-[#EEF3EF]" : "border-[#D6D3D1]/70 bg-white hover:bg-[#F1F0EC]"
+                              }`}
+                            >
                               <input
                                 checked={asignado}
                                 className="size-4 accent-[#14362B]"
@@ -3496,11 +4771,26 @@ function ExploradorInterno({
                                 onChange={() => alternarProyectoEnLocalizacion(localizacionActiva, proyecto.id)}
                                 type="checkbox"
                               />
-                              <span className="min-w-0 truncate">{proyecto.nombre}</span>
-                              <span className="shrink-0 text-[10px] text-[#7b8179]">
+                              <span className="min-w-0 flex-1 truncate font-medium">{proyecto.nombre}</span>
+                              <span className="shrink-0 text-[10px] text-[#6B6962]">
                                 {t(estadoGeneralProyectoLabel[proyecto.estado ?? ""] ?? "Activo")}
                               </span>
                             </label>
+                            {puedeGestionar && (
+                              <button
+                                aria-label={`${t("Eliminar proyecto")}: ${proyecto.nombre}`}
+                                className="locamad-no-print grid w-9 shrink-0 place-items-center rounded-lg border border-[#D6D3D1]/70 bg-white text-[#6B6962] transition-colors duration-200 hover:border-[#A33C32]/50 hover:bg-[#FBEDEA] hover:text-[#A33C32]"
+                                onClick={(event) => {
+                                  event.preventDefault();
+                                  event.stopPropagation();
+                                  setProyectoPorEliminar(proyecto.id);
+                                }}
+                                title={t("Eliminar proyecto")}
+                                type="button"
+                              >
+                                <Trash2 size={14} />
+                              </button>
+                            )}
                           </li>
                         );
                       })}
@@ -3524,7 +4814,7 @@ function ExploradorInterno({
       {/* Barra de navegación inferior móvil fija (Bottom Navigation Bar) */}
       <nav
         aria-label={t("Navegación móvil")}
-        className={`fixed bottom-0 left-0 right-0 z-50 grid items-end border-t border-[#294236] bg-[#142921] px-2 pb-[env(safe-area-inset-bottom,0px)] text-white shadow-2xl md:hidden ${
+        className={`fixed bottom-0 left-0 right-0 z-50 grid items-end border-t border-[#294236] bg-[#142921] px-2 pb-[env(safe-area-inset-bottom,0px)] text-white shadow-xl md:hidden ${
           puedeGestionar ? "grid-cols-[1fr_auto_1fr]" : "grid-cols-2"
         }`}
       >
@@ -3608,9 +4898,145 @@ function ExploradorInterno({
         />
       )}
 
+      {proyectoEditando &&
+        puedeGestionar &&
+        (() => {
+          const proyecto = proyectos.find((candidato) => candidato.id === proyectoEditando);
+          if (!proyecto) return null;
+          return (
+            <ModalEditarProyecto
+              guardando={guardandoProyecto}
+              inicial={{
+                nombre: proyecto.nombre,
+                productora: proyecto.productora ?? "",
+                epoca: proyecto.epoca ?? "",
+                notas: proyecto.notas ?? "",
+                estado: proyecto.estado ?? "ACTIVO",
+              }}
+              key={proyecto.id}
+              onCancelar={() => setProyectoEditando(null)}
+              onGuardar={(datos) => void guardarEdicionProyecto(proyecto.id, datos)}
+            />
+          );
+        })()}
+
+      {proyectoDuplicando &&
+        puedeGestionar &&
+        (() => {
+          const proyecto = proyectos.find((candidato) => candidato.id === proyectoDuplicando);
+          if (!proyecto) return null;
+          return (
+            <ModalDuplicarProyecto
+              localizaciones={localizacionesCatalogo.filter((localizacion) => localizacion.asignaciones.some((asignacion) => asignacion.proyectoId === proyecto.id)).length}
+              nombre={proyecto.nombre}
+              onCancelar={() => setProyectoDuplicando(null)}
+              onConfirmar={(clonar) => duplicarProyecto(proyecto.id, clonar)}
+            />
+          );
+        })()}
+
+      {proyectoPorEliminar &&
+        puedeGestionar &&
+        (() => {
+          const proyecto = proyectos.find((candidato) => candidato.id === proyectoPorEliminar);
+          if (!proyecto) return null;
+          const plan = planEliminacion(proyecto.id);
+          return (
+            <ConfirmarEliminarProyecto
+              compartidas={plan.compartidas}
+              eliminando={eliminandoProyecto}
+              exclusivas={plan.exclusivas.length}
+              nombre={proyecto.nombre}
+              onCancelar={() => setProyectoPorEliminar(null)}
+              onConfirmar={() => void eliminarProyectoConfirmado(proyecto.id)}
+            />
+          );
+        })()}
+
+      {paletaAbierta && (
+        <PaletaComandos
+          acciones={(
+            [
+              puedeGestionar && {
+                id: "nueva",
+                etiqueta: t("+ Nueva localización"),
+                claves: "crear añadir alta",
+                icono: <Plus size={16} />,
+                ejecutar: () => setModalNuevaLocalizacion(true),
+              },
+              { id: "mesa", etiqueta: t("Abrir Mesa de Luz"), claves: "galeria grid fotos", icono: <Film size={16} />, ejecutar: () => fijarVista("galeria") },
+              { id: "comparador", etiqueta: t("Abrir Comparador"), claves: "comparar cara a cara", icono: <SlidersHorizontal size={16} />, ejecutar: () => fijarVista("comparador") },
+              { id: "jornada", etiqueta: t("Abrir Hoja de Jornada"), claves: "franjas horarias scouting dia parte", icono: <CalendarClock size={16} />, ejecutar: () => fijarVista("jornada") },
+              { id: "dividida", etiqueta: t("Vista dividida"), claves: "listado mapa split", icono: <MapPin size={16} />, ejecutar: () => fijarVista("dividida") },
+              { id: "dossier", etiqueta: t("Exportar Dossier PDF"), claves: "imprimir pdf", icono: <Printer size={16} />, ejecutar: abrirDossier },
+              localizacionesSeleccionadas.length >= 2 && {
+                id: "ruta",
+                etiqueta: t("Ruta Scouting"),
+                claves: "planificar ruta",
+                icono: <Route size={16} />,
+                ejecutar: () => setModalRuta(true),
+              },
+              { id: "tema", etiqueta: t("Alternar Sala Oscura"), claves: "tema oscuro claro modo noche", icono: oscuro ? <Sun size={16} /> : <Moon size={16} />, ejecutar: () => fijarOscuro(!oscuro) },
+            ] as Array<AccionPaleta | false>
+          ).filter((accion): accion is AccionPaleta => accion !== false)}
+          elementos={localizacionesCatalogo.map((localizacion) => ({
+            id: localizacion.id,
+            nombre: localizacion.nombre,
+            tipoEspacio: localizacion.tipoEspacio,
+            estilo: localizacion.estilo ?? null,
+            barrio: localizacion.distritoBarrio ?? null,
+            municipio: localizacion.municipio ?? null,
+            etiquetas: [...(gestionLocal[localizacion.id]?.departamentos ?? []), ...(localizacion.esZbedepCentro ? ["ZBEDEP"] : [])],
+          }))}
+          etiquetaAcciones={t("Acciones")}
+          etiquetaLocalizaciones={t("Localizaciones")}
+          onCerrar={() => setPaletaAbierta(false)}
+          onElegir={seleccionarLocalizacion}
+          placeholder={t("Buscar localizaciones o acciones…")}
+          sinResultados={t("Sin coincidencias")}
+        />
+      )}
+
       {modalNuevoProyecto && puedeGestionar && (
         <ModalProyectoLocal onCancel={() => setModalNuevoProyecto(false)} onSave={crearProyectoLocal} />
       )}
+
+      {invitacionAbierta && puedeGestionar && (() => {
+        const proyectoInvitacion = proyectos.find((proyecto) => proyecto.id === invitacionAbierta.id);
+        if (!proyectoInvitacion) return null;
+        const miembros = proyectoInvitacion.miembrosInvitados ?? [];
+        return invitacionAbierta.vista === "gestion" ? (
+          <ModalInvitaciones
+            miembros={miembros}
+            nombreProyecto={proyectoInvitacion.nombre}
+            onCambiar={(nuevos) => cambiarInvitados(proyectoInvitacion.id, proyectoInvitacion.nombre, nuevos)}
+            onCerrar={() => setInvitacionAbierta(null)}
+            onEnviar={() => void enviarInvitaciones(proyectoInvitacion.id, proyectoInvitacion.nombre, miembros)}
+          />
+        ) : (
+          <ResumenInvitacion
+            estadoSync={estadoSyncInvitacion}
+            miembros={miembros}
+            nombreProyecto={proyectoInvitacion.nombre}
+            onCerrar={() => setInvitacionAbierta(null)}
+            proyectoId={proyectoInvitacion.id}
+          />
+        );
+      })()}
+
+      {generadorDocs &&
+        (() => {
+          const localizacion = localizacionesCatalogo.find((item) => item.id === generadorDocs.id);
+          if (!localizacion) return null;
+          return (
+            <GeneradorDocumentosRodaje
+              key={`${localizacion.id}-${generadorDocs.pestana}`}
+              localizacion={datosGeneradorDe(localizacion)}
+              onClose={() => setGeneradorDocs(null)}
+              pestanaInicial={generadorDocs.pestana}
+            />
+          );
+        })()}
 
       {documentoActivo &&
         (() => {
@@ -3630,10 +5056,11 @@ function ExploradorInterno({
       {modalRuta && localizacionesSeleccionadas.length >= 2 && (
         <PlanificadorRuta
           gestion={gestionLocal}
-          localizaciones={localizacionesSeleccionadas
+          localizaciones={rutaMapa
             .map((id) => localizacionesCatalogo.find((localizacion) => localizacion.id === id))
             .filter((localizacion): localizacion is Localizacion => Boolean(localizacion))}
           onClose={() => setModalRuta(false)}
+          onOrden={setOrdenRuta}
         />
       )}
 
@@ -3701,50 +5128,152 @@ function ExploradorInterno({
           <div
             aria-label={t("Vista previa del dossier de scouting")}
             aria-modal="true"
-            className="locamad-dossier-modal fixed inset-0 z-[3000] flex items-center justify-center bg-[#0E1A15]/45 p-2 backdrop-blur-[2px] sm:p-4"
+            className="locamad-dossier-modal fixed inset-0 z-[3000] flex items-center justify-center bg-[#0E1A15]/60 p-2 backdrop-blur-[2px] sm:p-4"
             onClick={() => setDossierLocalizaciones(null)}
             role="dialog"
           >
             <div
-              className="locamad-dossier-frame flex max-h-[95dvh] w-full max-w-[900px] flex-col overflow-hidden rounded-2xl border border-[#E7E5E0] bg-[#F1F0EC] shadow-2xl"
+              className={`locamad-dossier-frame flex max-h-[96dvh] w-full max-w-[1240px] flex-col overflow-hidden rounded-2xl border shadow-xl ${
+                temaDossier === "oscuro" && formatoDossier === "editorial" ? "border-[#2A3A32] bg-[#0B120E]" : "border-[#D6D3D1]/70 bg-[#F1F0EC]"
+              }`}
               onClick={(event) => event.stopPropagation()}
             >
-              <div className="locamad-dossier-toolbar flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-[#F0EEE9] bg-white px-4 py-3 sm:px-5">
+              {/* Barra de controles (se oculta al imprimir) */}
+              <div className="locamad-dossier-toolbar flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-[#D6D3D1]/50 bg-white px-4 py-3 sm:px-5">
                 <div className="min-w-0">
                   <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-[#A0784A]">{t("Vista previa")}</p>
                   <p className="truncate text-sm font-semibold tracking-tight text-[#14362B] sm:text-base">
-                    Dossier de scouting ({dossierLocalizaciones.length})
+                    {t("Dossier de Scouting")} ({dossierVisibles?.length ?? 0})
                   </p>
                 </div>
-                <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-[11px] font-medium text-[#465344]">
-                  <input
-                    checked={ocultarImportes}
-                    className="size-3.5 accent-[#14362B]"
-                    onChange={(event) => setOcultarImportes(event.target.checked)}
-                    type="checkbox"
-                  />
-                  {t("Ocultar importes económicos")}
-                </label>
-                <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-[11px] font-medium text-[#465344]">
-                  <input
-                    checked={incluirChecklist}
-                    className="size-3.5 accent-[#14362B]"
-                    onChange={(event) => setIncluirChecklist(event.target.checked)}
-                    type="checkbox"
-                  />
-                  {t("Incluir checklist de scouting técnico")}
-                </label>
+
+                <div aria-label={t("Alcance del dossier")} className="flex shrink-0 rounded-full border border-[#D6D3D1]/70 bg-white p-0.5" role="group">
+                  {(
+                    [
+                      ["proyecto", "Todas las del proyecto"],
+                      ["finalistas", "Solo Finalistas / Aprobadas"],
+                    ] as const
+                  ).map(([id, etiquetaAlcance]) => (
+                    <button
+                      aria-pressed={alcanceDossier === id}
+                      className={`h-8 whitespace-nowrap rounded-full px-3 text-[11px] font-semibold transition-all duration-200 ${
+                        alcanceDossier === id ? "bg-[#14362B] text-white" : "text-[#6B6962] hover:text-[#14362B]"
+                      }`}
+                      key={id}
+                      onClick={() => setAlcanceDossier(id)}
+                      type="button"
+                    >
+                      {t(etiquetaAlcance)}
+                    </button>
+                  ))}
+                </div>
+
+                {formatoDossier === "editorial" && (
+                  <>
+                    <label className="flex min-w-[10rem] flex-1 flex-col gap-0.5 text-[9px] font-bold uppercase tracking-[0.12em] text-[#A0784A] sm:max-w-[16rem]">
+                      {t("Título de la portada")}
+                      <input
+                        className="h-8 rounded-lg border border-[#D6D3D1]/70 bg-white px-2.5 text-xs font-normal normal-case tracking-normal text-[#111111] outline-none focus:border-[#14362B]"
+                        maxLength={80}
+                        onChange={(event) => setTituloDossier(event.target.value)}
+                        placeholder={
+                          proyectoActivoId === "todos"
+                            ? t("Localizaciones de rodaje")
+                            : (proyectos.find((proyecto) => proyecto.id === proyectoActivoId)?.nombre ?? t("Localizaciones de rodaje"))
+                        }
+                        type="text"
+                        value={tituloDossier}
+                      />
+                    </label>
+                    <label className="flex min-w-[8rem] flex-1 flex-col gap-0.5 text-[9px] font-bold uppercase tracking-[0.12em] text-[#A0784A] sm:max-w-[12rem]">
+                      {t("Cliente / productora")}
+                      <input
+                        className="h-8 rounded-lg border border-[#D6D3D1]/70 bg-white px-2.5 text-xs font-normal normal-case tracking-normal text-[#111111] outline-none focus:border-[#14362B]"
+                        maxLength={80}
+                        onChange={(event) => setClienteDossier(event.target.value)}
+                        placeholder={proyectos.find((proyecto) => proyecto.id === proyectoActivoId)?.productora ?? t("Opcional")}
+                        type="text"
+                        value={clienteDossier}
+                      />
+                    </label>
+                    <div aria-label={t("Tema del dossier")} className="flex shrink-0 rounded-full border border-[#D6D3D1]/70 bg-white p-0.5" role="group">
+                      {(
+                        [
+                          ["claro", "Editorial Claro"],
+                          ["oscuro", "Lookbook Oscuro"],
+                        ] as const
+                      ).map(([id, etiquetaTema]) => (
+                        <button
+                          aria-pressed={temaDossier === id}
+                          className={`h-8 whitespace-nowrap rounded-full px-3 text-[11px] font-semibold transition-all duration-200 ${
+                            temaDossier === id ? "bg-[#14362B] text-white" : "text-[#6B6962] hover:text-[#14362B]"
+                          }`}
+                          key={id}
+                          onClick={() => setTemaDossier(id)}
+                          type="button"
+                        >
+                          {t(etiquetaTema)}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
+
+                <div aria-label={t("Formato del dossier")} className="flex shrink-0 rounded-full border border-[#D6D3D1]/70 bg-white p-0.5" role="group">
+                  {(
+                    [
+                      ["editorial", "Editorial apaisado"],
+                      ["tecnico", "Ficha técnica completa"],
+                    ] as const
+                  ).map(([id, etiquetaFormato]) => (
+                    <button
+                      aria-pressed={formatoDossier === id}
+                      className={`h-8 whitespace-nowrap rounded-full px-3 text-[11px] font-semibold transition-all duration-200 ${
+                        formatoDossier === id ? "bg-[#14362B] text-white" : "text-[#6B6962] hover:text-[#14362B]"
+                      }`}
+                      key={id}
+                      onClick={() => setFormatoDossier(id)}
+                      type="button"
+                    >
+                      {t(etiquetaFormato)}
+                    </button>
+                  ))}
+                </div>
+
+                {formatoDossier === "tecnico" && (
+                  <>
+                    <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-[11px] font-medium text-[#465344]">
+                      <input
+                        checked={ocultarImportes}
+                        className="size-3.5 accent-[#14362B]"
+                        onChange={(event) => setOcultarImportes(event.target.checked)}
+                        type="checkbox"
+                      />
+                      {t("Ocultar importes económicos")}
+                    </label>
+                    <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-[11px] font-medium text-[#465344]">
+                      <input
+                        checked={incluirChecklist}
+                        className="size-3.5 accent-[#14362B]"
+                        onChange={(event) => setIncluirChecklist(event.target.checked)}
+                        type="checkbox"
+                      />
+                      {t("Incluir checklist de scouting técnico")}
+                    </label>
+                  </>
+                )}
+
                 <div className="flex shrink-0 items-center gap-2">
                   <button
-                    className="flex h-9 items-center gap-1.5 rounded-full bg-[#14362B] px-4 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-[#0E271F]"
+                    className="flex h-10 items-center gap-2 rounded-full bg-[#14362B] px-5 text-sm font-semibold text-white shadow-md transition-all duration-200 hover:bg-[#0E271F]"
                     onClick={exportarDossierPdf}
                     type="button"
                   >
-                    <Printer size={14} /> {t("Exportar Dossier PDF")}
+                    <Printer size={15} /> {t("Guardar PDF / Imprimir")}
                   </button>
                   <button
                     aria-label={t("Cerrar vista previa")}
-                    className="flex h-9 w-9 items-center justify-center rounded-full border border-[#E7E5E0] text-[#465344] transition-colors hover:bg-[#F8F8F6]"
+                    className="flex h-9 w-9 items-center justify-center rounded-full border border-[#D6D3D1]/70 text-[#465344] transition-colors hover:bg-[#F4F1EA]"
                     onClick={() => setDossierLocalizaciones(null)}
                     type="button"
                   >
@@ -3752,20 +5281,41 @@ function ExploradorInterno({
                   </button>
                 </div>
               </div>
+
               <div className="locamad-dossier-scroll min-h-0 flex-1 overflow-y-auto p-2 sm:p-6">
-                <DossierScouting
-                  localizaciones={dossierLocalizaciones}
-                  gestion={gestionLocal}
-                  notasJefatura={notasJefatura}
-                  incluirChecklist={incluirChecklist}
-                  ocultarImportes={ocultarImportes}
-                  proyectoId={proyectoActivoId === "todos" ? null : proyectoActivoId}
-                  proyectoNombre={
-                    proyectoActivoId === "todos"
-                      ? null
-                      : proyectos.find((proyecto) => proyecto.id === proyectoActivoId)?.nombre ?? null
-                  }
-                />
+                {!dossierVisibles || dossierVisibles.length === 0 ? (
+                  <p className="mx-auto max-w-md py-16 text-center text-sm text-[#6B6962]">
+                    {t("No hay localizaciones aprobadas o contratadas en este proyecto. Cambia el alcance a «Todas las del proyecto».")}
+                  </p>
+                ) : formatoDossier === "editorial" ? (
+                  <DossierEditorial
+                    alcance={alcanceDossier}
+                    proyecto={proyectoActivoId === "todos" ? null : (proyectos.find((proyecto) => proyecto.id === proyectoActivoId) ?? null)}
+                    cliente={clienteDossier || (proyectos.find((proyecto) => proyecto.id === proyectoActivoId)?.productora ?? "")}
+                    gestion={gestionLocal}
+                    localizaciones={dossierVisibles}
+                    notasJefatura={notasJefatura}
+                    tema={temaDossier}
+                    titulo={
+                      tituloDossier ||
+                      (proyectoActivoId === "todos" ? "" : (proyectos.find((proyecto) => proyecto.id === proyectoActivoId)?.nombre ?? ""))
+                    }
+                  />
+                ) : (
+                  <DossierScouting
+                    localizaciones={dossierVisibles}
+                    gestion={gestionLocal}
+                    notasJefatura={notasJefatura}
+                    incluirChecklist={incluirChecklist}
+                    ocultarImportes={ocultarImportes}
+                    proyectoId={proyectoActivoId === "todos" ? null : proyectoActivoId}
+                    proyectoNombre={
+                      proyectoActivoId === "todos"
+                        ? null
+                        : proyectos.find((proyecto) => proyecto.id === proyectoActivoId)?.nombre ?? null
+                    }
+                  />
+                )}
               </div>
             </div>
           </div>,
@@ -3787,10 +5337,10 @@ function Detail({
   const { t } = useIdioma();
   return (
     <div className="min-w-0">
-      <dt className="flex items-center gap-1.5 text-[10px] uppercase tracking-[0.05em] text-[#838a80]">
-        {icon && <span className="text-[#687c67]">{icon}</span>}{t(label)}
+      <dt className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.1em] text-stone-500">
+        {icon && <span className="text-stone-400">{icon}</span>}{t(label)}
       </dt>
-      <dd className="mt-1 break-words text-xs font-medium leading-5 text-[#31382f]">{value ?? t("No especificado")}</dd>
+      <dd className="mt-1 break-words font-serif text-[15px] leading-6 text-[#111111]">{value ?? t("No especificado")}</dd>
     </div>
   );
 }
@@ -3799,7 +5349,7 @@ function Detail({
 function PortadaSinFoto({ categoria, grande = false }: { categoria: string; grande?: boolean }) {
   const { t } = useIdioma();
   return (
-    <span aria-hidden="true" className="absolute inset-0 overflow-hidden bg-gradient-to-br from-[#14362B] via-[#193F32] to-[#234E3F]">
+    <span aria-hidden="true" className="absolute inset-0 overflow-hidden bg-[#1F3A30]">
       <span
         className="absolute inset-0 opacity-[0.16]"
         style={{
@@ -3942,6 +5492,76 @@ function CarruselFotos({
         document.body,
       )}
     </figure>
+  );
+}
+
+/** Editor de nota con borrador local: guarda al perder el foco, al cerrar la ficha o con el botón rápido. */
+function NotaScouting({
+  valor,
+  sincronizada,
+  onGuardar,
+  anexo = null,
+}: {
+  /** Texto que se añade al final de la nota (p. ej. el resumen de luz); se aplica una vez por cada n nuevo. */
+  anexo?: { n: number; texto: string } | null;
+  valor: string;
+  sincronizada: boolean;
+  onGuardar: (texto: string, manual: boolean) => void;
+}) {
+  const { t } = useIdioma();
+  const [borrador, setBorrador] = useState(valor);
+  const borradorRef = useRef(borrador);
+  const valorRef = useRef(valor);
+  const guardarRef = useRef(onGuardar);
+  useEffect(() => {
+    borradorRef.current = borrador;
+    valorRef.current = valor;
+    guardarRef.current = onGuardar;
+  });
+  const anexoAplicado = useRef(anexo?.n ?? 0);
+  useEffect(() => {
+    if (!anexo || anexo.n === anexoAplicado.current) return;
+    anexoAplicado.current = anexo.n;
+    const base = borradorRef.current.trimEnd();
+    const nuevo = base ? `${base}\n\n${anexo.texto}` : anexo.texto;
+    setBorrador(nuevo);
+    guardarRef.current(nuevo, false);
+  }, [anexo]);
+  // Al desmontar (Esc o cambio de ficha) no se pierde lo escrito.
+  useEffect(
+    () => () => {
+      if (borradorRef.current !== valorRef.current) guardarRef.current(borradorRef.current, false);
+    },
+    [],
+  );
+  const pendiente = borrador !== valor;
+  return (
+    <div className="mt-2.5">
+      <textarea
+        aria-label={t("Notas de Scouting")}
+        className="min-h-36 w-full resize-y rounded-xl border border-[#D6D3D1]/70 bg-white p-3 text-sm leading-6 text-[#111111] outline-none focus:border-[#718a72]"
+        maxLength={1500}
+        onBlur={() => {
+          if (borrador !== valor) onGuardar(borrador, false);
+        }}
+        onChange={(event) => setBorrador(event.target.value)}
+        placeholder={t("Notas rápidas de scouting (se incluyen en la ficha del dossier)")}
+        value={borrador}
+      />
+      <div className="locamad-no-print mt-2 flex items-center justify-between gap-3">
+        <span className="text-[11px] text-[#737a71]">
+          {pendiente ? t("Cambios sin guardar") : sincronizada ? t("Guardado y sincronizado") : t("Guardado en este dispositivo")}
+        </span>
+        <button
+          className="h-8 rounded-full bg-[#14362B] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#0E271F] disabled:opacity-40"
+          disabled={!pendiente}
+          onClick={() => onGuardar(borrador, true)}
+          type="button"
+        >
+          {t("Guardar nota")}
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -4222,17 +5842,17 @@ function ComparadorLocalizaciones({
       role="dialog"
     >
       <div
-        className="flex max-h-[95dvh] w-full max-w-[1000px] flex-col overflow-hidden rounded-2xl border border-[#E7E5E0] bg-white shadow-2xl"
+        className="flex max-h-[95dvh] w-full max-w-[1000px] flex-col overflow-hidden rounded-2xl border border-[#D6D3D1]/70 bg-white shadow-xl"
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#F0EEE9] px-4 py-3 sm:px-5">
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#D6D3D1]/50 px-4 py-3 sm:px-5">
           <div className="min-w-0">
             <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-[#A0784A]">{t("Comparador cara a cara")}</p>
             <p className="truncate text-sm font-semibold tracking-tight text-[#14362B] sm:text-base">{t("Matriz técnica de viabilidad")}</p>
           </div>
           <button
             aria-label={t("Cerrar comparador")}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#E7E5E0] text-[#465344] hover:bg-[#F8F8F6]"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#D6D3D1]/70 text-[#465344] hover:bg-[#F4F1EA]"
             onClick={onClose}
             type="button"
           >
@@ -4260,7 +5880,7 @@ function ComparadorLocalizaciones({
                         <PortadaSinFoto categoria={localizacion.tipoEspacio} />
                       )}
                     </div>
-                    <p className="text-sm font-semibold text-[#20251f]">{localizacion.nombre}</p>
+                    <p className="text-sm font-semibold text-[#111111]">{localizacion.nombre}</p>
                     <p className="text-[11px] font-normal text-[#747b72]">{localizacion.direccion}</p>
                   </th>
                 ))}
@@ -4634,28 +6254,13 @@ function DossierScouting({
             {localizacion.fotos.length > 0 ? (
               <div className="locamad-dossier-photo-layout">
                 <figure className="locamad-dossier-cover-photo">
-                  <Image
-                    alt={`${localizacion.nombre}, foto de portada`}
-                    height={800}
-                    loading="eager"
-                    src={localizacion.fotos[0]}
-                    unoptimized
-                    width={1200}
-                  />
+                  <ImagenSegura alt={`${localizacion.nombre}, foto de portada`} loading="eager" src={localizacion.fotos[0]} />
                   <figcaption>{t("Foto de portada")}</figcaption>
                 </figure>
                 {localizacion.fotos.length > 1 && (
                   <div className="locamad-dossier-photos">
                     {localizacion.fotos.slice(1, 7).map((foto, fotoIndice) => (
-                      <Image
-                        alt={`${localizacion.nombre}, fotografía ${fotoIndice + 2}`}
-                        height={600}
-                        key={`${foto}-${fotoIndice}`}
-                        loading="eager"
-                        src={foto}
-                        unoptimized
-                        width={900}
-                      />
+                      <ImagenSegura alt={`${localizacion.nombre}, fotografía ${fotoIndice + 2}`} key={`${foto}-${fotoIndice}`} loading="eager" src={foto} />
                     ))}
                   </div>
                 )}

@@ -25,7 +25,7 @@ async function LoginContent() {
   if (session) redirect("/");
 
   return (
-    <main className="grid min-h-screen place-items-center bg-[#f2f3ef] px-5 py-10 text-[#20251f]">
+    <main className="grid min-h-screen place-items-center bg-[#f2f3ef] px-5 py-10 text-[#111111]">
       <div className="w-full max-w-[420px] border border-[#dfe2db] bg-white shadow-sm">
         <div className="border-b border-[#e1e4dd] px-7 py-6">
           <div className="flex items-center gap-3">

@@ -1,0 +1,9 @@
+# Nunca subir secretos ni datos locales en un despliegue con la CLI.
+.env
+.env.*
+!.env.example
+.vercel
+node_modules
+.next
+public/uploads
+tsconfig.tsbuildinfo

@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { cardinalDeAzimut } from '@/lib/solar';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import {
@@ -34,8 +35,63 @@ interface LocalizacionMapProps {
   estadoProyecto?: string | null;
 }
 
+// Localización tal y como llega al mapa: admite latitud/longitud (app) o lat/lng (formato Supabase),
+// como número o como texto, y puede venir incompleta.
+type ItemMapaBruto = Omit<LocalizacionMapProps, 'latitud' | 'longitud'> & {
+  latitud?: unknown;
+  longitud?: unknown;
+  lat?: unknown;
+  lng?: unknown;
+  /** Formato alternativo { coordenadas: { lat, lng } }. */
+  coordenadas?: unknown;
+};
+
+const CENTRO_MADRID: L.LatLngTuple = [40.4168, -3.7038];
+const ZOOM_INICIAL = 12;
+
+// Convierte a número solo valores que lo son de verdad: null, '' o booleanos no valen (Number(null) sería 0).
+function aCoordenada(valor: unknown): number {
+  if (typeof valor === 'number') return valor;
+  if (typeof valor === 'string' && valor.trim() !== '') return Number(valor.replace(',', '.'));
+  return Number.NaN;
+}
+
+/**
+ * Lee las coordenadas de un elemento (latitud/longitud, lat/lng o coordenadas.lat/coordenadas.lng).
+ * Devuelve null si no son números finitos, salen de rango o son (0, 0), el valor típico de un dato vacío.
+ */
+export function leerCoordenadas(elemento: unknown): { lat: number; lng: number } | null {
+  if (typeof elemento !== 'object' || elemento === null) return null;
+  const bruto = elemento as ItemMapaBruto;
+  const anidadas = typeof bruto.coordenadas === 'object' && bruto.coordenadas !== null ? (bruto.coordenadas as { lat?: unknown; lng?: unknown }) : null;
+  const lat = aCoordenada(bruto.latitud ?? bruto.lat ?? anidadas?.lat);
+  const lng = aCoordenada(bruto.longitud ?? bruto.lng ?? anidadas?.lng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return null;
+  if (lat === 0 && lng === 0) return null;
+  return { lat, lng };
+}
+
+const tuplaValida = (punto: unknown): punto is L.LatLngTuple =>
+  Array.isArray(punto) && Number.isFinite(punto[0]) && Number.isFinite(punto[1]);
+
+/** Normaliza lat/lng a latitud/longitud y descarta lo que no tenga coordenadas finitas y dentro de rango. */
+export function normalizarItemsMapa(items: readonly ItemMapaBruto[]): LocalizacionMapProps[] {
+  const validos: LocalizacionMapProps[] = [];
+  for (const item of items) {
+    if (!item) continue;
+    const coordenadas = leerCoordenadas(item);
+    if (!coordenadas) continue;
+    const { lat: _lat, lng: _lng, coordenadas: _coordenadas, ...resto } = item;
+    void _lat;
+    void _lng;
+    void _coordenadas;
+    validos.push({ ...resto, latitud: coordenadas.lat, longitud: coordenadas.lng });
+  }
+  return validos;
+}
+
 export default function MapaLocalizaciones({
-  items,
+  items: itemsBrutos,
   activeId,
   focusedId,
   focusRequest,
@@ -43,9 +99,12 @@ export default function MapaLocalizaciones({
   onFocus,
   onPinSelect,
   rutaIds = [],
+  solarCone = null,
 }: {
   rutaIds?: string[];
-  items: LocalizacionMapProps[];
+  /** Cono de luz solar sobre la localización indicada (azimut desde el Norte y elevación en grados). */
+  solarCone?: { id: string; azimut: number; elevacion: number; hora: string } | null;
+  items: ItemMapaBruto[];
   activeId: string | null;
   focusedId: string | null;
   focusRequest: number;
@@ -53,11 +112,14 @@ export default function MapaLocalizaciones({
   onFocus: (id: string) => void;
   onPinSelect: (id: string) => void;
 }) {
+  // Solo se pintan localizaciones con coordenadas válidas: un dato incompleto no debe romper el mapa.
+  const items = useMemo(() => normalizarItemsMapa(itemsBrutos), [itemsBrutos]);
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
   const markerLayerRef = useRef<L.LayerGroup | null>(null);
   const markersRef = useRef(new Map<string, L.Marker>());
   const capasRef = useRef<Partial<Record<IdCapa, L.LayerGroup>>>({});
+  const conoSolarRef = useRef<L.Polygon | null>(null);
   const [capasActivas, setCapasActivas] = useState<Record<IdCapa, boolean>>({
     zbedep: true,
     m30: false,
@@ -70,7 +132,8 @@ export default function MapaLocalizaciones({
     if (!mapContainerRef.current || mapInstanceRef.current) return;
 
     // Centro inicial en Madrid
-    const map = L.map(mapContainerRef.current).setView([40.4168, -3.7038], 11);
+    // Siempre arranca con un centro y zoom válidos (Madrid), antes de cualquier fitBounds o flyTo.
+    const map = L.map(mapContainerRef.current, { center: CENTRO_MADRID, zoom: ZOOM_INICIAL }).setView(CENTRO_MADRID, ZOOM_INICIAL);
     mapInstanceRef.current = map;
     markerLayerRef.current = L.layerGroup().addTo(map);
 
@@ -98,13 +161,17 @@ export default function MapaLocalizaciones({
     const parques = L.layerGroup();
     ZONAS_VERDES.forEach((zona) => {
       const estilo: L.PathOptions = { color: '#1f7a45', weight: 2, fillColor: '#2e8b57', fillOpacity: 0.3 };
+      const puntosValidos = (zona.puntos ?? []).filter(tuplaValida);
       let figura: L.Path;
       if (zona.tipo === 'circulo' && zona.centro) {
+        if (!tuplaValida(zona.centro)) return;
         figura = L.circle(zona.centro, { ...estilo, radius: zona.radioM ?? 300 });
       } else if (zona.tipo === 'linea' && zona.puntos) {
-        figura = L.polyline(zona.puntos, { color: '#2e8b57', weight: 12, opacity: 0.45, lineCap: 'round' });
+        if (puntosValidos.length < 2) return;
+        figura = L.polyline(puntosValidos, { color: '#2e8b57', weight: 12, opacity: 0.45, lineCap: 'round' });
       } else {
-        figura = L.polygon(zona.puntos ?? [], estilo);
+        if (puntosValidos.length < 3) return;
+        figura = L.polygon(puntosValidos, estilo);
       }
       const popup = document.createElement('div');
       popup.style.maxWidth = '220px';
@@ -159,7 +226,8 @@ export default function MapaLocalizaciones({
     capa.clearLayers();
     const puntos = rutaIds.flatMap((id, indice) => {
       const item = items.find((candidato) => candidato.id === id);
-      return item ? [{ orden: indice + 1, posicion: [item.latitud, item.longitud] as L.LatLngTuple }] : [];
+      const coordenadas = leerCoordenadas(item);
+      return coordenadas ? [{ orden: indice + 1, posicion: [coordenadas.lat, coordenadas.lng] as L.LatLngTuple }] : [];
     });
     if (puntos.length < 2) return;
     L.polyline(
@@ -190,7 +258,9 @@ export default function MapaLocalizaciones({
     markersRef.current.clear();
 
     items.forEach((loc) => {
-      const marker = L.marker([loc.latitud, loc.longitud], {
+      const coordenadas = leerCoordenadas(loc);
+      if (!coordenadas) return;
+      const marker = L.marker([coordenadas.lat, coordenadas.lng], {
         icon: L.divIcon({
           className: 'locamad-marker-icon',
           html: `<span style="position:absolute;left:7px;top:3px;width:19px;height:19px;background:${loc.id === activeId || loc.id === focusedId ? '#C27A2C' : '#14362B'};border:2px solid white;border-radius:50% 50% 50% 0;transform:rotate(-45deg);box-shadow:0 2px 5px #17201b66"></span>`,
@@ -283,21 +353,86 @@ export default function MapaLocalizaciones({
     const activa = itemEnfocado ?? itemActivo;
     const marcadorActivo = idEnfocado ? markersRef.current.get(idEnfocado) : null;
     if (activa && marcadorActivo) {
+      // Guard estricto: sin coordenadas finitas reales (ni (0, 0)) Leaflet no se toca.
+      const punto = leerCoordenadas(activa);
+      if (!punto) return;
+      const latNum = punto.lat;
+      const lngNum = punto.lng;
+      if (!Number.isFinite(latNum) || !Number.isFinite(lngNum) || (latNum === 0 && lngNum === 0)) return;
       map.invalidateSize();
-      const zoom = activa.id === "gps-posicion-usuario" ? 17 : Math.max(map.getZoom(), 14);
-      map.flyTo([activa.latitud, activa.longitud], zoom, {
-        animate: true,
-        duration: 0.6,
-      });
+      // Ni el zoom ni el centro previo del mapa pueden ser NaN: flyTo los usa para interpolar la animación.
+      const zoomActual = Number(map.getZoom());
+      const zoomSeguro = Number.isFinite(zoomActual) ? zoomActual : 13;
+      const zoom = activa.id === "gps-posicion-usuario" ? 17 : Math.max(zoomSeguro, 14);
+      try {
+        const centro = map.getCenter();
+        if (!centro || !Number.isFinite(centro.lat) || !Number.isFinite(centro.lng)) {
+          map.setView([latNum, lngNum], zoom, { animate: false });
+        } else {
+          map.flyTo([latNum, lngNum], zoom, { animate: true, duration: 0.6 });
+        }
+      } catch {
+        map.setView([latNum, lngNum], zoom, { animate: false });
+      }
       marcadorActivo.openPopup();
     }
   }, [activeId, focusedId, focusRequest, items, onFocus, onPinSelect, onSelect]);
+
+  // Cono solar: sector ámbar con el vértice en el pin y la abertura hacia el azimut del sol.
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map) return;
+    conoSolarRef.current?.remove();
+    conoSolarRef.current = null;
+    if (!solarCone) return;
+
+    const item = items.find((candidato) => candidato.id === solarCone.id);
+    const azimut = Number(solarCone.azimut);
+    const elevacion = Number(solarCone.elevacion);
+    if (!item || !Number.isFinite(item.latitud) || !Number.isFinite(item.longitud) || !Number.isFinite(azimut) || !Number.isFinite(elevacion)) return;
+    const { latitud, longitud } = item;
+
+    const dibujar = () => {
+      conoSolarRef.current?.remove();
+      // Radio constante en pantalla (~110 px), convertido a metros según el zoom actual.
+      const metrosPorPixel = (156543.03392 * Math.cos((latitud * Math.PI) / 180)) / 2 ** map.getZoom();
+      const radio = 110 * metrosPorPixel;
+      const puntos: L.LatLngTuple[] = [[latitud, longitud]];
+      for (let paso = -16; paso <= 16; paso += 4) {
+        const rumbo = ((azimut + paso) * Math.PI) / 180;
+        const lat = latitud + (radio * Math.cos(rumbo)) / 111320;
+        const lng = longitud + (radio * Math.sin(rumbo)) / (111320 * Math.cos((latitud * Math.PI) / 180));
+        if (Number.isFinite(lat) && Number.isFinite(lng)) puntos.push([lat, lng]);
+      }
+      if (puntos.length < 3) return;
+      const sobreHorizonte = elevacion > 0;
+      const cardinal = cardinalDeAzimut(azimut);
+      conoSolarRef.current = L.polygon(puntos, {
+        interactive: false,
+        color: sobreHorizonte ? '#C27A2C' : '#6B7FA8',
+        weight: 1.5,
+        dashArray: sobreHorizonte ? undefined : '5 5',
+        fillColor: sobreHorizonte ? '#F5B83D' : '#8FA3C7',
+        fillOpacity: sobreHorizonte ? 0.4 : 0.22,
+      })
+        .bindTooltip(`☀ ${solarCone.hora} · ${cardinal} ${Math.round(azimut)}° · elev. ${elevacion.toFixed(0)}°${sobreHorizonte ? '' : ' (bajo el horizonte)'}`, { sticky: true })
+        .addTo(map);
+    };
+
+    dibujar();
+    map.on('zoomend', dibujar);
+    return () => {
+      map.off('zoomend', dibujar);
+      conoSolarRef.current?.remove();
+      conoSolarRef.current = null;
+    };
+  }, [solarCone, items]);
 
   return (
     <div className="relative h-full min-h-0 w-full">
       <div
         ref={mapContainerRef}
-        className="z-0 h-full min-h-0 w-full rounded-xl border border-slate-200 shadow-inner"
+        className="z-0 h-full min-h-0 w-full rounded-sm border border-stone-300/40"
       />
       <div className="absolute right-3 top-3 z-[1000] w-56 border border-[#dfe2db] bg-white/95 shadow-md backdrop-blur-sm md:right-[5rem]">
         <button

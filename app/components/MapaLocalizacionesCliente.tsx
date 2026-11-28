@@ -5,8 +5,11 @@ import dynamic from "next/dynamic";
 interface LocalizacionMapItem {
   id: string;
   nombre: string;
-  latitud: number;
-  longitud: number;
+  // Admite también lat/lng (formato Supabase), como número o texto; el mapa descarta las que no sean válidas.
+  latitud?: unknown;
+  longitud?: unknown;
+  lat?: unknown;
+  lng?: unknown;
   esZbedepCentro: boolean;
   esZbe: boolean;
   distritoBarrio: string | null;
@@ -15,7 +18,15 @@ interface LocalizacionMapItem {
   estadoProyecto?: string | null;
 }
 
+export interface ConoSolarMapa {
+  id: string;
+  azimut: number;
+  elevacion: number;
+  hora: string;
+}
+
 interface MapaLocalizacionesClienteProps {
+  solarCone?: ConoSolarMapa | null;
   items: LocalizacionMapItem[];
   activeId: string | null;
   focusedId: string | null;
@@ -44,6 +55,7 @@ export default function MapaLocalizacionesCliente({
   onFocus,
   onPinSelect,
   rutaIds,
+  solarCone,
 }: MapaLocalizacionesClienteProps) {
   return (
     <MapaLocalizaciones
@@ -55,6 +67,7 @@ export default function MapaLocalizacionesCliente({
       onFocus={onFocus}
       onPinSelect={onPinSelect}
       rutaIds={rutaIds}
+      solarCone={solarCone}
     />
   );
 }

@@ -1,8 +1,8 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #f4f1ea;
+  --foreground: #111111;
 }
 
 @theme inline {
@@ -12,11 +12,11 @@
   --font-mono: var(--font-geist-mono);
 }
 
-/* Modo nocturno "Verde Noche Profundo": se activa con data-theme="dark" en <html> (botón de la cabecera).
+/* Modo "Sala Oscura" (grafito): se activa con data-theme="dark" en <html> (botón de la cabecera).
    Las clases de color de los componentes se adaptan en tema-oscuro.css (generado). */
 :root[data-theme="dark"] {
-  --background: #0b1f17;
-  --foreground: #e8f0ec;
+  --background: #0D0D0C;
+  --foreground: #F4F1EA;
   color-scheme: dark;
 }
 
@@ -809,7 +809,7 @@ body {
 /* ---------- Modo nocturno: mapas, popups y controles ---------- */
 @media screen {
   html[data-theme="dark"] ::selection {
-    background: #2f7a5a;
+    background: #2A8F68;
     color: #fff;
   }
 
@@ -819,60 +819,60 @@ body {
   }
 
   html[data-theme="dark"] .leaflet-container {
-    background: #0b1f17;
+    background: #0D0D0C;
   }
 
   html[data-theme="dark"] .leaflet-popup-content-wrapper,
   html[data-theme="dark"] .leaflet-popup-tip {
-    background: #132a22;
-    color: #e8f0ec;
+    background: #161614;
+    color: #F4F1EA;
     box-shadow: 0 6px 20px rgb(0 0 0 / 0.5);
   }
 
   html[data-theme="dark"] .leaflet-popup-content strong {
-    color: #e8f0ec;
+    color: #F4F1EA;
   }
 
   html[data-theme="dark"] .leaflet-popup-content p {
-    color: #a8b8af !important;
+    color: #B0AB9F !important;
   }
 
   html[data-theme="dark"] .leaflet-popup-close-button {
-    color: #a8b8af;
+    color: #B0AB9F;
   }
 
   html[data-theme="dark"] .leaflet-bar a,
   html[data-theme="dark"] .leaflet-bar a:hover {
-    background: #132a22;
-    color: #e8f0ec;
-    border-bottom-color: #1f3d32;
+    background: #161614;
+    color: #F4F1EA;
+    border-bottom-color: #262321;
   }
 
   html[data-theme="dark"] .leaflet-bar a:hover {
-    background: #1b382e;
+    background: #1E1E1C;
   }
 
   html[data-theme="dark"] .leaflet-bar {
-    border: 1px solid #1f3d32;
+    border: 1px solid #262321;
   }
 
   html[data-theme="dark"] .leaflet-control-attribution {
-    background: rgb(11 31 23 / 0.8);
-    color: #8da195;
+    background: rgb(13 13 12 / 0.8);
+    color: #8F8A7F;
   }
 
   html[data-theme="dark"] .leaflet-control-attribution a {
-    color: #7fd0a8;
+    color: #7FDDB3;
   }
 
   html[data-theme="dark"] .locamad-capa-tooltip {
-    background: #132a22;
-    border-color: #1f3d32;
-    color: #e8f0ec;
+    background: #161614;
+    border-color: #262321;
+    color: #F4F1EA;
   }
 
   html[data-theme="dark"] .locamad-capa-tooltip::before {
-    border-top-color: #1f3d32;
+    border-top-color: #262321;
   }
 }
 
@@ -953,4 +953,138 @@ body {
 .leaflet-top.leaflet-left .leaflet-control-zoom {
   margin-top: 64px;
   margin-left: 16px;
+}
+
+/* ---------- Barras de desplazamiento finas, acordes al tema ---------- */
+@media screen {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: #d9d5cb transparent;
+  }
+  *::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  *::-webkit-scrollbar-thumb {
+    background: #d9d5cb;
+    border: 2px solid transparent;
+    border-radius: 9999px;
+    background-clip: content-box;
+  }
+  *::-webkit-scrollbar-thumb:hover {
+    background: #b3aea3;
+    background-clip: content-box;
+  }
+  html[data-theme="dark"] * {
+    scrollbar-color: #292524 transparent;
+  }
+  html[data-theme="dark"] *::-webkit-scrollbar-thumb {
+    background: #292524;
+    background-clip: content-box;
+  }
+  html[data-theme="dark"] *::-webkit-scrollbar-thumb:hover {
+    background: #4a4541;
+    background-clip: content-box;
+  }
+}
+
+/* Generador de documentación de rodaje: la hoja A4 se imprime a ancho de página, sin sombra ni relleno extra */
+@media print {
+  .locamad-doc-print-rodaje .locamad-hoja-rodaje {
+    width: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+  }
+
+  .locamad-doc-print-rodaje .locamad-hoja-cartel {
+    min-height: 266mm !important;
+  }
+
+  .locamad-doc-print-rodaje h2,
+  .locamad-doc-print-rodaje h3 {
+    break-after: avoid;
+  }
+
+  .locamad-doc-print-rodaje section,
+  .locamad-doc-print-rodaje tr {
+    break-inside: avoid;
+  }
+}
+
+/* ---------- Catálogo editorial: controles de Leaflet discretos, sin aire de software ---------- */
+@media screen {
+  .leaflet-bar {
+    border: 0 !important;
+    box-shadow: none !important;
+    background: transparent !important;
+  }
+  .leaflet-bar a,
+  .leaflet-bar a:hover {
+    width: 28px;
+    height: 28px;
+    line-height: 28px;
+    border-radius: 0 !important;
+    border-bottom: 1px solid rgb(30 30 28 / 0.1);
+    background: #fbf9f6;
+    color: #111111;
+  }
+  .leaflet-bar a:hover {
+    background: #f4f1ea;
+  }
+  .leaflet-control-attribution {
+    background: transparent !important;
+    color: #8c8a82;
+    font-size: 9px;
+  }
+  .leaflet-container {
+    background: #ece8df;
+    font-family: inherit;
+  }
+  html[data-theme="dark"] .leaflet-bar a,
+  html[data-theme="dark"] .leaflet-bar a:hover {
+    background: #161614;
+    color: #f4f1ea;
+    border-bottom-color: rgb(237 234 227 / 0.1);
+  }
+  html[data-theme="dark"] .leaflet-bar a:hover {
+    background: #1B1B19;
+  }
+  html[data-theme="dark"] .leaflet-bar {
+    border: 0 !important;
+  }
+  html[data-theme="dark"] .leaflet-container {
+    background: #0d0d0c;
+  }
+}
+
+/* ---------- Modo oscuro: desplegables nativos legibles sin pasar el ratón ---------- */
+@media screen {
+  html[data-theme="dark"] option,
+  html[data-theme="dark"] optgroup {
+    background-color: #1B1B19;
+    color: #f4f1ea;
+  }
+  html[data-theme="dark"] option:checked,
+  html[data-theme="dark"] option:hover {
+    background-color: #2a8f68;
+    color: #ffffff;
+  }
+  /* Selects sin fondo propio (p. ej. el selector de proyecto de la cabecera): fondo y texto explícitos */
+  html[data-theme="dark"] select.bg-transparent {
+    background-color: #1B1B19;
+    color: #f4f1ea;
+  }
+}
+
+/* Modo oscuro: los grises "stone" de Tailwind no pasan por el generador; se fijan aquí para que se lean */
+@media screen {
+  html[data-theme="dark"] .text-stone-300 { color: #5a554e; }
+  html[data-theme="dark"] .text-stone-400 { color: #7c776d; }
+  html[data-theme="dark"] .text-stone-500 { color: #9a948a; }
+  html[data-theme="dark"] .text-stone-600 { color: #b8b3a8; }
 }

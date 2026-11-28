@@ -3,13 +3,15 @@
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import type { ProyectoCatalogo } from "./ExploradorLocalizaciones";
+import type { MiembroInvitado } from "@/lib/invitaciones";
+import { EditorInvitados } from "./InvitacionesProyecto";
 
 export const ESTADOS_PROYECTO: ReadonlyArray<{ id: string; etiqueta: string }> = [
-  { id: "ACTIVO", etiqueta: "Activo" },
-  { id: "PREPARACION", etiqueta: "Preparación" },
+  { id: "ACTIVO", etiqueta: "En Scouting" },
+  { id: "PREPARACION", etiqueta: "Preproducción" },
   { id: "RODAJE", etiqueta: "Rodaje" },
   { id: "POSTPRODUCCION", etiqueta: "Postproducción" },
-  { id: "CERRADO", etiqueta: "Cerrado" },
+  { id: "CERRADO", etiqueta: "Archivado" },
 ];
 
 export default function ModalProyectoLocal({
@@ -17,12 +19,13 @@ export default function ModalProyectoLocal({
   onSave,
 }: {
   onCancel: () => void;
-  onSave: (proyecto: Pick<ProyectoCatalogo, "nombre" | "productora" | "estado">) => void;
+  onSave: (proyecto: Pick<ProyectoCatalogo, "nombre" | "productora" | "estado"> & { miembrosInvitados: MiembroInvitado[] }) => void;
 }) {
   const [nombre, setNombre] = useState("");
   const [productora, setProductora] = useState("");
   const [estado, setEstado] = useState("ACTIVO");
   const [error, setError] = useState("");
+  const [invitados, setInvitados] = useState<MiembroInvitado[]>([]);
 
   useEffect(() => {
     const cerrar = (event: KeyboardEvent) => {
@@ -32,7 +35,7 @@ export default function ModalProyectoLocal({
     return () => window.removeEventListener("keydown", cerrar);
   }, [onCancel]);
 
-  const campo = "h-10 w-full border border-[#dfe3db] bg-white px-3 text-sm text-[#20251f] outline-none focus:border-[#718a72]";
+  const campo = "h-10 w-full border border-[#dfe3db] bg-white px-3 text-sm text-[#111111] outline-none focus:border-[#718a72]";
 
   return (
     <div
@@ -43,7 +46,7 @@ export default function ModalProyectoLocal({
       role="dialog"
     >
       <form
-        className="w-full max-w-md border border-[#dfe2db] bg-[#f8f9f6] shadow-2xl"
+        className="max-h-[92vh] w-full max-w-md overflow-y-auto border border-[#dfe2db] bg-[#f8f9f6] shadow-xl"
         onClick={(event) => event.stopPropagation()}
         onSubmit={(event) => {
           event.preventDefault();
@@ -51,7 +54,7 @@ export default function ModalProyectoLocal({
             setError("Indica el nombre de la producción.");
             return;
           }
-          onSave({ nombre: nombre.trim(), productora: productora.trim() || null, estado });
+          onSave({ nombre: nombre.trim(), productora: productora.trim() || null, estado, miembrosInvitados: invitados });
         }}
       >
         <div className="flex items-center justify-between border-b border-[#e1e4dd] bg-white px-5 py-4">
@@ -80,6 +83,11 @@ export default function ModalProyectoLocal({
               ))}
             </select>
           </label>
+          <fieldset className="border-t border-[#e1e4dd] pt-4">
+            <legend className="pr-2 text-xs font-bold uppercase tracking-[0.12em] text-[#A0784A]">Invitar equipo al proyecto</legend>
+            <p className="mb-2.5 text-[11px] text-[#7b8179]">Opcional. Añade correos (coma o Enter) con su rol; al crear el proyecto podrás enviar las invitaciones.</p>
+            <EditorInvitados miembros={invitados} onCambiar={setInvitados} />
+          </fieldset>
           <p className="text-[11px] text-[#7b8179]">El proyecto se guarda en este navegador.</p>
           {error && <p className="text-xs text-[#a33c32]" role="alert">{error}</p>}
           <div className="flex justify-end gap-2 border-t border-[#e1e4dd] pt-4">

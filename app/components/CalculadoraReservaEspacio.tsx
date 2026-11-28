@@ -93,7 +93,7 @@ export default function CalculadoraReservaEspacio({
                   >
                     <Minus size={15} />
                   </button>
-                  <output aria-label={`${label}: ${cantidad}`} className="min-w-6 text-center text-sm font-semibold text-[#20251f]">
+                  <output aria-label={`${label}: ${cantidad}`} className="min-w-6 text-center text-sm font-semibold text-[#111111]">
                     {cantidad}
                   </output>
                   <button
@@ -123,7 +123,7 @@ export default function CalculadoraReservaEspacio({
             >
               <Minus size={15} />
             </button>
-            <output aria-label={`Margen de seguridad: ${value.desgloseVehiculos.margenManiobraM} metros`} className="min-w-10 text-center text-sm font-semibold text-[#20251f]">
+            <output aria-label={`Margen de seguridad: ${value.desgloseVehiculos.margenManiobraM} metros`} className="min-w-10 text-center text-sm font-semibold text-[#111111]">
               {value.desgloseVehiculos.margenManiobraM} m
             </output>
             <button
@@ -142,7 +142,7 @@ export default function CalculadoraReservaEspacio({
           <label className="flex flex-col gap-1.5 text-xs font-medium text-[#50594f]">
             Tipo de estacionamiento
             <select
-              className="h-10 border border-[#dfe3db] bg-white px-3 text-sm font-normal text-[#20251f] outline-none focus:border-[#718a72]"
+              className="h-10 border border-[#dfe3db] bg-white px-3 text-sm font-normal text-[#111111] outline-none focus:border-[#718a72]"
               disabled={disabled}
               onChange={(event) => onChange({
                 ...value,
@@ -156,7 +156,7 @@ export default function CalculadoraReservaEspacio({
           <label className="flex flex-col gap-1.5 text-xs font-medium text-[#50594f]">
             Afección de tráfico
             <select
-              className="h-10 border border-[#dfe3db] bg-white px-3 text-sm font-normal text-[#20251f] outline-none focus:border-[#718a72]"
+              className="h-10 border border-[#dfe3db] bg-white px-3 text-sm font-normal text-[#111111] outline-none focus:border-[#718a72]"
               disabled={disabled}
               onChange={(event) => onChange({
                 ...value,
@@ -170,7 +170,7 @@ export default function CalculadoraReservaEspacio({
           <label className="flex flex-col gap-1.5 text-xs font-medium text-[#50594f] sm:col-span-2">
             Notas para Policía Municipal o Ayuntamiento
             <textarea
-              className="min-h-20 resize-y border border-[#dfe3db] bg-white px-3 py-2 text-sm font-normal text-[#20251f] outline-none placeholder:text-[#92988f] focus:border-[#718a72]"
+              className="min-h-20 resize-y border border-[#dfe3db] bg-white px-3 py-2 text-sm font-normal text-[#111111] outline-none placeholder:text-[#92988f] focus:border-[#718a72]"
               disabled={disabled}
               maxLength={4000}
               onChange={(event) => onChange({ ...value, notasPermisos: event.target.value })}

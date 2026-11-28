@@ -2,7 +2,7 @@ import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/auth";
 import { puedeGestionarLocalizaciones } from "@/lib/roles";
 import { prisma } from "@/lib/prisma";
-import { detectarZbedepCentro } from "@/lib/zbedep";
+import { detectarZbedep } from "@/lib/zbedep";
 import { direccionDesdeNominatim, esDireccionDeCoordenadas } from "@/lib/direccion";
 
 const localizacionSelect = {
@@ -82,6 +82,9 @@ const resultadoBusquedaSelect = {
 } as const;
 
 export async function GET(request: Request) {
+  if (!(await getServerSession(authOptions))) {
+    return Response.json({ error: "Inicia sesión para buscar en el catálogo." }, { status: 401 });
+  }
   const query = new URL(request.url).searchParams.get("q")?.trim() ?? "";
   if (!query || query.length > 120) {
     return Response.json({ error: "Indica un término de búsqueda de hasta 120 caracteres." }, { status: 400 });
@@ -251,7 +254,7 @@ export async function POST(request: Request) {
         esZbedepCentro:
           typeof data.esZbedepCentro === "boolean"
             ? data.esZbedepCentro
-            : detectarZbedepCentro({ direccion, distritoBarrio, municipio, latitud, longitud }),
+            : detectarZbedep({ direccion, distritoBarrio, municipio, latitud, longitud }),
       },
       select: localizacionSelect,
     });

@@ -132,7 +132,7 @@ export default function PanelControlProyecto({ proyectoId, nombreProyecto, entra
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
-  const campo = "h-8 w-full rounded-lg border border-[#E7E5E0] bg-white px-2 text-xs text-[#1F2420] outline-none focus:border-[#14362B]";
+  const campo = "h-8 w-full rounded-lg border border-[#D6D3D1]/70 bg-white px-2 text-xs text-[#111111] outline-none focus:border-[#14362B]";
   const cabeceraTabla = "px-2 py-2 text-[9px] font-bold uppercase tracking-[0.1em] text-[#A0784A]";
 
   return (
@@ -144,8 +144,8 @@ export default function PanelControlProyecto({ proyectoId, nombreProyecto, entra
         onClick={onClose}
         role="dialog"
       >
-        <div className="flex h-full max-h-[100dvh] w-full max-w-6xl flex-col overflow-hidden border border-[#E7E5E0] bg-[#F8F8F6] shadow-2xl sm:h-auto sm:max-h-[94dvh] sm:rounded-2xl" onClick={(evento) => evento.stopPropagation()}>
-          <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#F0EEE9] bg-white px-4 py-4 sm:px-6">
+        <div className="flex h-full max-h-[100dvh] w-full max-w-6xl flex-col overflow-hidden border border-[#D6D3D1]/70 bg-[#F4F1EA] shadow-xl sm:h-auto sm:max-h-[94dvh] sm:rounded-2xl" onClick={(evento) => evento.stopPropagation()}>
+          <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#D6D3D1]/50 bg-white px-4 py-4 sm:px-6">
             <div className="min-w-0">
               <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">{t("Gestión de proyecto")} · {proyectoTitulo}</p>
               <h2 className="text-lg font-semibold tracking-tight text-[#14362B]">{t("Control de Permisos y Presupuesto de Proyecto")}</h2>
@@ -157,14 +157,14 @@ export default function PanelControlProyecto({ proyectoId, nombreProyecto, entra
               <button className="flex h-9 items-center gap-1.5 rounded-full bg-[#14362B] px-4 text-xs font-semibold text-white shadow-sm hover:bg-[#0E271F]" onClick={() => window.print()} type="button">
                 <Printer size={14} /> {t("Exportar PDF")}
               </button>
-              <button aria-label={t("Cerrar panel")} className="grid size-9 place-items-center rounded-full border border-[#E7E5E0] text-[#596158] hover:bg-[#F8F8F6]" onClick={onClose} type="button">
+              <button aria-label={t("Cerrar panel")} className="grid size-9 place-items-center rounded-full border border-[#D6D3D1]/70 text-[#596158] hover:bg-[#F4F1EA]" onClick={onClose} type="button">
                 <X size={18} />
               </button>
             </div>
           </header>
 
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[#F0EEE9] bg-white px-4 py-2.5 sm:px-6">
-            <div className="flex rounded-full border border-[#E7E5E0] bg-[#F8F8F6] p-0.5" role="tablist">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[#D6D3D1]/50 bg-white px-4 py-2.5 sm:px-6">
+            <div className="flex rounded-full border border-[#D6D3D1]/70 bg-[#F4F1EA] p-0.5" role="tablist">
               {([["plazos", "Plazos de tramitación"], ["presupuesto", "Presupuesto"]] as const).map(([id, etiqueta]) => (
                 <button
                   aria-selected={pestana === id}
@@ -198,10 +198,10 @@ export default function PanelControlProyecto({ proyectoId, nombreProyecto, entra
                     </span>
                   ))}
                 </div>
-                <div className="overflow-x-auto rounded-2xl border border-[#E7E5E0] bg-white">
+                <div className="overflow-x-auto rounded-2xl border border-[#D6D3D1]/70 bg-white">
                   <table className="w-full min-w-[860px] border-collapse text-left text-xs">
                     <thead>
-                      <tr className="border-b border-[#F0EEE9]">
+                      <tr className="border-b border-[#D6D3D1]/50">
                         <th className={cabeceraTabla}>{t("Localización")}</th>
                         <th className={cabeceraTabla}>{t("Fecha prevista de rodaje")}</th>
                         <th className={cabeceraTabla}>{t("Antelación")}</th>
@@ -216,7 +216,7 @@ export default function PanelControlProyecto({ proyectoId, nombreProyecto, entra
                         return (
                           <tr className="border-b border-[#F7F6F3] align-top last:border-b-0" key={fila.entrada.id}>
                             <td className="px-2 py-2">
-                              <p className="font-semibold text-[#1F2420]">{fila.entrada.nombre}</p>
+                              <p className="font-semibold text-[#111111]">{fila.entrada.nombre}</p>
                               <p className="text-[10px] text-[#8C8A82]">{t(ETIQUETA_ESTADO[fila.entrada.estado] ?? fila.entrada.estado)}</p>
                             </td>
                             <td className="w-40 px-2 py-2">
@@ -279,13 +279,13 @@ export default function PanelControlProyecto({ proyectoId, nombreProyecto, entra
                     [t("Tasas municipales (est.)"), resumen.totalTasas, t("Ocupación de vía pública, Ayto. de Madrid")],
                     [t("Total estimado"), resumen.total, `${resumen.filas.length} ${t("localizaciones")} · ${t("media")} ${euros(resumen.media)}`],
                   ].map(([titulo, valor, detalle]) => (
-                    <div className="rounded-2xl border border-[#E7E5E0] bg-white p-3.5" key={String(titulo)}>
+                    <div className="rounded-2xl border border-[#D6D3D1]/70 bg-white p-3.5" key={String(titulo)}>
                       <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-[#A0784A]">{titulo}</p>
                       <p className="mt-1 font-mono text-xl font-semibold text-[#14362B]">{euros(valor as number)}</p>
                       <p className="mt-0.5 text-[10px] text-[#8C8A82]">{detalle}</p>
                     </div>
                   ))}
-                  <div className="rounded-2xl border border-[#E7E5E0] bg-white p-3.5">
+                  <div className="rounded-2xl border border-[#D6D3D1]/70 bg-white p-3.5">
                     <label className="block text-[9px] font-bold uppercase tracking-[0.14em] text-[#A0784A]">
                       {t("Presupuesto previsto (€)")}
                       <input
@@ -320,10 +320,10 @@ export default function PanelControlProyecto({ proyectoId, nombreProyecto, entra
                   </p>
                 )}
 
-                <div className="overflow-x-auto rounded-2xl border border-[#E7E5E0] bg-white">
+                <div className="overflow-x-auto rounded-2xl border border-[#D6D3D1]/70 bg-white">
                   <table className="w-full min-w-[980px] border-collapse text-left text-xs">
                     <thead>
-                      <tr className="border-b border-[#F0EEE9]">
+                      <tr className="border-b border-[#D6D3D1]/50">
                         <th className={cabeceraTabla}>{t("Localización")}</th>
                         <th className={cabeceraTabla}>{t("Rodaje (€/día × jornadas)")}</th>
                         <th className={cabeceraTabla}>{t("Montaje / desm. (€/día × jornadas)")}</th>
@@ -341,7 +341,7 @@ export default function PanelControlProyecto({ proyectoId, nombreProyecto, entra
                         return (
                           <tr className="border-b border-[#F7F6F3] align-top last:border-b-0" key={fila.entrada.id}>
                             <td className="px-2 py-2">
-                              <p className="font-semibold text-[#1F2420]">{fila.entrada.nombre}</p>
+                              <p className="font-semibold text-[#111111]">{fila.entrada.nombre}</p>
                               <p className="text-[10px] text-[#8C8A82]">
                                 {t(ETIQUETA_ESTADO[fila.entrada.estado] ?? fila.entrada.estado)} · {fila.metros > 0 ? `${fila.metros} m · ${t("cat.")} ${fila.categoria}` : t("sin reserva")}
                               </p>
@@ -381,7 +381,7 @@ export default function PanelControlProyecto({ proyectoId, nombreProyecto, entra
                       })}
                     </tbody>
                     <tfoot>
-                      <tr className="border-t border-[#E7E5E0] bg-[#F8F8F6] font-semibold">
+                      <tr className="border-t border-[#D6D3D1]/70 bg-[#F4F1EA] font-semibold">
                         <td className="px-2 py-2.5" colSpan={3}>{t("Total del proyecto")}</td>
                         <td className="px-2 py-2.5 text-right font-mono">{euros(resumen.totalAlquileres)}</td>
                         <td className="px-2 py-2.5 text-right font-mono">{euros(resumen.totalTasas)}</td>
@@ -507,11 +507,11 @@ export function FechaPrevistaRodaje({
   const { plazo } = fila;
   const formato = new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
   return (
-    <div className="locamad-no-print mt-3 rounded-2xl border border-[#E7E5E0] bg-white p-3">
+    <div className="locamad-no-print mt-3 rounded-2xl border border-[#D6D3D1]/70 bg-white p-3">
       <label className="block text-[10px] font-bold uppercase tracking-[0.1em] text-[#A0784A]">
         {t("Fecha prevista de rodaje")}
         <input
-          className="mt-1 h-9 w-full rounded-lg border border-[#E7E5E0] bg-white px-2.5 text-sm font-normal normal-case tracking-normal text-[#1F2420] outline-none focus:border-[#14362B] sm:w-56"
+          className="mt-1 h-9 w-full rounded-lg border border-[#D6D3D1]/70 bg-white px-2.5 text-sm font-normal normal-case tracking-normal text-[#111111] outline-none focus:border-[#14362B] sm:w-56"
           onChange={(evento) => onCambiar({ fechaRodaje: evento.target.value || undefined })}
           type="date"
           value={gestion?.fechaRodaje ?? ""}

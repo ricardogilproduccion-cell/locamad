@@ -1,12 +1,19 @@
 -- =====================================================================================
--- LocaMAD · esquema de Supabase (ejecutar en el SQL Editor del panel de Supabase)
--- Es idempotente: se puede volver a ejecutar sin perder datos.
+-- LocaMAD · esquema de Supabase (ejecutar entero en el SQL Editor del panel de Supabase)
+--
+-- ATENCIÓN: empieza con `drop table ... cascade`, así que BORRA la tabla public.locations y todas sus filas
+-- si ya existe. Úsalo para dejar el esquema limpio; si la tabla ya tiene datos que quieres conservar, haz
+-- antes una copia (Table Editor > Export).
 -- =====================================================================================
 
+-- 0) Limpieza --------------------------------------------------------------------------
+drop table if exists public.locations cascade;
+drop function if exists public.locations_touch_updated_at() cascade;
+
 -- 1) Tabla del catálogo --------------------------------------------------------------
-create table if not exists public.locations (
-  -- Texto y no uuid a propósito: conserva los ids de la base de datos principal (cuid) y los
-  -- de las localizaciones creadas sin conexión ("local-xxxx"). Si no se informa, se genera un uuid.
+create table public.locations (
+  -- Texto y no uuid a propósito: conserva los ids de la base de datos principal y los de las
+  -- localizaciones creadas sin conexión ("local-xxxx"), que no son uuid.
   id                  text primary key default gen_random_uuid()::text,
   title               text        not null,
   category            text,                                   -- tipo de espacio
@@ -34,12 +41,12 @@ create table if not exists public.locations (
   updated_at          timestamptz not null default now()
 );
 
-create index if not exists locations_status_idx   on public.locations (status);
-create index if not exists locations_project_idx  on public.locations (project_id);
-create index if not exists locations_district_idx on public.locations (district);
+create index locations_status_idx   on public.locations (status);
+create index locations_project_idx  on public.locations (project_id);
+create index locations_district_idx on public.locations (district);
 
 -- updated_at automático
-create or replace function public.locations_touch_updated_at()
+create function public.locations_touch_updated_at()
 returns trigger language plpgsql as $$
 begin
   new.updated_at = now();
@@ -47,23 +54,18 @@ begin
 end;
 $$;
 
-drop trigger if exists locations_touch_updated_at on public.locations;
 create trigger locations_touch_updated_at
   before update on public.locations
   for each row execute function public.locations_touch_updated_at();
 
 -- 2) Seguridad (RLS) -----------------------------------------------------------------
--- Lectura abierta con la clave anónima (el catálogo ya es de consulta pública en la app).
--- NO hay políticas de insert/update/delete: la clave anónima no puede escribir. Las escrituras las hace
--- el servidor de Next.js (/api/supabase/localizaciones) con la clave de servicio, tras comprobar el rol
--- del usuario con NextAuth.
+-- Sin acceso con la clave anónima: lee y escribe solo el servidor de Next.js con la clave de servicio
+-- (SUPABASE_SERVICE_ROLE_KEY), tras comprobar la sesión.
 alter table public.locations enable row level security;
-
-drop policy if exists "locations_lectura_publica" on public.locations;
-create policy "locations_lectura_publica" on public.locations
-  for select to anon, authenticated using (true);
+revoke all on public.locations from anon, authenticated;
 
 -- 3) Tiempo real ---------------------------------------------------------------------
+-- Al borrar la tabla ya salió de la publicación; se vuelve a añadir.
 do $$
 begin
   if not exists (
@@ -74,9 +76,8 @@ begin
   end if;
 end $$;
 
--- 4) Storage: bucket público de fotos ---------------------------------------------------
--- Público para lectura (las URLs se guardan en locations.photos). Las subidas no tienen política para la
--- clave anónima: el navegador sube con una URL firmada que crea el servidor (/api/supabase/subida).
+-- 4) Storage: bucket público de fotos --------------------------------------------------
+-- Máximo 8 MB por archivo y solo JPG, PNG o WebP.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('locamad-photos', 'locamad-photos', true, 8388608, array['image/jpeg','image/png','image/webp'])
 on conflict (id) do update
@@ -84,14 +85,28 @@ on conflict (id) do update
       file_size_limit = excluded.file_size_limit,
       allowed_mime_types = excluded.allowed_mime_types;
 
+-- Las fotos se ven por su URL pública; la clave anónima no puede listar el bucket. El navegador sube con una URL
+-- firmada que crea el servidor (/api/supabase/subida) tras comprobar el rol del usuario.
+drop policy if exists "locamad_photos_lectura_publica" on storage.objects;
+
 -- 5) OPCIONAL · PostGIS: columna geográfica para consultas por cercanía ----------------------
--- Ejecuta este bloque aparte si quieres búsquedas espaciales (p. ej. "localizaciones a menos de 2 km").
+-- Ejecuta este bloque aparte (quitando los comentarios) si quieres búsquedas espaciales.
 -- create extension if not exists postgis with schema extensions;
 -- alter table public.locations
---   add column if not exists geom extensions.geography(Point, 4326)
+--   add column geom extensions.geography(Point, 4326)
 --   generated always as (extensions.st_setsrid(extensions.st_makepoint(lng::float8, lat::float8), 4326)::extensions.geography) stored;
--- create index if not exists locations_geom_idx on public.locations using gist (geom);
---
--- Ejemplo: localizaciones a menos de 2 km de la Puerta del Sol
--- select id, title from public.locations
--- where extensions.st_dwithin(geom, extensions.st_setsrid(extensions.st_makepoint(-3.7038, 40.4168), 4326)::extensions.geography, 2000);
+-- create index locations_geom_idx on public.locations using gist (geom);
+
+-- 6) Proyectos e invitaciones de equipo (seguro de re-ejecutar: no borra nada) -----------------
+-- Guarda la lista de invitados de cada proyecto en invited_members (JSONB):
+--   [{ "email": "...", "rol": "Dirección de Arte", "estado": "pendiente", "fechaInvitacion": "..." }]
+-- RLS activado SIN políticas: contiene correos, así que la clave anónima no puede leerla ni escribirla.
+-- Solo el servidor de Next.js (/api/supabase/proyectos, clave de servicio) la usa, tras comprobar el rol.
+create table if not exists public.projects (
+  id               text primary key,
+  name             text not null,
+  invited_members  jsonb not null default '[]'::jsonb,
+  updated_at       timestamptz not null default now()
+);
+alter table public.projects add column if not exists invited_members jsonb not null default '[]'::jsonb;
+alter table public.projects enable row level security;

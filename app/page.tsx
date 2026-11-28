@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
+import { redirect } from "next/navigation";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/auth";
 import { prisma } from "@/lib/prisma";
@@ -10,7 +11,9 @@ export const metadata = {
   description: "Catálogo y mapa logístico de localizaciones para rodajes en Madrid.",
 };
 
-export default function Home() {
+type Parametros = Promise<{ [clave: string]: string | string[] | undefined }>;
+
+export default function Home({ searchParams }: { searchParams: Parametros }) {
   return (
     <Suspense
       fallback={
@@ -19,15 +22,28 @@ export default function Home() {
         </div>
       }
     >
-      <CatalogoLocalizaciones />
+      <CatalogoLocalizaciones searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function CatalogoLocalizaciones() {
+/**
+ * Acceso: el catálogo completo exige sesión. La única excepción es el enlace de revisión
+ * `?vista=cliente&proyecto=ID`, que recibe solo ese proyecto y sin contactos, permisos ni notas internas.
+ */
+async function CatalogoLocalizaciones({ searchParams }: { searchParams: Parametros }) {
   await connection();
   const session = await getServerSession(authOptions);
+  const parametros = await searchParams;
+  const proyectoPedido = typeof parametros.proyecto === "string" ? parametros.proyecto.slice(0, 100) : "";
+  const esCliente = parametros.vista === "cliente";
+  if (!session && !esCliente) {
+    const destino = proyectoPedido ? `/?proyecto=${encodeURIComponent(proyectoPedido)}` : "";
+    redirect(destino ? `/login?destino=${encodeURIComponent(destino)}` : "/login");
+  }
+  const soloProyecto = session ? null : proyectoPedido;
   const localizaciones = await prisma.localizacion.findMany({
+    where: soloProyecto === null ? undefined : { asignaciones: { some: { proyectoId: soloProyecto } } },
     orderBy: [{ estado: "asc" }, { nombre: "asc" }],
     select: {
       id: true,
@@ -94,14 +110,29 @@ async function CatalogoLocalizaciones() {
     },
   });
   const proyectos = await prisma.proyecto.findMany({
+    where: soloProyecto === null ? undefined : { id: soloProyecto },
     orderBy: { nombre: "asc" },
     select: { id: true, nombre: true, tipo: true, productora: true, estado: true, notas: true },
   });
 
+  // Sin sesión (enlace de cliente) no salen del servidor los datos internos de producción.
+  const localizacionesVisibles = session
+    ? localizaciones
+    : localizaciones.map((localizacion) => ({
+        ...localizacion,
+        contactos: [],
+        permisos: [],
+        notasPermisos: null,
+        asignaciones: localizacion.asignaciones
+          .filter((asignacion) => asignacion.proyectoId === soloProyecto)
+          .map((asignacion) => ({ ...asignacion, notasProduccion: null })),
+      }));
+  const proyectosVisibles = session ? proyectos : proyectos.map((proyecto) => ({ ...proyecto, notas: null }));
+
   return (
     <ExploradorLocalizaciones
-      localizaciones={localizaciones}
-      proyectos={proyectos}
+      localizaciones={localizacionesVisibles}
+      proyectos={proyectosVisibles}
       usuario={session?.user ? {
         nombre: session.user.name || session.user.email || "Usuario",
         rol: session.user.rol,
