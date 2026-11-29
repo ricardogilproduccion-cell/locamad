@@ -44,7 +44,7 @@ import { useVistaPantalla } from "./useVistaPantalla";
 import { useEnLinea } from "./useEnLinea";
 import { limpiarPaginasOffline } from "./RegistroServiceWorker";
 import CapturaRapida from "./CapturaRapida";
-import DossierEditorial, { type TemaDossier } from "./DossierEditorial";
+import DossierEditorial, { type AlcanceDossier, type TemaDossier } from "./DossierEditorial";
 import TarjetaNormativaMadrid, { evaluarLocalizacion } from "./TarjetaNormativaMadrid";
 import { AJUSTES_MESA_INICIALES, BarraControlesMesa, ComparadorCaraACara, FotoCinematografica, SelectorVista, type AjustesMesa } from "./MesaDeLuz";
 import { CLAVE_FIRMAS_SUPABASE, useSupabaseSync, type RegistroSync } from "./useSupabaseSync";
@@ -696,17 +696,17 @@ function ExploradorInterno({
   const [localizacionesSeleccionadas, setLocalizacionesSeleccionadas] = useState<string[]>([]);
   const [almacenCargado, setAlmacenCargado] = useState(false);
   const [dossierLocalizaciones, setDossierLocalizaciones] = useState<Localizacion[] | null>(null);
-  // Alcance del dossier: todas las localizaciones del proyecto o solo las finalistas (aprobadas / contratadas).
-  const [alcanceDossier, setAlcanceDossier] = useState<"proyecto" | "finalistas">("proyecto");
-  const dossierVisibles = useMemo(
-    () =>
-      dossierLocalizaciones
-        ? alcanceDossier === "finalistas"
-          ? dossierLocalizaciones.filter((localizacion) => localizacion.estado === "APROBADA" || localizacion.estado === "CONTRATADA")
-          : dossierLocalizaciones
-        : null,
-    [dossierLocalizaciones, alcanceDossier],
-  );
+  // `dossierLocalizaciones` es el conjunto con el que se abrió (lo visible o una selección). Al abrir desde la barra con
+  // un proyecto activo se guarda además el proyecto completo, para poder cambiar de alcance sin cerrar.
+  const [dossierDelProyecto, setDossierDelProyecto] = useState<Localizacion[]>([]);
+  const [alcanceDossier, setAlcanceDossier] = useState<AlcanceDossier>("visibles");
+  const dossierVisibles = useMemo(() => {
+    if (!dossierLocalizaciones) return null;
+    const completo = dossierDelProyecto.length > 0 ? dossierDelProyecto : dossierLocalizaciones;
+    if (alcanceDossier === "proyecto") return completo;
+    if (alcanceDossier === "finalistas") return completo.filter((localizacion) => localizacion.estado === "APROBADA" || localizacion.estado === "CONTRATADA");
+    return dossierLocalizaciones;
+  }, [dossierLocalizaciones, dossierDelProyecto, alcanceDossier]);
 
   // Incorpora un volcado (localStorage o copia .json): lo recibido prevalece en caso de conflicto.
   const fusionarAlmacen = useCallback((datos: Partial<AlmacenLocal>) => {
@@ -1839,28 +1839,36 @@ function ExploradorInterno({
     return () => window.clearTimeout(timer);
   }, [localizacionResaltadaId]);
 
-  const abrirDossier = () => abrirDossierConAlcance(alcanceDossier);
+  const mostrarDossier = (base: Localizacion[], delProyecto: Localizacion[], alcance: AlcanceDossier) => {
+    if (base.length === 0 && delProyecto.length === 0) {
+      setNotificacion("No hay localizaciones para el dossier: ajusta los filtros o marca alguna en el listado.");
+      return;
+    }
+    const conEstado = (lista: Localizacion[]) => lista.map((localizacion) => ({ ...localizacion, estado: estadoActual(localizacion) }));
+    setMenuBackup(false);
+    setModalCalculadora(false);
+    setAlcanceDossier(alcance);
+    setDossierDelProyecto(conEstado(delProyecto));
+    setDossierLocalizaciones(conEstado(base));
+  };
 
-  const abrirDossierConAlcance = (alcance: "proyecto" | "finalistas") => {
-    const porId = new Map(localizacionesCatalogo.map((localizacion) => [localizacion.id, localizacion]));
-    const seleccionadas = localizacionesSeleccionadas
-      .map((id) => porId.get(id))
-      .filter((localizacion): localizacion is Localizacion => Boolean(localizacion));
-    // Con un proyecto activo, "todas las del proyecto" son todas las vinculadas a él (sin depender de los filtros del listado).
+  /** Barra de herramientas y cabecera: lo visible según proyecto y filtros. */
+  const abrirDossier = (alcance: AlcanceDossier = "visibles") => {
     const delProyecto =
       proyectoActivoId === "todos"
         ? []
         : localizacionesCatalogo.filter((localizacion) => localizacion.asignaciones.some((asignacion) => asignacion.proyectoId === proyectoActivoId));
-    // Sin selección manual ni proyecto se usan las filtradas (lo que se ve en el listado).
-    const origen = seleccionadas.length > 0 ? seleccionadas : delProyecto.length > 0 ? delProyecto : filtradas;
-    setAlcanceDossier(alcance);
-    if (origen.length === 0) {
-      setNotificacion("No hay localizaciones para el dossier: ajusta los filtros o marca alguna en el listado.");
-      return;
-    }
-    setMenuBackup(false);
-    setModalCalculadora(false);
-    setDossierLocalizaciones(origen.map((localizacion) => ({ ...localizacion, estado: estadoActual(localizacion) })));
+    mostrarDossier(filtradas, delProyecto, alcance);
+  };
+
+  /** Ficha, Mesa de Luz y barra de selección: exactamente las localizaciones indicadas. */
+  const abrirDossierDe = (ids: string[]) => {
+    const porId = new Map(localizacionesCatalogo.map((localizacion) => [localizacion.id, localizacion]));
+    mostrarDossier(
+      ids.map((id) => porId.get(id)).filter((localizacion): localizacion is Localizacion => Boolean(localizacion)),
+      [],
+      "seleccion",
+    );
   };
 
   const exportarDossierPdf = () => {
@@ -1868,7 +1876,13 @@ function ExploradorInterno({
       Array.from(
         document.querySelectorAll<HTMLImageElement>(".locamad-dossier-print img, .dsr-raiz img"),
       ).map((imagen) => imagen.decode().catch(() => undefined)),
-    ).then(() => window.print());
+    ).then(() => {
+      const tituloPrevio = document.title;
+      const nombre = tituloDossier.trim() || proyectos.find((proyecto) => proyecto.id === proyectoActivoId)?.nombre || dossierVisibles?.[0]?.nombre || "Localizaciones";
+      document.title = `Dossier - ${nombre} - ${fechaMadridIso()}`;
+      window.addEventListener("afterprint", () => (document.title = tituloPrevio), { once: true });
+      window.print();
+    });
   };
 
   useEffect(() => {
@@ -2668,18 +2682,16 @@ function ExploradorInterno({
                   </button>
                   <button
                     className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F4F1EA]"
-                    onClick={abrirDossier}
+                    onClick={() => abrirDossier()}
                     role="menuitem"
                     type="button"
                   >
                     <Printer size={15} className="text-[#14362B]" /> {t("Exportar Dossier PDF")}
-                    <span className="ml-auto font-mono text-[10px] text-[#8C8A82]">
-                      {localizacionesSeleccionadas.length > 0 ? localizacionesSeleccionadas.length : filtradas.length}
-                    </span>
+                    <span className="ml-auto font-mono text-[10px] text-[#8C8A82]">{filtradas.length}</span>
                   </button>
                   <button
                     className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F4F1EA]"
-                    onClick={() => abrirDossierConAlcance("finalistas")}
+                    onClick={() => abrirDossier("finalistas")}
                     role="menuitem"
                     type="button"
                   >
@@ -2907,7 +2919,7 @@ function ExploradorInterno({
           </span>
           <button
             className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#14362B] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#0E271F]"
-            onClick={abrirDossier}
+            onClick={() => abrirDossierDe(localizacionesSeleccionadas)}
             title={t("Vista previa del dossier de scouting")}
             type="button"
           >
@@ -2951,6 +2963,23 @@ function ExploradorInterno({
                 </span>
                 <SelectorVista className="ml-2 hidden self-center md:flex" onChange={fijarVista} vista={vista} />
               </div>
+              {(() => {
+                // En Mesa de Luz y Comparador, si hay marcadas se exportan solo esas.
+                const soloMarcadas = (vista === "galeria" || vista === "comparador") && localizacionesSeleccionadas.length > 0;
+                return (
+                  <button
+                    className="flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#14362B] px-3.5 text-[11px] font-semibold text-white shadow-sm transition-colors hover:bg-[#0E271F] disabled:opacity-50"
+                    disabled={!soloMarcadas && filtradas.length === 0}
+                    onClick={() => (soloMarcadas ? abrirDossierDe(localizacionesSeleccionadas) : abrirDossier())}
+                    type="button"
+                  >
+                    <Printer aria-hidden="true" size={13} />
+                    {soloMarcadas
+                      ? `${t("Dossier PDF")} · ${localizacionesSeleccionadas.length} ${t("marcadas")}`
+                      : `${t("Exportar Dossier PDF")} (${filtradas.length})`}
+                  </button>
+                );
+              })()}
               <div
                 aria-label={t("Métricas del catálogo")}
                 className="flex items-center divide-x divide-[#E7E5E0] rounded-full border border-[#D6D3D1]/70 bg-white py-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#6B6962]"
@@ -3993,6 +4022,14 @@ function ExploradorInterno({
                   <Pencil size={13} /> {t("Editar")}
                 </button>
               )}
+              <button
+                className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#14362B]/20 bg-white px-3.5 text-xs font-semibold text-[#14362B] transition-all duration-200 hover:bg-[#F4F1EA]"
+                onClick={() => abrirDossierDe([localizacionActiva.id])}
+                title={t("Vista previa del dossier de scouting")}
+                type="button"
+              >
+                <Printer size={13} /> {t("Dossier PDF")}
+              </button>
               {([
                 ["aviso", "Aviso Vecinos", Megaphone],
                 ["memoria", "Memoria Ayuntamiento", FileText],
@@ -4968,7 +5005,7 @@ function ExploradorInterno({
               { id: "comparador", etiqueta: t("Abrir Comparador"), claves: "comparar cara a cara", icono: <SlidersHorizontal size={16} />, ejecutar: () => fijarVista("comparador") },
               { id: "jornada", etiqueta: t("Abrir Hoja de Jornada"), claves: "franjas horarias scouting dia parte", icono: <CalendarClock size={16} />, ejecutar: () => fijarVista("jornada") },
               { id: "dividida", etiqueta: t("Vista dividida"), claves: "listado mapa split", icono: <MapPin size={16} />, ejecutar: () => fijarVista("dividida") },
-              { id: "dossier", etiqueta: t("Exportar Dossier PDF"), claves: "imprimir pdf", icono: <Printer size={16} />, ejecutar: abrirDossier },
+              { id: "dossier", etiqueta: t("Exportar Dossier PDF"), claves: "imprimir pdf", icono: <Printer size={16} />, ejecutar: () => abrirDossier() },
               localizacionesSeleccionadas.length >= 2 && {
                 id: "ruta",
                 etiqueta: t("Ruta Scouting"),
@@ -5147,13 +5184,14 @@ function ExploradorInterno({
                   </p>
                 </div>
 
-                <div aria-label={t("Alcance del dossier")} className="flex shrink-0 rounded-full border border-[#D6D3D1]/70 bg-white p-0.5" role="group">
+                <div aria-label={t("Alcance del dossier")} className={`shrink-0 rounded-full border border-[#D6D3D1]/70 bg-white p-0.5 ${alcanceDossier === "seleccion" ? "hidden" : "flex"}`} role="group">
                   {(
                     [
+                      ["visibles", "Visibles / filtradas"],
                       ["proyecto", "Todas las del proyecto"],
                       ["finalistas", "Solo Finalistas / Aprobadas"],
                     ] as const
-                  ).map(([id, etiquetaAlcance]) => (
+                  ).filter(([id]) => id !== "proyecto" || dossierDelProyecto.length > 0).map(([id, etiquetaAlcance]) => (
                     <button
                       aria-pressed={alcanceDossier === id}
                       className={`h-8 whitespace-nowrap rounded-full px-3 text-[11px] font-semibold transition-all duration-200 ${
@@ -5285,7 +5323,7 @@ function ExploradorInterno({
               <div className="locamad-dossier-scroll min-h-0 flex-1 overflow-y-auto p-2 sm:p-6">
                 {!dossierVisibles || dossierVisibles.length === 0 ? (
                   <p className="mx-auto max-w-md py-16 text-center text-sm text-[#6B6962]">
-                    {t("No hay localizaciones aprobadas o contratadas en este proyecto. Cambia el alcance a «Todas las del proyecto».")}
+                    {t(alcanceDossier === "finalistas" ? "No hay localizaciones aprobadas o contratadas. Cambia el alcance." : "No hay localizaciones visibles con los filtros actuales. Cambia el alcance.")}
                   </p>
                 ) : formatoDossier === "editorial" ? (
                   <DossierEditorial

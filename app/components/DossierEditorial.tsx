@@ -5,7 +5,8 @@ import ImagenSegura from "./ImagenSegura";
 import * as SunCalc from "suncalc";
 import { CHECKLIST_SCOUTING, NIVELES_VERIFICACION, checklistMarcada, nivelVerificacion, type GestionLocalizacion } from "@/lib/gestion-localizacion";
 import { urlGoogleMaps, urlStreetView } from "@/lib/direccion";
-import { evaluarNormativaMadrid } from "@/lib/madridNormativa";
+import { evaluarNormativaMadrid, zonaVerdeEn } from "@/lib/madridNormativa";
+import { detectarCondiciones } from "@/lib/plazos-tramitacion";
 import { ORIENTACIONES } from "@/lib/luz-solar";
 import { DIAS_PLAZO, ETIQUETA_MOTIVO, calcularPlazo, fechaMadridIso, motivoPlazo } from "@/lib/plazos-tramitacion";
 import type { Localizacion } from "./ExploradorLocalizaciones";
@@ -14,6 +15,14 @@ import { resolverSunTrack } from "./SunTrack";
 import { useIdioma } from "./IdiomaContexto";
 
 export type TemaDossier = "claro" | "oscuro";
+export type AlcanceDossier = "visibles" | "proyecto" | "finalistas" | "seleccion";
+
+const ETIQUETA_ALCANCE: Record<AlcanceDossier, string> = {
+  visibles: "Localizaciones visibles",
+  proyecto: "Todas las del proyecto",
+  finalistas: "Solo finalistas / aprobadas",
+  seleccion: "Selección manual",
+};
 
 interface Props {
   localizaciones: Localizacion[];
@@ -25,7 +34,7 @@ interface Props {
   /** Metadatos del proyecto para la portada. */
   proyecto?: { estado?: string | null; epoca?: string | null; tipo?: string | null; notas?: string | null } | null;
   /** Qué incluye el dossier (se muestra en la portada). */
-  alcance?: "proyecto" | "finalistas";
+  alcance?: AlcanceDossier;
 }
 
 const ETIQUETA_ESTADO_PROYECTO: Record<string, string> = {
@@ -184,16 +193,15 @@ export default function DossierEditorial({ localizaciones, gestion, notasJefatur
             )}
             <div>
               <dt>{t("Incluye")}</dt>
-              <dd>{alcance === "finalistas" ? t("Solo finalistas / aprobadas") : t("Todas las del proyecto")}</dd>
+              <dd>{t(ETIQUETA_ALCANCE[alcance ?? "visibles"])}</dd>
             </div>
           </dl>
         </section>
 
         {/* ---------- Hoja índice: resumen logístico ---------- */}
-        {paginasIndice.map((filas, pagina) => (
+        {localizaciones.length > 1 && paginasIndice.map((filas, pagina) => (
           <section className="dsr-hoja dsr-ficha dsr-hoja-indice" key={`indice-${pagina}`}>
             <header className="dsr-cab">
-              <span className="dsr-num">{par(pagina + 1)}</span>
               <div className="dsr-cab-texto">
                 <p className="dsr-kicker">{t("Índice y resumen logístico")}</p>
                 <h2>{tituloFinal}</h2>
@@ -263,21 +271,26 @@ export default function DossierEditorial({ localizaciones, gestion, notasJefatur
             .filter((n): n is string => Boolean(n))
             .join(" · ");
           const si = (valor: boolean) => (valor ? t("Sí") : t("No"));
+          const normativa = evaluarNormativaMadrid(localizacion.latitud, localizacion.longitud, localizacion.distritoBarrio ?? undefined, localizacion.direccion);
+          const ser = localizacion.aparcamientoSer && localizacion.aparcamientoSer !== "LIBRE" ? localizacion.aparcamientoSer : null;
+          const parque = zonaVerdeEn(localizacion.latitud, localizacion.longitud);
+          // Solo por el nombre o la categoría (sin marca manual ni geometría) se avisa como "posible", a confirmar.
+          const patrimonio = g?.parquePatrimonio ?? detectarCondiciones(localizacion).parquePatrimonio;
+          const avisoParque = parque ?? (g?.parquePatrimonio ? t("Parque / patrimonio histórico") : patrimonio ? t("Posible parque o patrimonio: confirmar") : null);
+          const mapsCoordenadas = urlGoogleMaps({ latitud: localizacion.latitud, longitud: localizacion.longitud });
 
           return (
             <section className="dsr-hoja dsr-ficha" key={localizacion.id}>
               <header className="dsr-cab">
                 <span className="dsr-num">{par(indice + 1)}</span>
                 <div className="dsr-cab-texto">
-                  <p className="dsr-kicker">
-                    {localizacion.tipoEspacio}
-                    {localizacion.distritoBarrio ? ` · ${localizacion.distritoBarrio}` : ""}
-                  </p>
+                  <p className="dsr-kicker">{localizacion.tipoEspacio || t("Localización")}</p>
                   <h2>{localizacion.nombre}</h2>
+                  <p className="dsr-direccion">{localizacion.direccion || sinValor}</p>
                   <p className="dsr-direccion">
-                    {localizacion.direccion}
-                    {" · "}
-                    <a href={urlGoogleMaps(localizacion)} rel="noreferrer" target="_blank">
+                    {t("Distrito")}: {localizacion.distritoBarrio || sinValor} · {t("Municipio")}: {localizacion.municipio || sinValor}
+                    {" · GPS "}
+                    <a href={mapsCoordenadas} rel="noreferrer" target="_blank">
                       {localizacion.latitud.toFixed(5)}, {localizacion.longitud.toFixed(5)} ↗
                     </a>
                     {" · "}
@@ -286,8 +299,11 @@ export default function DossierEditorial({ localizaciones, gestion, notasJefatur
                     </a>
                   </p>
                 </div>
-                <span className="dsr-estado" data-estado={localizacion.estado}>
-                  {t(ETIQUETA_ESTADO[localizacion.estado] ?? localizacion.estado)}
+                <span className="dsr-estados">
+                  <span className="dsr-estado" data-estado={localizacion.estado}>
+                    {t(ETIQUETA_ESTADO[localizacion.estado] ?? localizacion.estado)}
+                  </span>
+                  {fotos.length === 0 && <span className="dsr-estado">{t("Pendiente de foto")}</span>}
                 </span>
               </header>
 
@@ -337,13 +353,16 @@ export default function DossierEditorial({ localizaciones, gestion, notasJefatur
                   </div>
 
                   <div className="dsr-caja">
-                    <h3>{t("Normativa Madrid")}</h3>
+                    <h3>{t("Avisos de rodaje")}</h3>
                     <p className="dsr-insignias">
                       <span className={zonas[indice] ? "dsr-alerta" : "dsr-ok"}>
                         {zonas[indice] ? `ZBEDEP ${zonas[indice] === "Plaza Elíptica" ? "Plaza Elíptica" : t("Distrito Centro")}` : t("Fuera de ZBEDEP")}
                       </span>
                       <span className={localizacion.esZbe ? "dsr-aviso" : "dsr-ok"}>{localizacion.esZbe ? t("ZBE Madrid") : t("Fuera de ZBE")}</span>
+                      {(ser || normativa.enInteriorM30) && <span className="dsr-aviso">{ser ? `SER ${ser.toLowerCase()}` : t("Zona SER (interior M-30)")}</span>}
+                      {avisoParque && <span className={parque || g?.parquePatrimonio ? "dsr-alerta" : "dsr-aviso"}>{avisoParque}</span>}
                     </p>
+                    {(parque || g?.parquePatrimonio) && <p className="dsr-texto">{t("Requiere autorización específica de Parques y Jardines / Patrimonio.")}</p>}
                     <p className="dsr-texto">
                       {DIAS_PLAZO[motivo] > 0
                         ? `${t("Permiso de ocupación: presentar con")} ${DIAS_PLAZO[motivo]} ${t("días hábiles")} ${t("de antelación")} (${t(ETIQUETA_MOTIVO[motivo])}).`

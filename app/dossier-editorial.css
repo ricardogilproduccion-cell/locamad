@@ -8,11 +8,11 @@
 }
 
 .dsr-raiz {
-  --dsr-papel: #f6f4ef;
+  --dsr-papel: #f5f3ee;
   --dsr-tinta: #1f2420;
   --dsr-suave: #6b6962;
   --dsr-linea: #d9d5cc;
-  --dsr-acento: #14362b;
+  --dsr-acento: #1b3b2b;
   --dsr-ambar: #a0784a;
   --dsr-caja: #ffffff;
   --dsr-foto: #e7e5df;
@@ -292,7 +292,7 @@
   height: 100%;
   align-items: flex-end;
   overflow: hidden;
-  background: linear-gradient(135deg, #14362b 0%, #234e3f 100%);
+  background: linear-gradient(135deg, #1b3b2b 0%, #2b5540 100%);
   color: #fff;
 }
 
@@ -472,12 +472,12 @@
 }
 
 /* ---------- Impresión: A4 apaisado, una hoja por página ---------- */
+/* Sin márgenes de @page: el color del papel llega al borde y el margen de 12 mm es el relleno de cada hoja. */
 @page dsr-claro {
   size: A4 landscape;
-  margin: 12mm;
+  margin: 0;
 }
 
-/* En el tema oscuro el fondo debe llegar al borde del papel: el margen de 12 mm pasa a ser relleno de la hoja. */
 @page dsr-oscuro {
   size: A4 landscape;
   margin: 0;
@@ -519,17 +519,27 @@
     page-break-after: auto;
   }
 
-  /* Papel claro: el margen lo pone @page; la hoja ocupa el área útil (273 x 186 mm) */
-  .dsr-raiz[data-tema="claro"] .dsr-hoja {
-    width: 273mm;
-    height: 185mm;
-    padding: 0;
-  }
-
-  /* Papel oscuro: hoja a página completa con el margen como relleno */
-  .dsr-raiz[data-tema="oscuro"] .dsr-hoja {
+  .dsr-raiz .dsr-hoja {
     width: 297mm;
     height: 209mm;
+  }
+
+  /* El lienzo de la página no hereda la Sala Oscura de la app. */
+  html:has(.dsr-raiz[data-tema="claro"]),
+  html:has(.dsr-raiz[data-tema="claro"]) body,
+  html:has(.dsr-raiz[data-tema="claro"]) .locamad-dossier-modal,
+  html:has(.dsr-raiz[data-tema="claro"]) .locamad-dossier-frame,
+  html:has(.dsr-raiz[data-tema="claro"]) .locamad-dossier-scroll {
+    background: #f5f3ee !important;
+    color-scheme: light !important;
+  }
+
+  html:has(.dsr-raiz[data-tema="oscuro"]),
+  html:has(.dsr-raiz[data-tema="oscuro"]) body,
+  html:has(.dsr-raiz[data-tema="oscuro"]) .locamad-dossier-modal,
+  html:has(.dsr-raiz[data-tema="oscuro"]) .locamad-dossier-frame,
+  html:has(.dsr-raiz[data-tema="oscuro"]) .locamad-dossier-scroll {
+    background: #121a16 !important;
   }
 
   .dsr-raiz a {
@@ -568,6 +578,7 @@
 
 .dsr-tabla {
   width: 100%;
+  align-self: start;
   margin-top: 5mm;
   border-collapse: collapse;
   font-size: 8pt;
@@ -600,4 +611,39 @@
 .dsr-tabla-num {
   color: var(--dsr-ambar);
   font-weight: 700;
+}
+
+/* El documento es siempre claro, también con la Sala Oscura activa (el lookbook oscuro es opcional). */
+.dsr-raiz {
+  color-scheme: light;
+}
+
+.dsr-raiz[data-tema="oscuro"] {
+  color-scheme: dark;
+}
+
+.dsr-raiz h1,
+.dsr-raiz h2 {
+  color: var(--dsr-acento);
+}
+
+.dsr-raiz[data-tema="oscuro"] h1,
+.dsr-raiz[data-tema="oscuro"] h2 {
+  color: var(--dsr-tinta);
+}
+
+.dsr-cab .dsr-direccion + .dsr-direccion {
+  margin-top: 0.6mm;
+}
+
+.dsr-estados {
+  display: flex;
+  align-self: start;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1.5mm;
+}
+
+.dsr-hoja-indice .dsr-cab {
+  grid-template-columns: 1fr;
 }

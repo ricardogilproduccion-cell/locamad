@@ -1,4 +1,4 @@
-import { ANILLO_M30, PERIMETRO_ZBEDEP_CENTRO, type PuntoMapa } from "./capas-madrid";
+import { ANILLO_M30, PERIMETRO_ZBEDEP_CENTRO, ZONAS_VERDES, type PuntoMapa } from "./capas-madrid";
 
 /**
  * Diagnóstico normativo y logístico de un punto de Madrid para rodajes.
@@ -143,4 +143,29 @@ export function evaluarNormativaMadrid(lat: number, lng: number, district?: stri
     antelacionDiasHabiles,
     recomendacionBasecamp,
   };
+}
+
+/** Margen alrededor de las zonas verdes lineales (p. ej. Madrid Río). */
+const MARGEN_ZONA_LINEAL_M = 90;
+
+/** Distancia aproximada en metros de un punto a un segmento (proyección plana, válida a escala de ciudad). */
+function distanciaASegmento(lat: number, lng: number, [latA, lngA]: PuntoMapa, [latB, lngB]: PuntoMapa): number {
+  const escala = Math.cos((lat * Math.PI) / 180);
+  const ax = (lngA - lng) * escala;
+  const ay = latA - lat;
+  const dx = (lngB - lngA) * escala;
+  const dy = latB - latA;
+  const largo = dx * dx + dy * dy;
+  const t = largo === 0 ? 0 : Math.max(0, Math.min(1, -(ax * dx + ay * dy) / largo));
+  return Math.hypot(ax + t * dx, ay + t * dy) * 111_320;
+}
+
+/** Parque o jardín (geometría aproximada de las capas del mapa) en el que cae el punto, o null. */
+export function zonaVerdeEn(lat: number, lng: number): string | null {
+  const zona = ZONAS_VERDES.find((z) => {
+    if (z.tipo === "poligono") return Boolean(z.puntos) && puntoEnPoligono(lat, lng, z.puntos!);
+    if (z.tipo === "circulo") return Boolean(z.centro) && distanciaMetros(lat, lng, z.centro![0], z.centro![1]) <= (z.radioM ?? 0);
+    return (z.puntos ?? []).some((punto, i, puntos) => i > 0 && distanciaASegmento(lat, lng, puntos[i - 1], punto) <= MARGEN_ZONA_LINEAL_M);
+  });
+  return zona?.nombre ?? null;
 }
