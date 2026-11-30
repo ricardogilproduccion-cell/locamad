@@ -85,6 +85,8 @@ import {
   ImagePlus,
   List as ListIcon,
   LogOut,
+  LogIn,
+  Globe,
   LoaderCircle,
   FileText,
   Megaphone,
@@ -577,6 +579,11 @@ function ExploradorInterno({
           : []),
       ]
         .filter((localizacion) => !localizacionesEliminadas.includes(localizacion.id))
+        .map((localizacion) => {
+          if (localizacion.fotos.some((foto) => !esPlaceholder(foto))) return localizacion;
+          const fotos = remotoCliente?.localizaciones.find((remota) => remota.id === localizacion.id)?.fotos.filter((foto) => !esPlaceholder(foto)) ?? [];
+          return fotos.length > 0 ? { ...localizacion, fotos } : localizacion;
+        })
         .map((localizacion) =>
           edicionesLocales[localizacion.id] ? { ...localizacion, ...edicionesLocales[localizacion.id] } : localizacion,
         )
@@ -2079,6 +2086,8 @@ function ExploradorInterno({
             esZbedepCentro: datos.esZbedepCentro,
             estado,
           }),
+          // En la calle, una red lenta no debe dejar el alta esperando indefinidamente.
+          signal: AbortSignal.timeout(25000),
         });
         const cuerpo = (await respuesta.json()) as { localizacion?: Localizacion };
         if (respuesta.ok && cuerpo.localizacion) creada = cuerpo.localizacion;
@@ -2089,8 +2098,9 @@ function ExploradorInterno({
       const enServidor = creada !== null;
       const id = creada?.id ?? `local-${Date.now().toString(36)}`;
       const proyectoLocal = Boolean(proyectoId?.startsWith("local-proj"));
-      const asignacion = !enServidor && proyectoId && !proyectoLocal ? asignacionLocal(id, proyectoId) : null;
-      const localizacion: Localizacion = creada ?? {
+      // La fila que va a Supabase lleva el proyecto desde el primer envío (project_id no se reenvía después).
+      const asignacion = proyectoId && !proyectoLocal ? asignacionLocal(id, proyectoId) : null;
+      const localizacion: Localizacion = creada ? { ...creada, asignaciones: asignacion ? [asignacion] : creada.asignaciones } : {
         id,
         ...datos,
         titularidad: "Por confirmar",
@@ -2129,7 +2139,7 @@ function ExploradorInterno({
       if (opciones?.rapido) {
         // Captura en calle: se cierra el formulario exprés y se avisa, sin abrir la ficha ni cambiar filtros.
         setCapturaRapida(false);
-        setNotificacion(aviso);
+        setNotificacion(supabaseConfigurado ? `${aviso} Sincronizando con Supabase…` : aviso);
         if (enServidor) router.refresh();
         return;
       }
@@ -2519,16 +2529,16 @@ function ExploradorInterno({
         type="file"
       />
 
-      <header className={`relative ${menuBackup || radarAbierto || gestionProyectos ? "z-[1100]" : "z-30"} flex h-16 shrink-0 items-center gap-3 border-b border-[#D6D3D1]/70 bg-[#FBF9F6] px-4 sm:gap-5 sm:px-6`}>
+      <header className={`relative ${menuBackup || radarAbierto || gestionProyectos ? "z-[1100]" : "z-30"} flex h-16 shrink-0 items-center gap-1.5 border-b border-[#D6D3D1]/70 bg-[#FBF9F6] px-3 sm:gap-3 sm:px-4 xl:gap-5 xl:px-6`}>
         {/* Izquierda: marca */}
         <div className="flex shrink-0 items-baseline gap-2.5">
-          <p className="font-serif text-[22px] font-normal uppercase leading-none tracking-tight text-[#111111]">LocaMAD</p>
-          <p className="hidden font-mono text-[10px] uppercase tracking-wider text-stone-500 2xl:block">— {t("Estudio de localizaciones")}</p>
+          <p className="font-serif text-lg font-normal uppercase leading-none tracking-tight text-[#111111] sm:text-[22px]">LocaMAD</p>
+          <p className="hidden font-mono text-[10px] uppercase tracking-wider text-stone-500 min-[1850px]:block">— {t("Estudio de localizaciones")}</p>
         </div>
 
         {/* Centro: buscador principal + proyecto activo */}
-        <div className="flex min-w-0 flex-1 items-center justify-center gap-2">
-          <label className="group hidden h-10 w-full min-w-[9rem] max-w-[420px] shrink items-center gap-2.5 rounded-md border border-[#D6D3D1]/70 bg-[#F4F1EA] px-3 text-[#8C8A82] transition-colors focus-within:border-[#14362B] focus-within:bg-white md:flex">
+        <div className="flex min-w-0 flex-1 items-center justify-end gap-1 sm:gap-2 md:justify-center">
+          <label className="group hidden h-10 min-w-[5rem] max-w-[420px] flex-1 items-center gap-2.5 rounded-md border border-[#D6D3D1]/70 bg-[#F4F1EA] px-3 text-[#8C8A82] transition-colors focus-within:border-[#14362B] focus-within:bg-white md:flex">
             <Search aria-hidden="true" className="shrink-0" size={16} />
             <input
               aria-keyshortcuts="Control+K Meta+K"
@@ -2550,7 +2560,7 @@ function ExploradorInterno({
             {!busqueda && (
               <kbd
                 aria-hidden="true"
-                className="shrink-0 rounded-md border border-[#D6D3D1]/70 bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#8C8A82] transition-opacity duration-200 group-focus-within:opacity-0"
+                className="hidden shrink-0 rounded-md border border-[#D6D3D1]/70 bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#8C8A82] transition-opacity duration-200 group-focus-within:opacity-0 xl:inline"
               >
                 {atajoBuscador}
               </kbd>
@@ -2599,12 +2609,12 @@ function ExploradorInterno({
               ? localizacionesCatalogo.filter((localizacion) => localizacion.asignaciones.some((asignacion) => asignacion.proyectoId === proyectoCabecera.id)).length
               : localizacionesCatalogo.length;
             return (
-              <div className="relative min-w-0 shrink">
+              <div className="relative min-w-0 shrink md:shrink-0">
               <button
                 aria-expanded={gestionProyectos}
                 aria-haspopup="dialog"
                 aria-label={t("Cambiar de proyecto")}
-                className={`flex h-10 min-w-0 max-w-[175px] items-center gap-2 rounded-md border bg-white px-2.5 text-left transition-colors duration-200 hover:bg-[#F1F0EC] ${
+                className={`flex h-10 w-full min-w-0 max-w-[130px] items-center gap-2 rounded-md border bg-white px-2.5 lg:max-w-[175px] 2xl:max-w-[220px] text-left transition-colors duration-200 hover:bg-[#F1F0EC] ${
                   proyectoCabecera ? "border-[#14362B]" : "border-[#D6D3D1]/70"
                 }`}
                 onClick={() => setGestionProyectos(true)}
@@ -2612,9 +2622,9 @@ function ExploradorInterno({
                 type="button"
               >
                 <FolderOpen className="shrink-0 text-[#14362B]" size={15} />
-                <span className="min-w-0 truncate text-xs font-semibold text-[#111111]">{proyectoCabecera?.nombre ?? t("Todos los proyectos")}</span>
+                <span className="hidden min-w-0 truncate text-xs font-semibold text-[#111111] min-[430px]:inline">{proyectoCabecera?.nombre ?? t("Todos los proyectos")}</span>
                 {proyectoCabecera && (
-                  <span className={`hidden shrink-0 rounded-sm px-1.5 py-px text-[10px] font-semibold md:inline ${claseEstadoGeneral(proyectoCabecera.estado)}`}>
+                  <span className={`hidden shrink-0 rounded-sm px-1.5 py-px text-[10px] font-semibold min-[1800px]:inline ${claseEstadoGeneral(proyectoCabecera.estado)}`}>
                     {t(estadoGeneralProyectoLabel[proyectoCabecera.estado ?? ""] ?? "En Scouting")}
                   </span>
                 )}
@@ -2652,7 +2662,7 @@ function ExploradorInterno({
           {puedeGestionar && !vistaCliente && proyectoActivoId !== "todos" && (
             <button
               aria-label={t("Invitar equipo al proyecto")}
-              className="grid size-10 shrink-0 place-items-center rounded-md border border-[#D6D3D1]/70 bg-white text-[#14362B] transition-colors hover:bg-[#F4F1EA]"
+              className="hidden size-10 shrink-0 place-items-center rounded-md border border-[#D6D3D1]/70 bg-white text-[#14362B] transition-colors hover:bg-[#F4F1EA] sm:grid"
               onClick={() => setInvitacionAbierta({ id: proyectoActivoId, vista: "gestion" })}
               title={t("Invitar equipo al proyecto")}
               type="button"
@@ -2663,26 +2673,29 @@ function ExploradorInterno({
         </div>
 
         {/* Derecha: acción primaria + herramientas + sesión */}
-        <div className="flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1 sm:gap-2">
           {puedeGestionar && (
             <button
-              className="hidden h-10 items-center gap-1.5 whitespace-nowrap rounded-md bg-[#14362B] px-4 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#0E271F] sm:flex"
+              aria-label={t("Nueva localización")}
+              title={t("Nueva localización")}
+              className="hidden h-10 items-center gap-1.5 whitespace-nowrap rounded-md bg-[#14362B] px-3 xl:px-4 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#0E271F] sm:flex"
               onClick={() => setModalNuevaLocalizacion(true)}
               type="button"
             >
-              <Plus size={16} /> {t("Nueva localización")}
+              <Plus size={16} /> <span className="hidden xl:inline">{t("Nueva localización")}</span>
             </button>
           )}
           <div className="relative">
             <button
               aria-expanded={menuBackup}
               aria-haspopup="menu"
-              className="flex h-10 items-center gap-1.5 whitespace-nowrap rounded-md border border-[#D6D3D1]/70 bg-white px-3 text-xs font-semibold text-[#2B2F2A] transition-colors hover:bg-[#F4F1EA]"
+              aria-label={t("Herramientas")}
+              className="flex h-10 items-center gap-1 whitespace-nowrap rounded-md border border-[#D6D3D1]/70 bg-white px-2 text-xs font-semibold text-[#2B2F2A] transition-colors hover:bg-[#F4F1EA] sm:gap-1.5 sm:px-3"
               onClick={() => setMenuBackup((abierto) => !abierto)}
               type="button"
             >
               <Wrench size={15} className="text-[#A0784A]" />
-              <span className="hidden md:inline">{t("Herramientas")}</span>
+              <span className="hidden lg:inline">{t("Herramientas")}</span>
               <ChevronDown size={14} className={`transition-transform ${menuBackup ? "rotate-180" : ""}`} />
             </button>
             {menuBackup && (
@@ -2694,7 +2707,38 @@ function ExploradorInterno({
                   tabIndex={-1}
                   type="button"
                 />
-                <div className="absolute right-0 top-full z-20 mt-2 w-64 overflow-hidden rounded-lg border border-[#D6D3D1]/70 bg-white py-1 shadow-xl" role="menu">
+                <div className="absolute right-0 top-full z-20 mt-2 max-h-[calc(100dvh-9rem)] w-64 overflow-y-auto overscroll-contain rounded-lg border border-[#D6D3D1]/70 bg-white py-1 shadow-xl" role="menu">
+                  <div className="border-b border-[#D6D3D1]/50 pb-1 sm:hidden">
+                    <button
+                      className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F4F1EA]"
+                      onClick={() => fijarOscuro(!oscuro)}
+                      role="menuitem"
+                      type="button"
+                    >
+                      {oscuro ? <Sun size={15} className="text-[#14362B]" /> : <Moon size={15} className="text-[#14362B]" />} {oscuro ? t("Modo Claro") : t("Sala Oscura")}
+                    </button>
+                    <button
+                      className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F4F1EA]"
+                      onClick={() => setIdioma(idioma === "es" ? "en" : "es")}
+                      role="menuitem"
+                      type="button"
+                    >
+                      <Globe size={15} className="text-[#14362B]" /> {idioma === "es" ? "English" : "Español"}
+                    </button>
+                    {puedeGestionar && !vistaCliente && proyectoActivoId !== "todos" && (
+                      <button
+                        className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F4F1EA]"
+                        onClick={() => {
+                          setMenuBackup(false);
+                          setInvitacionAbierta({ id: proyectoActivoId, vista: "gestion" });
+                        }}
+                        role="menuitem"
+                        type="button"
+                      >
+                        <UserPlus size={15} className="text-[#14362B]" /> {t("Invitar equipo al proyecto")}
+                      </button>
+                    )}
+                  </div>
                   <p className="px-3 pb-1 pt-2 text-[9px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">{t("Producción")}</p>
                   {!vistaCliente && (
                     <>
@@ -2833,7 +2877,7 @@ function ExploradorInterno({
             return (
               <div
                 aria-live="polite"
-                className={`h-10 shrink-0 items-center gap-2 rounded-full border pl-3 pr-1.5 text-[11px] font-semibold transition-colors ${usuario ? "hidden md:flex" : "hidden"} ${
+                className={`h-10 shrink-0 items-center gap-2 rounded-full border pl-3 pr-1.5 text-[11px] font-semibold transition-colors ${usuario ? "hidden lg:flex" : "hidden"} ${
                   local
                     ? "border-[#EBD3AE] bg-[#FBF3E6] text-[#7A4E14]"
                     : sincronizacion.estado === "conectado" && !trabajando
@@ -2847,7 +2891,7 @@ function ExploradorInterno({
                   aria-hidden="true"
                   className={`size-2 shrink-0 rounded-full ${local ? "bg-[#D99A2B]" : trabajando ? "animate-pulse bg-[#6FA284]" : "bg-[#2F8F5B]"}`}
                 />
-                <span className="hidden whitespace-nowrap xl:inline">{etiqueta}</span>
+                <span className="hidden whitespace-nowrap min-[1700px]:inline">{etiqueta}</span>
                 {supabaseConfigurado && (
                   <button
                     aria-label={t("Resincronizar")}
@@ -2870,21 +2914,21 @@ function ExploradorInterno({
               title={t("Modo Offline · Guardando en local")}
             >
               <WifiOff aria-hidden="true" size={15} />
-              <span className="hidden xl:inline">{t("Modo Offline · Guardando en local")}</span>
+              <span className="hidden min-[1700px]:inline">{t("Modo Offline · Guardando en local")}</span>
             </span>
           )}
           <button
             aria-label={oscuro ? t("Activar modo claro") : t("Activar modo nocturno")}
             aria-pressed={oscuro}
-            className="flex h-10 min-w-10 shrink-0 items-center justify-center gap-2 rounded-full border border-[#D6D3D1]/70 bg-white px-2.5 text-[#14362B] transition-all duration-200 hover:bg-[#F4F1EA]"
+            className="hidden h-10 min-w-10 shrink-0 items-center justify-center gap-2 rounded-full sm:flex border border-[#D6D3D1]/70 bg-white px-2.5 text-[#14362B] transition-all duration-200 hover:bg-[#F4F1EA]"
             onClick={() => fijarOscuro(!oscuro)}
             title={oscuro ? t("Activar modo claro") : t("Activar modo nocturno")}
             type="button"
           >
             {oscuro ? <Sun size={17} /> : <Moon size={17} />}
-            <span className="hidden whitespace-nowrap text-xs font-semibold xl:inline">{oscuro ? t("Modo Claro") : t("Sala Oscura")}</span>
+            <span className="hidden whitespace-nowrap text-xs font-semibold min-[1700px]:inline">{oscuro ? t("Modo Claro") : t("Sala Oscura")}</span>
           </button>
-          <div aria-label={t("Idioma")} className="flex h-10 items-center rounded-full border border-[#D6D3D1]/70 bg-white p-0.5" role="group">
+          <div aria-label={t("Idioma")} className="hidden h-10 items-center rounded-full border border-[#D6D3D1]/70 bg-white p-0.5 sm:flex" role="group">
             {(["es", "en"] as const).map((codigo) => (
               <button
                 aria-pressed={idioma === codigo}
@@ -2901,7 +2945,7 @@ function ExploradorInterno({
             ))}
           </div>
           {usuario && (
-            <div className="hidden min-w-0 border-l border-[#D6D3D1]/70 pl-3 text-right 2xl:block">
+            <div className="hidden min-w-0 border-l border-[#D6D3D1]/70 pl-3 text-right min-[1850px]:block">
               <p className="max-w-[140px] truncate text-xs font-semibold text-[#2B2F2A]">{usuario.nombre}</p>
               <p className="text-[10px] text-[#8C8A82]">{nombreRol(usuario.rol)}</p>
             </div>
@@ -2920,8 +2964,9 @@ function ExploradorInterno({
               <LogOut size={15} />
             </button>
           ) : (
-            <Link className="flex h-10 items-center rounded-md border border-[#D6D3D1]/70 px-3 text-xs font-medium text-[#5E5C55] hover:bg-[#F4F1EA]" href="/login">
-              {t("Iniciar sesión")}
+            <Link aria-label={t("Iniciar sesión")} className="flex h-10 items-center rounded-md border border-[#D6D3D1]/70 px-2.5 text-xs font-medium text-[#5E5C55] hover:bg-[#F4F1EA] sm:px-3" href="/login">
+              <LogIn aria-hidden="true" className="sm:hidden" size={15} />
+              <span className="hidden sm:inline">{t("Iniciar sesión")}</span>
             </Link>
           )}
         </div>
@@ -2998,6 +3043,15 @@ function ExploradorInterno({
                 </span>
                 <SelectorVista className="ml-2 hidden self-center md:flex" onChange={fijarVista} vista={vista} />
               </div>
+              {puedeGestionar && (
+                <button
+                  className="hidden h-8 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#14362B]/25 bg-white px-3.5 text-[11px] font-semibold text-[#14362B] transition-colors hover:bg-[#F4F1EA] md:flex"
+                  onClick={() => setCapturaRapida(true)}
+                  type="button"
+                >
+                  <Camera aria-hidden="true" size={13} /> {t("Captura rápida")}
+                </button>
+              )}
               {(() => {
                 // En Mesa de Luz y Comparador, si hay marcadas se exportan solo esas.
                 const soloMarcadas = (vista === "galeria" || vista === "comparador") && localizacionesSeleccionadas.length > 0;
@@ -4907,8 +4961,8 @@ function ExploradorInterno({
             onClick={() => setCapturaRapida(true)}
             type="button"
           >
-            <Plus size={26} strokeWidth={2.4} />
-            <span className="text-[11px] font-bold leading-none">{t("Captura Rápida")}</span>
+            <Camera size={26} strokeWidth={2.2} />
+            <span className="text-[11px] font-bold leading-none">{t("Captura rápida")}</span>
           </button>
         )}
 
@@ -4962,7 +5016,7 @@ function ExploradorInterno({
           onCerrar={() => setCapturaRapida(false)}
           onGuardar={(resultado) => void guardarFormulario(resultado, { rapido: true })}
           proyectoId={proyectoActivoId === "todos" ? null : proyectoActivoId}
-          proyectoNombre={proyectos.find((proyecto) => proyecto.id === proyectoActivoId)?.nombre ?? null}
+          proyectos={proyectos}
         />
       )}
 
@@ -5032,6 +5086,7 @@ function ExploradorInterno({
                 icono: <Plus size={16} />,
                 ejecutar: () => setModalNuevaLocalizacion(true),
               },
+              puedeGestionar && { id: "captura", etiqueta: t("Captura rápida"), claves: "foto calle gps scouting movil", icono: <Camera size={16} />, ejecutar: () => setCapturaRapida(true) },
               { id: "mesa", etiqueta: t("Abrir Mesa de Luz"), claves: "galeria grid fotos", icono: <Film size={16} />, ejecutar: () => fijarVista("galeria") },
               { id: "comparador", etiqueta: t("Abrir Comparador"), claves: "comparar cara a cara", icono: <SlidersHorizontal size={16} />, ejecutar: () => fijarVista("comparador") },
               { id: "jornada", etiqueta: t("Abrir Hoja de Jornada"), claves: "franjas horarias scouting dia parte", icono: <CalendarClock size={16} />, ejecutar: () => fijarVista("jornada") },
