@@ -133,3 +133,39 @@ export function resumenPresupuesto(filasBase: FilaPresupuesto[], objetivo: numbe
 
 /** Estados incluidos por defecto en el cuadro de mando: aprobadas, contratadas y en gestión. */
 export const ESTADOS_PRESUPUESTO = ["APROBADA", "CONTRATADA", "PENDIENTE"] as const;
+
+export interface Compromiso {
+  /** Alquileres de localizaciones aprobadas o contratadas. */
+  comprometido: number;
+  /** Alquileres de propuestas y localizaciones en trámite. */
+  negociacion: number;
+  aprobadas: number;
+  enNegociacion: number;
+  /** Sin tarifa por jornada ni de montaje. */
+  sinTarifa: number;
+  /** Solo con tarifa por hora o bloque: no se puede sumar sin saber cuántas. */
+  porHoraOBloque: number;
+}
+
+/** Suma las tarifas registradas (tarifa × jornadas, igual que el panel; sin tasas municipales). */
+export function resumenCompromiso(entradas: readonly EntradaPresupuesto[], gestion: Record<string, (GestionPresupuesto & { tarifaOtra?: string }) | undefined>): Compromiso {
+  const total: Compromiso = { comprometido: 0, negociacion: 0, aprobadas: 0, enNegociacion: 0, sinTarifa: 0, porHoraOBloque: 0 };
+  for (const entrada of entradas) {
+    const aprobada = entrada.estado === "APROBADA" || entrada.estado === "CONTRATADA";
+    if (!aprobada && entrada.estado !== "PENDIENTE" && entrada.estado !== "PROPUESTA") continue;
+    const g = gestion[entrada.id];
+    const fila = calcularFila(entrada, g);
+    if (aprobada) {
+      total.aprobadas += 1;
+      total.comprometido += fila.alquiler;
+    } else {
+      total.enNegociacion += 1;
+      total.negociacion += fila.alquiler;
+    }
+    if (fila.tarifaRodaje === null && fila.tarifaMontaje === null) {
+      if (parseImporte(g?.tarifaOtra) !== null) total.porHoraOBloque += 1;
+      else total.sinTarifa += 1;
+    }
+  }
+  return total;
+}

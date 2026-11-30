@@ -1468,3 +1468,45 @@ body {
     z-index: 3;
   }
 }
+
+/* ---------- Barra de presupuesto de localizaciones ---------- */
+.barra-presupuesto {
+  position: relative;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #ece9e1;
+}
+
+.barra-presupuesto span {
+  position: absolute;
+  inset: 0 auto 0 0;
+}
+
+.barra-presupuesto-negociacion {
+  background: repeating-linear-gradient(135deg, #c9b79a 0 3px, #e4dac8 3px 6px);
+}
+
+.barra-presupuesto-comprometido {
+  background: #1b3b2b;
+}
+
+.barra-presupuesto-excedido {
+  background: #a24e32;
+}
+
+:root[data-theme="dark"] .barra-presupuesto {
+  background: #262321;
+}
+
+:root[data-theme="dark"] .barra-presupuesto-negociacion {
+  background: repeating-linear-gradient(135deg, #6e5a38 0 3px, #3d3426 3px 6px);
+}
+
+:root[data-theme="dark"] .barra-presupuesto-comprometido {
+  background: #2a8f68;
+}
+
+:root[data-theme="dark"] .barra-presupuesto-excedido {
+  background: #c4603f;
+}

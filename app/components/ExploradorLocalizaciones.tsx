@@ -61,9 +61,10 @@ import SetPlotter, { SetPlotterImpresion } from "./SetPlotter";
 import VentanaMeteo from "./VentanaMeteo";
 import PanelControlProyecto, { FechaPrevistaRodaje } from "./PanelControlProyecto";
 import { CLASE_ESTADO_PLAZO, ETIQUETA_ESTADO_PLAZO, calcularPlazo, fechaMadridIso, motivoPlazo } from "@/lib/plazos-tramitacion";
-import type { EntradaPresupuesto } from "@/lib/presupuesto-proyecto";
+import { resumenCompromiso, type EntradaPresupuesto } from "@/lib/presupuesto-proyecto";
 import { leerPlanta } from "@/lib/set-plotter";
 import {
+  FileSpreadsheet,
   Link2,
   ArrowUpRight,
   Building2,
@@ -124,6 +125,12 @@ import PaletaComandos, { type AccionPaleta } from "./PaletaComandos";
 import RadarLuz, { type PuntoRadar } from "./RadarLuz";
 import CapsulaLuzSolar from "./CapsulaLuzSolar";
 import PlanJornada from "./PlanJornada";
+import BarraPresupuesto from "./BarraPresupuesto";
+import { detectarZbedep } from "@/lib/zbedep";
+import ImportarListado, { type FilaLista } from "./ImportarListado";
+import { decodificarTexto, descargarArchivo, generarCsv, nombreDeArchivo } from "@/lib/csv";
+import { recortarAlmacen } from "@/lib/respaldo";
+import { tablaDeLocalizaciones } from "@/lib/tabla-localizaciones";
 import { documentoDePlan, fusionarPlanes, leerPlan, leerPlanes, mismoPlan, planDesdeHojaAntigua, planVacio, type LocalizacionJornada, type PlanProyecto } from "@/lib/jornada";
 import { ORIENTACIONES, orientacionEstimada, type Orientacion } from "@/lib/luz-solar";
 import GeneradorDocumentosRodaje, { type PestanaGenerador } from "./GeneradorDocumentosRodaje";
@@ -146,8 +153,7 @@ import PlanificadorRuta from "./PlanificadorRuta";
 import ModalFormularioLocalizacion, {
   comprimirImagen,
   esPlaceholder,
-  type ResultadoFormularioLocalizacion,
-} from "./ModalFormularioLocalizacion";
+  type ResultadoFormularioLocalizacion, placeholderCategoria } from "./ModalFormularioLocalizacion";
 import { guardarAsignacionProyecto } from "../actions/proyectos";
 import GaleriaFotosLocalizacion from "./GaleriaFotosLocalizacion";
 import GestorFotos from "./GestorFotos";
@@ -674,6 +680,8 @@ function ExploradorInterno({
   const [estadoSyncInvitacion, setEstadoSyncInvitacion] = useState<string | null>(null);
   const [modalCalculadora, setModalCalculadora] = useState(false);
   const [modalPanelProyecto, setModalPanelProyecto] = useState(false);
+  const [importandoListado, setImportandoListado] = useState(false);
+  const [exportando, setExportando] = useState(false);
   const [capturaRapida, setCapturaRapida] = useState(false);
   const { vista: vistaElegida, fijarVista } = useVistaPantalla();
   const vista = vistaCliente && vistaElegida === "tablero" ? "dividida" : vistaElegida;
@@ -982,46 +990,99 @@ function ExploradorInterno({
     if (manual) setNotificacion(supabaseConfigurado ? "Nota guardada y sincronizada." : "Nota guardada en este dispositivo.");
   };
 
-  const exportarCopia = () => {
-    const datos: AlmacenLocal = {
-      proyectos: proyectosLocales,
-      asignaciones: asignacionesLocales,
-      ediciones: edicionesLocales,
-      gestion: gestionLocal,
-      estados: estadosLocales,
-      notas: notasJefatura,
-      nuevas: localizacionesNuevas,
-      seleccion: localizacionesSeleccionadas,
-      presupuestos: presupuestosPrevistos,
-      invitaciones: invitacionesLocales,
-      epocas: epocasProyecto,
-      rutas,
-      referencias,
-    };
-    const contenido = JSON.stringify({ app: "locamad", version: 1, exportadoEn: new Date().toISOString(), datos }, null, 2);
-    const url = URL.createObjectURL(new Blob([contenido], { type: "application/json" }));
-    const enlace = document.createElement("a");
-    enlace.href = url;
-    enlace.download = `locamad-copia-${new Date().toISOString().slice(0, 10)}.json`;
-    enlace.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  // Respaldo del proyecto activo (o de todo): mismo formato que «Restaurar respaldo» sabe leer.
+  const exportarRespaldo = async () => {
+    if (!puedeGestionarReal) return;
     setMenuBackup(false);
-    setNotificacion("Copia de seguridad exportada con éxito.");
+    setExportando(true);
+    try {
+      const todos = proyectoActivoId === "todos";
+      const delProyecto = localizacionesCatalogo.filter(
+        (localizacion) => todos || localizacion.asignaciones.some((asignacion) => asignacion.proyectoId === proyectoActivoId),
+      );
+      // Las jornadas preparadas en otros dispositivos pueden no haberse traído todavía.
+      const planes = { ...rutas };
+      let jornadasSinComprobar = false;
+      if (supabaseConfigurado && usuario) {
+        const claves = todos ? [...new Set(["todos", ...proyectos.map((proyecto) => proyecto.id), ...Object.keys(rutas)])] : [proyectoActivoId];
+        for (const clave of claves) {
+          try {
+            const respuesta = await fetch(`/api/supabase/jornadas?proyecto=${encodeURIComponent(clave)}`, { cache: "no-store", signal: AbortSignal.timeout(10000) });
+            const cuerpo = (await respuesta.json()) as { ok?: boolean; plan?: unknown };
+            if (!respuesta.ok || !cuerpo.ok) throw new Error("sin jornadas");
+            if (cuerpo.plan) planes[clave] = fusionarPlanes(planes[clave] ?? planVacio(), leerPlan(cuerpo.plan));
+          } catch {
+            jornadasSinComprobar = true;
+            break;
+          }
+        }
+      }
+      const almacen: AlmacenLocal = {
+        proyectos: proyectosLocales,
+        asignaciones: asignacionesLocales,
+        ediciones: edicionesLocales,
+        gestion: gestionLocal,
+        estados: estadosLocales,
+        notas: notasJefatura,
+        nuevas: localizacionesNuevas,
+        seleccion: localizacionesSeleccionadas,
+        presupuestos: presupuestosPrevistos,
+        invitaciones: invitacionesLocales,
+        epocas: epocasProyecto,
+        rutas: planes,
+        referencias,
+      };
+      const fichas = delProyecto.map((localizacion) => ({ ...localizacion, estado: estadoActual(localizacion) }));
+      const datos = recortarAlmacen(almacen, fichas, todos ? null : proyectoActivoId);
+      const proyecto = todos ? null : (proyectos.find((candidato) => candidato.id === proyectoActivoId) ?? null);
+      const contenido = {
+        app: "locamad",
+        version: 1,
+        exportadoEn: new Date().toISOString(),
+        alcance: proyecto?.nombre ?? "Todos los proyectos",
+        proyecto: proyecto ? { ...proyecto, presupuestoMaximo: presupuestosPrevistos[proyecto.id] ?? null } : null,
+        resumen: { localizaciones: fichas.length, jornadas: Object.values(datos.rutas).reduce((suma, plan) => suma + plan.jornadas.length, 0) },
+        datos,
+      };
+      descargarArchivo(
+        `locamad-respaldo-${nombreDeArchivo(proyecto?.nombre ?? "todos") || "proyecto"}-${fechaMadridIso()}.json`,
+        JSON.stringify(contenido, null, 2),
+        "application/json",
+      );
+      setNotificacion(
+        jornadasSinComprobar
+          ? "Respaldo descargado. No se pudieron comprobar las jornadas en Supabase: incluye las de este dispositivo."
+          : `Respaldo descargado: ${fichas.length} ${fichas.length === 1 ? "localización" : "localizaciones"}.`,
+      );
+    } finally {
+      setExportando(false);
+    }
   };
 
   const importarCopia = async (archivo: File) => {
     setMenuBackup(false);
+    if (!puedeGestionarReal) return;
     try {
-      const datos = leerAlmacen(JSON.parse(await archivo.text()));
+      const bruto = JSON.parse(decodificarTexto(await archivo.arrayBuffer())) as { alcance?: unknown; exportadoEn?: unknown };
+      const datos = leerAlmacen(bruto);
       if (Object.keys(datos).length === 0) {
         setNotificacion("El archivo no parece una copia de LocaMad.");
         return;
       }
-      if (!window.confirm("Se fusionará la copia con tus datos actuales (lo importado prevalece si hay conflictos). ¿Continuar?")) {
+      // Las fichas que siguen en la base principal no se duplican como altas locales.
+      if (datos.nuevas) datos.nuevas = datos.nuevas.filter((nueva) => !localizaciones.some((localizacion) => localizacion.id === nueva.id));
+      delete datos.seleccion;
+      const origen = [
+        typeof bruto.alcance === "string" ? `de «${bruto.alcance}»` : null,
+        typeof bruto.exportadoEn === "string" ? `del ${bruto.exportadoEn.slice(0, 10).split("-").reverse().join("/")}` : null,
+      ]
+        .filter(Boolean)
+        .join(" ");
+      if (!window.confirm(`Se fusionará el respaldo ${origen} con tus datos actuales (lo importado prevalece si hay conflictos). ¿Continuar?`)) {
         return;
       }
       fusionarAlmacen(datos);
-      setNotificacion("Copia importada y fusionada con tus datos.");
+      setNotificacion("Respaldo restaurado y fusionado con tus datos.");
     } catch {
       setNotificacion("No se pudo leer el archivo: no es un JSON válido.");
     }
@@ -1938,6 +1999,7 @@ function ExploradorInterno({
       const hayModalEncima =
         modalRuta ||
         modalPanelProyecto ||
+        importandoListado ||
         capturaRapida ||
         modalNuevaLocalizacion ||
         modalNuevoProyecto ||
@@ -1973,6 +2035,7 @@ function ExploradorInterno({
     modalNuevaLocalizacion,
     modalNuevoProyecto,
     modalPanelProyecto,
+    importandoListado,
     modalRuta,
     paletaAbierta,
     radarAbierto,
@@ -2010,6 +2073,131 @@ function ExploradorInterno({
       notasProduccion: null,
       proyecto: { id: proyecto.id, nombre: proyecto.nombre, tipo: proyecto.tipo },
     };
+  };
+
+  /** Alta de una localización: en la base de datos y, si no es posible, solo en este navegador. */
+  const darDeAlta = async (
+    datos: ResultadoFormularioLocalizacion["datos"],
+    gestion: Partial<GestionLocalizacion>,
+    estado: string,
+    proyectoId: string | null,
+    notas: string,
+  ) => {
+    let creada: Localizacion | null = null;
+    try {
+      const respuesta = await fetch("/api/localizaciones", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          nombre: datos.nombre,
+          direccion: datos.direccion,
+          municipio: datos.municipio,
+          distritoBarrio: datos.distritoBarrio,
+          tipoEspacio: datos.tipoEspacio,
+          estilo: datos.estilo,
+          latitud: datos.latitud,
+          longitud: datos.longitud,
+          potenciaElectricaKw: datos.potenciaElectricaKw,
+          galiboCamionesM: datos.galiboCamionesM,
+          espacioBaseProd: datos.espacioBaseProd,
+          tomaAgua: datos.tomaAgua,
+          esZbedepCentro: datos.esZbedepCentro,
+          estado,
+        }),
+        // En la calle, una red lenta no debe dejar el alta esperando indefinidamente.
+        signal: AbortSignal.timeout(25000),
+      });
+      const cuerpo = (await respuesta.json()) as { localizacion?: Localizacion };
+      if (respuesta.ok && cuerpo.localizacion) creada = cuerpo.localizacion;
+    } catch {
+      creada = null;
+    }
+
+    const enServidor = creada !== null;
+    const id = creada?.id ?? `local-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    const proyectoLocal = Boolean(proyectoId?.startsWith("local-proj"));
+    // La fila que va a Supabase lleva el proyecto desde el primer envío (project_id no se reenvía después).
+    const asignacion = proyectoId && !proyectoLocal ? asignacionLocal(id, proyectoId) : null;
+    const localizacion: Localizacion = creada ? { ...creada, asignaciones: asignacion ? [asignacion] : creada.asignaciones } : {
+      id,
+      ...datos,
+      titularidad: "Por confirmar",
+      aseosDisponibles: false,
+      metrosLineales: null,
+      desgloseVehiculos: null,
+      tipoEstacionamiento: null,
+      afeccionTrafico: null,
+      notasPermisos: null,
+      nivelRuidoDb: null,
+      orientacionLuz: null,
+      esZbe: datos.esZbedepCentro,
+      aparcamientoSer: "LIBRE",
+      asignaciones: asignacion ? [asignacion] : [],
+      valoracion: 0,
+      estado,
+      contactos: [],
+      permisos: [],
+    };
+
+    setLocalizacionesNuevas((actuales) => [localizacion, ...actuales.filter((item) => item.id !== id)]);
+    setEdicionesLocales((actuales) => ({ ...actuales, [id]: datos }));
+    setGestionLocal((actuales) => ({ ...actuales, [id]: gestion }));
+    if (notas.trim()) setNotasJefatura((actuales) => ({ ...actuales, [id]: notas }));
+    if (!enServidor) setEstadosLocales((actuales) => ({ ...actuales, [id]: estado }));
+
+    let sinAsignar = false;
+    if (proyectoId && proyectoLocal) {
+      setAsignacionesLocales((anteriores) => ({ ...anteriores, [id]: [proyectoId] }));
+    } else if (enServidor && proyectoId) {
+      sinAsignar = !(await asignarProyectoEnServidor(id, proyectoId).catch(() => false));
+    }
+    return { id, enServidor, sinAsignar };
+  };
+
+  const importarFilas = async (filas: FilaLista[], progreso: (hechas: number) => void) => {
+    if (!puedeGestionar || proyectoActivoId === "todos") return;
+    let enServidor = 0;
+    let sinAsignar = 0;
+    for (const [indice, fila] of filas.entries()) {
+      const tipoEspacio = fila.categoria.trim() || "Localización";
+      const alta = await darDeAlta(
+        {
+          nombre: fila.nombre.trim(),
+          tipoEspacio,
+          estilo: null,
+          direccion: fila.direccion.trim() || `${fila.latitud}, ${fila.longitud}`,
+          municipio: fila.municipio.trim() || "Madrid",
+          distritoBarrio: fila.distrito.trim() || null,
+          latitud: fila.latitud,
+          longitud: fila.longitud,
+          potenciaElectricaKw: fila.potenciaKw,
+          galiboCamionesM: fila.galiboM,
+          espacioBaseProd: false,
+          tomaAgua: false,
+          esZbedepCentro: detectarZbedep({ latitud: fila.latitud, longitud: fila.longitud, direccion: fila.direccion, distritoBarrio: fila.distrito, municipio: fila.municipio }),
+          fotos: [placeholderCategoria(tipoEspacio)],
+        },
+        {
+          ...(fila.contacto ? { contacto: fila.contacto } : {}),
+          ...(fila.telefono ? { telefono: fila.telefono } : {}),
+          ...(fila.email ? { email: fila.email } : {}),
+          ...(fila.tarifaRodaje ? { tarifaRodaje: fila.tarifaRodaje } : {}),
+          ...(fila.tarifaMontaje ? { tarifaMontaje: fila.tarifaMontaje } : {}),
+          estimado: true,
+        },
+        fila.estado,
+        proyectoActivoId,
+        fila.notas,
+      );
+      if (alta.enServidor) enServidor += 1;
+      if (alta.sinAsignar) sinAsignar += 1;
+      progreso(indice + 1);
+    }
+    const soloLocales = filas.length - enServidor;
+    setNotificacion(
+      `${filas.length} ${filas.length === 1 ? "localización importada" : "localizaciones importadas"}.${soloLocales > 0 ? ` ${soloLocales} solo en este navegador (sin respuesta del servidor).` : ""}${sinAsignar > 0 ? ` ${sinAsignar} sin asignar al proyecto.` : ""}`,
+    );
+    if (enServidor > 0) router.refresh();
   };
 
   const guardarFormulario = async (resultado: ResultadoFormularioLocalizacion, opciones?: { rapido?: boolean }) => {
@@ -2060,77 +2248,11 @@ function ExploradorInterno({
         return;
       }
 
-      // Alta: se intenta guardar en la base de datos; si no es posible, queda solo en este navegador.
-      let creada: Localizacion | null = null;
-      try {
-        const respuesta = await fetch("/api/localizaciones", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            nombre: datos.nombre,
-            direccion: datos.direccion,
-            municipio: datos.municipio,
-            distritoBarrio: datos.distritoBarrio,
-            tipoEspacio: datos.tipoEspacio,
-            estilo: datos.estilo,
-            latitud: datos.latitud,
-            longitud: datos.longitud,
-            potenciaElectricaKw: datos.potenciaElectricaKw,
-            galiboCamionesM: datos.galiboCamionesM,
-            espacioBaseProd: datos.espacioBaseProd,
-            tomaAgua: datos.tomaAgua,
-            esZbedepCentro: datos.esZbedepCentro,
-            estado,
-          }),
-          // En la calle, una red lenta no debe dejar el alta esperando indefinidamente.
-          signal: AbortSignal.timeout(25000),
-        });
-        const cuerpo = (await respuesta.json()) as { localizacion?: Localizacion };
-        if (respuesta.ok && cuerpo.localizacion) creada = cuerpo.localizacion;
-      } catch {
-        creada = null;
-      }
-
-      const enServidor = creada !== null;
-      const id = creada?.id ?? `local-${Date.now().toString(36)}`;
-      const proyectoLocal = Boolean(proyectoId?.startsWith("local-proj"));
-      // La fila que va a Supabase lleva el proyecto desde el primer envío (project_id no se reenvía después).
-      const asignacion = proyectoId && !proyectoLocal ? asignacionLocal(id, proyectoId) : null;
-      const localizacion: Localizacion = creada ? { ...creada, asignaciones: asignacion ? [asignacion] : creada.asignaciones } : {
-        id,
-        ...datos,
-        titularidad: "Por confirmar",
-        aseosDisponibles: false,
-        metrosLineales: null,
-        desgloseVehiculos: null,
-        tipoEstacionamiento: null,
-        afeccionTrafico: null,
-        notasPermisos: null,
-        nivelRuidoDb: null,
-        orientacionLuz: null,
-        esZbe: datos.esZbedepCentro,
-        aparcamientoSer: "LIBRE",
-        asignaciones: asignacion ? [asignacion] : [],
-        valoracion: 0,
-        estado,
-        contactos: [],
-        permisos: [],
-      };
-
-      setLocalizacionesNuevas((actuales) => [localizacion, ...actuales.filter((item) => item.id !== id)]);
-      setEdicionesLocales((actuales) => ({ ...actuales, [id]: datos }));
-      setGestionLocal((actuales) => ({ ...actuales, [id]: gestion }));
-      if (notas.trim()) setNotasJefatura((actuales) => ({ ...actuales, [id]: notas }));
-      if (!enServidor) setEstadosLocales((actuales) => ({ ...actuales, [id]: estado }));
-
+      const { id, enServidor, sinAsignar } = await darDeAlta(datos, gestion, estado, proyectoId, notas);
       let aviso = enServidor
         ? "Localización creada y guardada en el catálogo."
         : "Localización guardada solo en este navegador (no se pudo guardar en el servidor).";
-      if (proyectoId && proyectoLocal) {
-        setAsignacionesLocales((anteriores) => ({ ...anteriores, [id]: [proyectoId] }));
-      } else if (enServidor && proyectoId && !(await asignarProyectoEnServidor(id, proyectoId))) {
-        aviso = "Localización creada, pero no se pudo asignar el proyecto.";
-      }
+      if (sinAsignar) aviso = "Localización creada, pero no se pudo asignar el proyecto.";
 
       if (opciones?.rapido) {
         // Captura en calle: se cierra el formulario exprés y se avisa, sin abrir la ficha ni cambiar filtros.
@@ -2176,6 +2298,15 @@ function ExploradorInterno({
       jornadasAsignadas: asignacion?.diasRodajeEstimados ?? null,
     };
   };
+
+  /** Presupuesto máximo del proyecto activo (el mismo «previsto» del panel de Permisos y Presupuesto). */
+  const fijarPresupuesto = (valor: number | null) =>
+    setPresupuestosPrevistos((actuales) => {
+      const siguientes = { ...actuales };
+      if (valor === null) delete siguientes[proyectoActivoId];
+      else siguientes[proyectoActivoId] = valor;
+      return siguientes;
+    });
 
   const cambiarEstado = async (localizacion: Localizacion, nuevoEstado: string) => {
     const anterior = estadoActual(localizacion);
@@ -2377,7 +2508,9 @@ function ExploradorInterno({
         : "border-[#D6D3D1]/70 bg-white text-[#4A4842] hover:border-[#14362B]/40"
     }`;
 
+  // Tabla operativa: las marcadas o, sin marcas, las que muestra el listado.
   const descargarCsv = () => {
+    if (!puedeGestionarReal) return;
     const porId = new Map(localizacionesCatalogo.map((localizacion) => [localizacion.id, localizacion]));
     const seleccionadas = localizacionesSeleccionadas
       .map((id) => porId.get(id))
@@ -2387,96 +2520,28 @@ function ExploradorInterno({
       setNotificacion("No hay localizaciones para exportar.");
       return;
     }
-
-    const escaparCelda = (valor: string | number | null | undefined) => {
-      let texto = typeof valor === "number" ? String(valor).replace(".", ",") : String(valor ?? "");
-      // Evita que Excel interprete celdas de texto como fórmulas.
-      if (typeof valor === "string" && /^[=+\-@]/.test(texto)) texto = `'${texto}`;
-      return /[;"\r\n]/.test(texto) ? `"${texto.replace(/"/g, '""')}"` : texto;
-    };
-
-    const filas: (string | number | null | undefined)[][] = [
-      [
-        "ID",
-        "Nombre",
-        "Estado",
-        "Orden en Dossier",
-        "Distrito",
-        "Dirección",
-        "Categoría",
-        "ZBEDEP Centro",
-        "Potencia (kW)",
-        "Gálibo (m)",
-        "Base de producción",
-        "Base más cercana",
-        "Distancia a base (km)",
-        "Toma de agua",
-        "Plazo estimado de permisos municipales",
-        "Notas de jefatura",
-        "Tipo SER",
-        "ZBE",
-        "Contacto",
-        "Teléfono",
-        "Estado en proyecto",
-        "Notas de producción",
-        "Grado de verificación",
-        "Scouting técnico",
-      ],
-      ...origen.map((localizacion) => {
+    const tabla = tablaDeLocalizaciones(
+      origen.map((localizacion) => {
         const posicion = localizacionesSeleccionadas.indexOf(localizacion.id);
-        const base = localizacion.espacioBaseProd ? null : basesCercanas.get(localizacion.id);
-        const { antelacionDias } = calcularTramitacionMunicipal(localizacion);
-        const asignacion =
-          proyectoActivoId === "todos"
-            ? undefined
-            : localizacion.asignaciones.find((item) => item.proyectoId === proyectoActivoId);
-        return [
-          `LOC-${String(localizacionesCatalogo.indexOf(localizacion) + 1).padStart(3, "0")}`,
-          localizacion.nombre,
-          estadoLabel[estadoActual(localizacion)] ?? estadoActual(localizacion),
-          posicion >= 0 ? posicion + 1 : "",
-          localizacion.distritoBarrio || localizacion.municipio,
-          localizacion.direccion,
-          [localizacion.tipoEspacio, localizacion.estilo].filter(Boolean).join(" · "),
-          localizacion.esZbedepCentro ? t("Sí") : "No",
-          localizacion.potenciaElectricaKw,
-          localizacion.galiboCamionesM,
-          localizacion.espacioBaseProd ? t("Sí") : "No",
-          localizacion.espacioBaseProd ? "Base propia" : base?.nombre ?? "Sin base en catálogo",
-          base ? base.km.toFixed(1).replace(".", ",") : "",
-          localizacion.tomaAgua ? t("Sí") : "No",
-          antelacionDias > 0 ? `${antelacionDias} días hábiles` : "Sin plazo obligatorio",
-          notasJefatura[localizacion.id] ?? "",
-          localizacion.aparcamientoSer === "LIBRE"
-            ? "No SER"
-            : aparcamientoLabel[localizacion.aparcamientoSer] ?? localizacion.aparcamientoSer,
-          localizacion.esZbe ? t("Sí") : "No",
-          localizacion.contactos.map((contacto) => contacto.nombre).join(", "),
-          localizacion.contactos.map((contacto) => contacto.telefono).filter(Boolean).join(", "),
-          asignacion ? estadoProyectoLabel[asignacion.estadoScouting] ?? asignacion.estadoScouting : "",
-          asignacion?.notasProduccion ?? "",
-          (NIVELES_VERIFICACION.find((nivel) => nivel.id === nivelVerificacion(gestionLocal[localizacion.id]?.verificacion)) ?? NIVELES_VERIFICACION[0]).etiqueta,
-          `${checklistMarcada(gestionLocal[localizacion.id]?.checklist).length}/${CHECKLIST_SCOUTING.length}`,
-        ];
+        return {
+          localizacion,
+          gestion: gestionLocal[localizacion.id] ?? {},
+          estado: estadoActual(localizacion),
+          proyectos: localizacion.asignaciones.map((asignacion) => proyectos.find((p) => p.id === asignacion.proyectoId)?.nombre ?? asignacion.proyecto.nombre),
+          nota: notasJefatura[localizacion.id] ?? "",
+          notasProduccion: localizacion.asignaciones
+            .filter((asignacion) => proyectoActivoId === "todos" || asignacion.proyectoId === proyectoActivoId)
+            .map((asignacion) => asignacion.notasProduccion)
+            .filter(Boolean)
+            .join(" · "),
+          ordenDossier: posicion >= 0 ? posicion + 1 : null,
+          base: localizacion.espacioBaseProd ? null : (basesCercanas.get(localizacion.id) ?? null),
+          plazoDias: calcularTramitacionMunicipal(localizacion).antelacionDias,
+        };
       }),
-    ];
-
-    // BOM UTF-8 + separador ";" para que Excel (es-ES) muestre tildes, eñes y columnas.
-    const contenido = `\uFEFF${filas.map((fila) => fila.map(escaparCelda).join(";")).join("\r\n")}`;
-    const blob = new Blob([contenido], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const enlace = document.createElement("a");
-    const proyecto = proyectos.find((item) => item.id === proyectoActivoId);
-    const nombreArchivo = (proyecto?.nombre ?? "catalogo")
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .replace(/[^a-zA-Z0-9]+/g, "-")
-      .replace(/^-|-$/g, "")
-      .toLowerCase();
-    enlace.href = url;
-    enlace.download = `localizaciones-${nombreArchivo || "catalogo"}-${new Date().toISOString().slice(0, 10)}.csv`;
-    enlace.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    );
+    const proyecto = proyectos.find((candidato) => candidato.id === proyectoActivoId);
+    descargarArchivo(`localizaciones-${nombreDeArchivo(proyecto?.nombre ?? "catalogo") || "catalogo"}-${fechaMadridIso()}.csv`, generarCsv(tabla), "text/csv;charset=utf-8");
   };
 
   const abrirSubidaFoto = (localizacionId: string) => {
@@ -2863,6 +2928,7 @@ function ExploradorInterno({
                   </button>
                   {!vistaCliente && (
                     <>
+                  {puedeGestionarReal && (
                   <button
                     className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F4F1EA]"
                     onClick={() => {
@@ -2874,6 +2940,7 @@ function ExploradorInterno({
                   >
                     <CalendarClock size={15} className="text-[#14362B]" /> {t("Permisos y Presupuesto")}
                   </button>
+                  )}
                   {puedeGestionar && (
                     <button
                       className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F4F1EA]"
@@ -2887,47 +2954,56 @@ function ExploradorInterno({
                       <FolderPlus size={15} className="text-[#14362B]" /> {t("Nuevo proyecto")}
                     </button>
                   )}
-                  <p className="mt-1 border-t border-[#D6D3D1]/50 px-3 pb-1 pt-2.5 text-[9px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">{t("Exportar")}</p>
-                  <button
-                    className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F4F1EA]"
-                    onClick={() => {
-                      setMenuBackup(false);
-                      descargarCsv();
-                    }}
-                    role="menuitem"
-                    title={
-                      localizacionesSeleccionadas.length > 0
-                        ? `Descargar las ${localizacionesSeleccionadas.length} localizaciones seleccionadas`
-                        : `Descargar las ${filtradas.length} localizaciones filtradas`
-                    }
-                    type="button"
-                  >
-                    <Download size={15} className="text-[#14362B]" /> {t("Descargar CSV")}
-                    <span className="ml-auto font-mono text-[10px] text-[#8C8A82]">
-                      {localizacionesSeleccionadas.length > 0 ? localizacionesSeleccionadas.length : filtradas.length}
-                    </span>
-                  </button>
-                  <p className="mt-1 border-t border-[#D6D3D1]/50 px-3 pb-1 pt-2.5 text-[9px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">{t("Datos / Backup JSON")}</p>
-                  <button
-                    className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F4F1EA]"
-                    onClick={exportarCopia}
-                    role="menuitem"
-                    type="button"
-                  >
-                    <Download size={15} className="text-[#14362B]" /> {t("Exportar copia (.json)")}
-                  </button>
-                  {!edicionBloqueada && (
-                    <button
-                      className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F4F1EA]"
-                      onClick={() => {
-                        setMenuBackup(false);
-                        inputImportarRef.current?.click();
-                      }}
-                      role="menuitem"
-                      type="button"
-                    >
-                      <Upload size={15} className="text-[#14362B]" /> {t("Importar copia (.json)")}
-                    </button>
+                  {puedeGestionarReal && (
+                    <>
+                      <p className="mt-1 border-t border-[#D6D3D1]/50 px-3 pb-1 pt-2.5 text-[9px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">{t("Copias de seguridad e importación")}</p>
+                      <button className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F4F1EA] disabled:opacity-50" disabled={exportando} onClick={() => void exportarRespaldo()} role="menuitem" title={t("Proyecto activo: localizaciones, contactos, tarifas, permisos, logística, fotos y jornadas")} type="button">
+                        <Download size={15} className="text-[#14362B]" /> {t("Exportar respaldo completo (JSON)")}
+                      </button>
+                      <button
+                        className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F4F1EA] disabled:opacity-50"
+                        onClick={() => {
+                          setMenuBackup(false);
+                          descargarCsv();
+                        }}
+                        role="menuitem"
+                        title={t(localizacionesSeleccionadas.length > 0 ? "Las localizaciones marcadas" : "Las localizaciones que muestra el listado")}
+                        type="button"
+                      >
+                        <FileSpreadsheet size={15} className="text-[#14362B]" /> {t("Exportar tabla (CSV)")}
+                        <span className="ml-auto font-mono text-[10px] text-[#8C8A82]">
+                          {localizacionesSeleccionadas.length > 0 ? localizacionesSeleccionadas.length : filtradas.length}
+                        </span>
+                      </button>
+                      {puedeGestionar && (
+                        <button
+                          className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F4F1EA] disabled:opacity-50"
+                          disabled={proyectoActivoId === "todos"}
+                          onClick={() => {
+                            setMenuBackup(false);
+                            setImportandoListado(true);
+                          }}
+                          role="menuitem"
+                          type="button"
+                        >
+                          <ListPlus size={15} className="text-[#14362B]" /> {t("Importar desde CSV / listado")}
+                        </button>
+                      )}
+                      {puedeGestionar && proyectoActivoId === "todos" && <p className="px-3 pb-1 text-[10px] text-[#8C8A82]">{t("Para importar, elige primero un proyecto.")}</p>}
+                      {puedeGestionar && (
+                        <button
+                          className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F4F1EA] disabled:opacity-50"
+                          onClick={() => {
+                            setMenuBackup(false);
+                            inputImportarRef.current?.click();
+                          }}
+                          role="menuitem"
+                          type="button"
+                        >
+                          <Upload size={15} className="text-[#14362B]" /> {t("Restaurar respaldo (.json)")}
+                        </button>
+                      )}
+                    </>
                   )}
                   {supabaseConfigurado && (
                     <button
@@ -3484,6 +3560,24 @@ function ExploradorInterno({
               </div>
             )}
           </div>
+
+          {/* Fuera de la cabecera fija: no le quita altura al listado. */}
+          {puedeGestionarReal && !vistaCliente && proyectoActivoId !== "todos" && (
+            <div className="shrink-0 px-4 pt-1 sm:px-5">
+              <BarraPresupuesto
+                compromiso={resumenCompromiso(
+                  localizacionesCatalogo
+                    .filter((localizacion) => localizacion.asignaciones.some((asignacion) => asignacion.proyectoId === proyectoActivoId))
+                    .map(entradaPresupuesto),
+                  gestionLocal,
+                )}
+                key={proyectoActivoId}
+                maximo={presupuestosPrevistos[proyectoActivoId] ?? null}
+                onCambiarMaximo={fijarPresupuesto}
+                onDetalle={() => setModalPanelProyecto(true)}
+              />
+            </div>
+          )}
 
           {vista === "tablero" ? (
             <div className="min-h-[240px] flex-1 overflow-auto px-3 py-3 sm:px-5 md:flex-none md:overflow-visible">
@@ -5322,7 +5416,16 @@ function ExploradorInterno({
         </div>
       )}
 
-      {modalPanelProyecto && (
+      {importandoListado && puedeGestionar && proyectoActivoId !== "todos" && (
+        <ImportarListado
+          catalogo={localizacionesCatalogo}
+          onCerrar={() => setImportandoListado(false)}
+          onImportar={importarFilas}
+          proyecto={proyectos.find((proyecto) => proyecto.id === proyectoActivoId)?.nombre ?? ""}
+        />
+      )}
+
+      {modalPanelProyecto && puedeGestionarReal && (
         <PanelControlProyecto
           entradas={localizacionesCatalogo
             .filter(
@@ -5334,14 +5437,7 @@ function ExploradorInterno({
           nombreProyecto={proyectos.find((proyecto) => proyecto.id === proyectoActivoId)?.nombre ?? null}
           objetivo={presupuestosPrevistos[proyectoActivoId] ?? null}
           onCambiarGestion={actualizarGestion}
-          onCambiarObjetivo={(valor) =>
-            setPresupuestosPrevistos((actuales) => {
-              const siguientes = { ...actuales };
-              if (valor === null) delete siguientes[proyectoActivoId];
-              else siguientes[proyectoActivoId] = valor;
-              return siguientes;
-            })
-          }
+          onCambiarObjetivo={fijarPresupuesto}
           onClose={() => setModalPanelProyecto(false)}
           onNotificar={setNotificacion}
           proyectoId={proyectoActivoId}
@@ -5468,6 +5564,7 @@ function ExploradorInterno({
 
                 {formatoDossier === "tecnico" && (
                   <>
+                    {puedeGestionarReal && (
                     <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-[11px] font-medium text-[#465344]">
                       <input
                         checked={ocultarImportes}
@@ -5477,6 +5574,7 @@ function ExploradorInterno({
                       />
                       {t("Ocultar importes económicos")}
                     </label>
+                    )}
                     <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-[11px] font-medium text-[#465344]">
                       <input
                         checked={incluirChecklist}
@@ -5533,7 +5631,7 @@ function ExploradorInterno({
                     gestion={gestionLocal}
                     notasJefatura={notasJefatura}
                     incluirChecklist={incluirChecklist}
-                    ocultarImportes={ocultarImportes}
+                    ocultarImportes={ocultarImportes || !puedeGestionarReal}
                     proyectoId={proyectoActivoId === "todos" ? null : proyectoActivoId}
                     proyectoNombre={
                       proyectoActivoId === "todos"
