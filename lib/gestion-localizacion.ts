@@ -1,4 +1,5 @@
 import type { PlantaSet } from "./set-plotter";
+import type { PermisoEstado, PermisoTipo, TarifaEstado, TarifaUnidad } from "./propiedad-permisos";
 // Datos de gestión de una localización que solo viven en el navegador (localStorage).
 
 export type NivelSonido = "optimo" | "medio" | "complejo";
@@ -38,6 +39,19 @@ export interface GestionLocalizacion {
   camionesOk?: boolean;
   corrienteDisponible?: boolean;
   silencioControlable?: boolean;
+  // Contacto principal, condiciones y permisos (datos privados; ver lib/propiedad-permisos.ts).
+  contactoRol?: string;
+  email?: string;
+  tarifaUnidad?: TarifaUnidad;
+  tarifaEstado?: TarifaEstado;
+  /** Importe cuando se factura por hora o bloque (la tarifa por jornada sigue en tarifaRodaje). */
+  tarifaOtra?: string;
+  condicionesAcceso?: string;
+  notasNegociacion?: string;
+  permisoTipo?: PermisoTipo | "";
+  permisoEstado?: PermisoEstado | "";
+  permisoFecha?: string;
+  permisoNota?: string;
 }
 
 export const DEPARTAMENTOS_SCOUTING = ["Dirección", "Fotografía", "Arte", "Sonido", "Producción"] as const;

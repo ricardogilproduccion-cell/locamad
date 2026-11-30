@@ -25,6 +25,8 @@ import type { Localizacion, ProyectoCatalogo } from "./ExploradorLocalizaciones"
 import { categoriaFiscalPorDistrito } from "./CalculadoraLogistica";
 import { evaluarNormativaMadrid } from "@/lib/madridNormativa";
 import { useIdioma } from "./IdiomaContexto";
+import { CamposPropiedadPermisos } from "./PropiedadPermisos";
+import { CLAVES_PROPIEDAD } from "@/lib/propiedad-permisos";
 import TarjetaNormativaMadrid from "./TarjetaNormativaMadrid";
 import FotosDesdeInternet, { usePegarImagen } from "./FotosDesdeInternet";
 import { verificarUrlImagen } from "@/lib/fotos-url";
@@ -42,7 +44,6 @@ import {
   OPCIONES_SONIDO,
   SEGUROS_RC,
   clasesTonoSemaforo,
-  parseImporte,
   type AmbitoEspacio,
   type CategoriaFiscal,
   type GestionLocalizacion,
@@ -220,6 +221,7 @@ export default function ModalFormularioLocalizacion({
   catalogo,
   proyectoPorDefecto,
   guardando,
+  ocultarPrivado = false,
   onCancel,
   onSave,
 }: {
@@ -235,6 +237,8 @@ export default function ModalFormularioLocalizacion({
   catalogo: CandidataDuplicado[];
   proyectoPorDefecto?: string | null;
   guardando: boolean;
+  /** Vista cliente: no se muestran ni se tocan contactos, tarifas ni permisos. */
+  ocultarPrivado?: boolean;
   onCancel: () => void;
   onSave: (resultado: ResultadoFormularioLocalizacion) => void;
 }) {
@@ -303,12 +307,9 @@ export default function ModalFormularioLocalizacion({
   const [fotos, setFotos] = useState<string[]>((base?.fotos ?? []).filter((foto) => !esPlaceholder(foto)));
   const [procesandoFotos, setProcesandoFotos] = useState(false);
   const [arrastrando, setArrastrando] = useState(false);
-  const [contacto, setContacto] = useState(gestionInicial.contacto ?? "");
-  const [telefono, setTelefono] = useState(gestionInicial.telefono ?? "");
-  const [tarifaRodaje, setTarifaRodaje] = useState(gestionInicial.tarifaRodaje ?? "");
-  const [tarifaMontaje, setTarifaMontaje] = useState(gestionInicial.tarifaMontaje ?? "");
-  const [seguro, setSeguro] = useState(gestionInicial.seguro ?? SEGUROS_RC[0]);
-  const [horario, setHorario] = useState(gestionInicial.horario ?? "");
+  const [propiedad, setPropiedad] = useState<Partial<GestionLocalizacion>>(() =>
+    Object.fromEntries(CLAVES_PROPIEDAD.filter((clave) => gestionInicial[clave] !== undefined).map((clave) => [clave, gestionInicial[clave]])),
+  );
   const [notas, setNotas] = useState(inicial?.notasJefatura ?? "");
   const [error, setError] = useState("");
   const inputArchivosRef = useRef<HTMLInputElement>(null);
@@ -597,12 +598,7 @@ export default function ModalFormularioLocalizacion({
         fotos: fotos.length > 0 ? fotos : [placeholder],
       },
       gestion: {
-        contacto: contacto.trim(),
-        telefono: telefono.trim(),
-        tarifaRodaje,
-        tarifaMontaje,
-        seguro,
-        horario: horario.trim(),
+        ...(ocultarPrivado ? {} : { contacto: "", telefono: "", tarifaRodaje: "", tarifaMontaje: "", horario: "", seguro: SEGUROS_RC[0], ...propiedad }),
         sonido,
         epoca,
         ambito,
@@ -1080,45 +1076,11 @@ export default function ModalFormularioLocalizacion({
                   </div>
                 </div>
                 <div className="grid content-start grid-cols-2 gap-3">
-                  <label className={`col-span-2 ${etiqueta}`}>
-                    Contacto / Administrador
-                    <input className={`mt-1 ${campo}`} maxLength={200} onChange={(event) => setContacto(event.target.value)} placeholder="Nombre del responsable" value={contacto} />
-                  </label>
-                  <label className={`col-span-2 ${etiqueta}`}>
-                    Teléfono / Email
-                    <input className={`mt-1 ${campo}`} maxLength={200} onChange={(event) => setTelefono(event.target.value)} placeholder="600 000 000 · nombre@correo.es" value={telefono} />
-                  </label>
-                  <label className={etiqueta}>
-                    Tarifa rodaje (€/día)
-                    <input className={`mt-1 ${campo}`} inputMode="decimal" min={0} onChange={(event) => setTarifaRodaje(event.target.value)} step="any" type="number" value={tarifaRodaje} />
-                  </label>
-                  <label className={etiqueta}>
-                    Montaje / desmontaje (€/día)
-                    <div className="mt-1 flex gap-1">
-                      <input className={campo} inputMode="decimal" min={0} onChange={(event) => setTarifaMontaje(event.target.value)} step="any" type="number" value={tarifaMontaje} />
-                      <button
-                        className="shrink-0 border border-[#315d48] px-2 text-[10px] font-semibold text-[#315d48] hover:bg-[#f5f6f3] disabled:opacity-40"
-                        disabled={parseImporte(tarifaRodaje) === null}
-                        onClick={() => {
-                          const rodaje = parseImporte(tarifaRodaje);
-                          if (rodaje !== null) setTarifaMontaje(String(rodaje / 2));
-                        }}
-                        type="button"
-                      >
-                        50%
-                      </button>
+                  {!ocultarPrivado && (
+                    <div className="col-span-2">
+                      <CamposPropiedadPermisos onChange={(cambios) => setPropiedad((actual) => ({ ...actual, ...cambios }))} prefijo="formulario" valor={propiedad} />
                     </div>
-                  </label>
-                  <label className={etiqueta}>
-                    Seguro RC mínimo
-                    <select className={`mt-1 ${campo}`} onChange={(event) => setSeguro(event.target.value)} value={seguro}>
-                      {SEGUROS_RC.map((opcion) => <option key={opcion} value={opcion}>{opcion}</option>)}
-                    </select>
-                  </label>
-                  <label className={etiqueta}>
-                    Horario carga / ruido
-                    <input className={`mt-1 ${campo}`} maxLength={200} onChange={(event) => setHorario(event.target.value)} placeholder="8:00-20:00" value={horario} />
-                  </label>
+                  )}
                   <label className={`col-span-2 ${etiqueta}`}>
                     Notas logísticas de jefatura
                     <textarea

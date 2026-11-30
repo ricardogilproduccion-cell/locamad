@@ -1088,3 +1088,49 @@ body {
   html[data-theme="dark"] .text-stone-500 { color: #9a948a; }
   html[data-theme="dark"] .text-stone-600 { color: #b8b3a8; }
 }
+
+/* Estado de permisos: insignia editorial con fondo propio (misma lectura en claro y en Sala Oscura). */
+.insignia-permiso {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+  padding: 3px 8px;
+  background: #f5f3ee;
+  color: #6b6962;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  line-height: 1.3;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.insignia-permiso-compacta {
+  padding: 1px 5px;
+  font-size: 9px;
+}
+
+.insignia-permiso[data-estado="APROBADO"] {
+  border-color: #6fa284;
+  background: #1b3b2b;
+  color: #f5f3ee;
+}
+
+.insignia-permiso[data-estado="EN_TRAMITE"] {
+  color: #1b3b2b;
+}
+
+.insignia-permiso[data-estado="PENDIENTE"] {
+  color: #7a5521;
+}
+
+.insignia-permiso[data-estado="CONDICIONADO"] {
+  background: #f2e4c4;
+  color: #5e4310;
+}
+
+.insignia-permiso[data-estado="DENEGADO"] {
+  background: #f6e2dd;
+  color: #8f3226;
+}

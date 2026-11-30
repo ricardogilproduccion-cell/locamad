@@ -50,6 +50,8 @@ import { AJUSTES_MESA_INICIALES, BarraControlesMesa, ComparadorCaraACara, FotoCi
 import { CLAVE_FIRMAS_SUPABASE, useSupabaseSync, type RegistroSync } from "./useSupabaseSync";
 import { leerCatalogoPublico, subirFotoDataUrl, supabaseConfigurado } from "@/lib/supabase";
 import { useSyncRemota } from "./useSyncRemota";
+import BloquePropiedadPermisos, { AccionesContacto, InsigniaPermiso, ResumenPermiso } from "./PropiedadPermisos";
+import { permisoEstadoValido } from "@/lib/propiedad-permisos";
 import { datosDesdeFila, esFotoDataUrl, esFotoSincronizable, filaDesdeSupabase, localizacionAFila, localizacionDesdeFila, type FilaLocation } from "@/lib/supabase-mapeo";
 import SunTrack, { SunTrackImpresion } from "./SunTrack";
 import SetPlotter, { SetPlotterImpresion } from "./SetPlotter";
@@ -92,7 +94,6 @@ import {
   Film,
   ListPlus,
   LocateFixed,
-  Mail,
   RefreshCw,
   Star,
   Trash2,
@@ -102,7 +103,6 @@ import {
   Map as MapIcon,
   MapPin,
   Plus,
-  Phone,
   Printer,
   Route,
   Search,
@@ -629,6 +629,7 @@ function ExploradorInterno({
   const [idsAñadidos, setIdsAñadidos] = useState<string[]>([]);
   const [soloZbedep, setSoloZbedep] = useState(false);
   const [soloBase, setSoloBase] = useState(false);
+  const [filtroPermiso, setFiltroPermiso] = useState<"" | "aprobado" | "pendiente">("");
   const [estadosLocales, setEstadosLocales] = useState<Record<string, string>>({});
   const [menuEstadoId, setMenuEstadoId] = useState<string | null>(null);
   // Pestaña visible de la ficha lateral (vuelve a "Técnica y Logística" al cambiar de localización).
@@ -1675,6 +1676,9 @@ function ExploradorInterno({
           filtroProduccion.terminos.some((palabra) => texto.includes(normalizar(palabra)))) &&
         (!soloZbedep || localizacion.esZbedepCentro) &&
         (!soloBase || localizacion.espacioBaseProd) &&
+        (!filtroPermiso || vistaCliente || (filtroPermiso === "aprobado"
+          ? gestionLocal[localizacion.id]?.permisoEstado === "APROBADO"
+          : ["PENDIENTE", "EN_TRAMITE"].includes(gestionLocal[localizacion.id]?.permisoEstado ?? ""))) &&
         (!filtroLuz || (filtroLuz === "tarde" ? ["O", "SO", "S"] : ["E", "SE", "NE"]).includes(orientacionDe(localizacion).id)) &&
         (!logSinZbedep || !localizacion.esZbedepCentro) &&
         (!logGalibo4 || localizacion.galiboCamionesM == null || localizacion.galiboCamionesM >= 4) &&
@@ -1687,7 +1691,10 @@ function ExploradorInterno({
     [
       ambitoBusqueda,
       filtroLuz,
+      filtroPermiso,
       filtroProduccion,
+      gestionLocal,
+      vistaCliente,
       localizacionesCatalogo,
       orientacionDe,
       logConAgua,
@@ -2116,6 +2123,7 @@ function ExploradorInterno({
       setSoloZbedep(false);
       setLogSinZbedep(false);
       setSoloBase(false);
+      setFiltroPermiso("");
       setPotenciaMinima("");
       setLocalizacionActivaId(id);
       setNotificacion(aviso);
@@ -2202,6 +2210,7 @@ function ExploradorInterno({
     setFiltroProduccionActivo(null);
     setSoloZbedep(false);
     setSoloBase(false);
+    setFiltroPermiso("");
     setFiltroLuz("");
     setPotenciaMinima("");
     setLogSinZbedep(false);
@@ -2247,6 +2256,8 @@ function ExploradorInterno({
   }
   if (soloZbedep) chipsActivos.push({ id: "zbedep", etiqueta: t("ZBEDEP Centro"), quitar: () => { setSoloZbedep(false); setLocalizacionActivaId(null); } });
   if (filtroLuz) chipsActivos.push({ id: "luz", etiqueta: filtroLuz === "tarde" ? t("Luz de tarde (O/S)") : t("Luz de mañana (E)"), quitar: () => { setFiltroLuz(""); setLocalizacionActivaId(null); } });
+  if (filtroPermiso && !vistaCliente)
+    chipsActivos.push({ id: "permiso", etiqueta: t(filtroPermiso === "aprobado" ? "Permiso aprobado" : "Permiso pendiente"), quitar: () => setFiltroPermiso("") });
   if (soloBase) chipsActivos.push({ id: "base", etiqueta: t("Base prod."), quitar: () => { setSoloBase(false); setLocalizacionActivaId(null); } });
   if (logSinZbedep) chipsActivos.push({ id: "sinzbedep", etiqueta: t("Sin ZBEDEP Centro"), quitar: () => { setLogSinZbedep(false); setLocalizacionActivaId(null); } });
   if (logGalibo4) chipsActivos.push({ id: "galibo", etiqueta: t("Gálibo ≥ 4 m (Camiones)"), quitar: () => { setLogGalibo4(false); setLocalizacionActivaId(null); } });
@@ -2622,7 +2633,7 @@ function ExploradorInterno({
               </div>
             );
           })()}
-          {puedeGestionar && proyectoActivoId !== "todos" && (
+          {puedeGestionar && !vistaCliente && proyectoActivoId !== "todos" && (
             <button
               aria-label={t("Invitar equipo al proyecto")}
               className="grid size-10 shrink-0 place-items-center rounded-md border border-[#D6D3D1]/70 bg-white text-[#14362B] transition-colors hover:bg-[#F4F1EA]"
@@ -2669,6 +2680,8 @@ function ExploradorInterno({
                 />
                 <div className="absolute right-0 top-full z-20 mt-2 w-64 overflow-hidden rounded-lg border border-[#D6D3D1]/70 bg-white py-1 shadow-xl" role="menu">
                   <p className="px-3 pb-1 pt-2 text-[9px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">{t("Producción")}</p>
+                  {!vistaCliente && (
+                    <>
                   <button
                     className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F4F1EA]"
                     onClick={() => {
@@ -2680,6 +2693,8 @@ function ExploradorInterno({
                   >
                     <Calculator size={15} className="text-[#14362B]" /> {t("Calculadora Logística")}
                   </button>
+                    </>
+                  )}
                   <button
                     className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F4F1EA]"
                     onClick={() => abrirDossier()}
@@ -2697,6 +2712,8 @@ function ExploradorInterno({
                   >
                     <Printer size={15} className="text-[#14362B]" /> {t("Dossier · Solo Finalistas / Aprobadas")}
                   </button>
+                  {!vistaCliente && (
+                    <>
                   <button
                     className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F4F1EA]"
                     onClick={() => {
@@ -2773,6 +2790,8 @@ function ExploradorInterno({
                     >
                       <CloudUpload size={15} className="text-[#14362B]" /> {t("Sincronizar datos locales → Supabase")}
                     </button>
+                  )}
+                    </>
                   )}
                 </div>
               </>
@@ -2935,7 +2954,7 @@ function ExploradorInterno({
               <SlidersHorizontal size={14} /> {t("Comparar")} ({localizacionesSeleccionadas.length})
             </button>
           )}
-          {localizacionesSeleccionadas.length >= 2 && (
+          {localizacionesSeleccionadas.length >= 2 && !vistaCliente && (
             <button
               className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#14362B]/25 bg-white px-3.5 text-xs font-semibold text-[#14362B] transition-colors hover:bg-[#F1F4F1]"
               onClick={() => setModalRuta(true)}
@@ -3123,6 +3142,21 @@ function ExploradorInterno({
               >
                 <Building2 size={12} /> {t("Base prod.")}
               </button>
+              {!vistaCliente &&
+                (["aprobado", "pendiente"] as const).map((id) => (
+                  <button
+                    aria-pressed={filtroPermiso === id}
+                    className={chipFiltro(filtroPermiso === id)}
+                    key={id}
+                    onClick={() => {
+                      setFiltroPermiso((actual) => (actual === id ? "" : id));
+                      setLocalizacionActivaId(null);
+                    }}
+                    type="button"
+                  >
+                    <FileText size={12} /> {t(id === "aprobado" ? "Permiso aprobado" : "Permiso pendiente")}
+                  </button>
+                ))}
               <button
                 aria-pressed={filtroLuz === "tarde"}
                 className={chipFiltro(filtroLuz === "tarde")}
@@ -3418,6 +3452,7 @@ function ExploradorInterno({
                         setLogGalibo4(false);
                         setLogConAgua(false);
                         setSoloBase(false);
+                        setFiltroPermiso("");
                         setPotenciaMinima("");
                         setProyectoActivoId("todos");
                         setFiltroProduccionActivo(null);
@@ -3719,6 +3754,9 @@ function ExploradorInterno({
                               <div className="mt-3 flex flex-wrap items-center gap-1.5" aria-label={t("Etiquetas técnicas")}>
                                 {localizacion.esZbe && (
                                   <span className="border border-[#826A2C]/40 px-1.5 py-px font-mono text-[9px] uppercase tracking-wider text-[#826A2C]">ZBE</span>
+                                )}
+                                {!vistaCliente && permisoEstadoValido(gestionLocal[localizacion.id]?.permisoEstado) && (
+                                  <InsigniaPermiso compacta estado={gestionLocal[localizacion.id]?.permisoEstado} />
                                 )}
                                 {departamentos.map((departamento) => (
                                   <span className="border border-[#D9D5CB] px-1.5 py-px font-mono text-[9px] uppercase tracking-wider text-stone-600" key={departamento}>{t(departamento)}</span>
@@ -4030,7 +4068,19 @@ function ExploradorInterno({
               >
                 <Printer size={13} /> {t("Dossier PDF")}
               </button>
-              {([
+              {!vistaCliente && (
+                <button
+                  className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#14362B]/20 bg-white px-3.5 text-xs font-semibold text-[#14362B] transition-all duration-200 hover:bg-[#F4F1EA]"
+                  onClick={() => {
+                    setPestanaFicha({ id: localizacionActiva.id, pestana: "resumen" });
+                    window.setTimeout(() => document.getElementById("ficha-bloque-propiedad")?.scrollIntoView({ block: "start" }), 80);
+                  }}
+                  type="button"
+                >
+                  <FileText size={13} /> {t("Contacto y permisos")}
+                </button>
+              )}
+              {!vistaCliente && ([
                 ["aviso", "Aviso Vecinos", Megaphone],
                 ["memoria", "Memoria Ayuntamiento", FileText],
                 ["orden", "Copiar Orden Rodaje", ClipboardCopy],
@@ -4059,6 +4109,9 @@ function ExploradorInterno({
                 </span>
                 {localizacionActiva.esZbedepCentro && <span className="rounded-full border border-[#E9C9B8] bg-[#FBF1EB] px-2.5 py-1 text-[10px] font-bold text-[#A24E32]">{t("ZBEDEP Centro")}</span>}
                 {localizacionActiva.esZbe && <span className="rounded-full border border-[#E8DDB5] bg-[#FAF6E6] px-2.5 py-1 text-[10px] font-bold text-[#826A2C]">{t("ZBE Madrid")}</span>}
+                {!vistaCliente && permisoEstadoValido(gestionLocal[localizacionActiva.id]?.permisoEstado) && (
+                  <InsigniaPermiso estado={gestionLocal[localizacionActiva.id]?.permisoEstado} />
+                )}
                 <BadgesSemaforo gestion={gestionLocal[localizacionActiva.id]} />
               </div>
             </div>
@@ -4460,17 +4513,23 @@ function ExploradorInterno({
                     {t("Tramitación y Permisos Municipales (Madrid)")}
                   </h3>
                   <TramitacionMunicipal localizacion={localizacionActiva} />
-                  <FechaPrevistaRodaje
-                    entrada={entradaPresupuesto(localizacionActiva)}
-                    gestion={gestionLocal[localizacionActiva.id]}
-                    onCambiar={(cambios) => actualizarGestion(localizacionActiva.id, cambios)}
-                  />
+                  {!vistaCliente && (
+                    <FechaPrevistaRodaje
+                      entrada={entradaPresupuesto(localizacionActiva)}
+                      gestion={gestionLocal[localizacionActiva.id]}
+                      onCambiar={(cambios) => actualizarGestion(localizacionActiva.id, cambios)}
+                    />
+                  )}
                 </section>
 
+                {!vistaCliente && (
                 <section className="border-t border-[#D6D3D1]/50 pt-5">
                   <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">
                     {t("Permisos y gestión")}
                   </h3>
+                  <div className="mt-3">
+                    <ResumenPermiso gestion={gestionLocal[localizacionActiva.id] ?? {}} />
+                  </div>
                   {localizacionActiva.permisos.length > 0 ? (
                     <div className="mt-3 space-y-2">
                       {localizacionActiva.permisos.map((permiso) => (
@@ -4511,6 +4570,7 @@ function ExploradorInterno({
                     <p className="mt-2 text-xs text-[#737a71]">{t("Sin notas de permisos o producción.")}</p>
                   )}
                 </section>
+                )}
 
                 {pestanaFichaActual === "logistica" && (
                   <section className="border-t border-[#D6D3D1]/50 pt-5">
@@ -4660,131 +4720,53 @@ function ExploradorInterno({
                 id="ficha-panel-propiedad"
                 role="tabpanel"
               >
-                <section>
-                  <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">
-                    {t("Gestión de Propiedad y Contratación")}
-                  </h3>
-                  {(() => {
-                    const gestion = gestionLocal[localizacionActiva.id] ?? {};
-                    const campo = "mt-1 w-full rounded-lg border border-[#D6D3D1]/70 bg-white px-2.5 py-1.5 text-xs text-[#111111] outline-none focus:border-[#718a72]";
-                    const etiqueta = "block text-[10px] font-semibold uppercase tracking-[0.06em] text-[#788276]";
-                    return (
-                      <div className="mt-3 grid grid-cols-2 gap-3">
-                        <label className={`col-span-2 ${etiqueta}`}>
-                          {t("Contacto / Administrador")}
-                          <input
-                            className={campo}
-                            maxLength={200}
-                            onChange={(event) => actualizarGestion(localizacionActiva.id, { contacto: event.target.value })}
-                            placeholder={t("Nombre, teléfono o email")}
-                            type="text"
-                            value={gestion.contacto ?? ""}
-                          />
-                        </label>
-                        <label className={etiqueta}>
-                          Tarifa jornada de rodaje (€/día)
-                          <input
-                            className={campo}
-                            inputMode="decimal"
-                            min={0}
-                            onChange={(event) => actualizarGestion(localizacionActiva.id, { tarifaRodaje: event.target.value })}
-                            step="any"
-                            type="number"
-                            value={gestion.tarifaRodaje ?? ""}
-                          />
-                        </label>
-                        <label className={etiqueta}>
-                          Montaje / desmontaje (€/día)
-                          <div className="flex gap-1">
-                            <input
-                              className={campo}
-                              inputMode="decimal"
-                              min={0}
-                              onChange={(event) => actualizarGestion(localizacionActiva.id, { tarifaMontaje: event.target.value })}
-                              step="any"
-                              type="number"
-                              value={gestion.tarifaMontaje ?? ""}
-                            />
-                            <button
-                              className="mt-1 shrink-0 border border-[#14362B] px-2 text-[10px] font-semibold text-[#14362B] hover:bg-[#f5f6f3] disabled:opacity-40"
-                              disabled={parseImporte(gestion.tarifaRodaje) === null}
-                              onClick={() => {
-                                const rodaje = parseImporte(gestion.tarifaRodaje);
-                                if (rodaje !== null) {
-                                  actualizarGestion(localizacionActiva.id, { tarifaMontaje: String(rodaje / 2) });
-                                }
-                              }}
-                              title={t("Rellena la tarifa de montaje con el 50% de la de rodaje")}
-                              type="button"
-                            >
-                              {t("50% de rodaje")}
-                            </button>
-                          </div>
-                        </label>
-                        <label className={etiqueta}>
-                          {t("Seguro de RC mínimo exigido")}
-                          <select
-                            className={campo}
-                            onChange={(event) => actualizarGestion(localizacionActiva.id, { seguro: event.target.value })}
-                            value={gestion.seguro ?? SEGUROS_RC[0]}
-                          >
-                            {SEGUROS_RC.map((seguro) => (
-                              <option key={seguro} value={seguro}>
-                                {seguro}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                        <label className={etiqueta}>
-                          {t("Horario de carga/descarga o ruido")}
-                          <input
-                            className={campo}
-                            maxLength={200}
-                            onChange={(event) => actualizarGestion(localizacionActiva.id, { horario: event.target.value })}
-                            placeholder="Ej. 8:00-20:00, sin ruido tras 22:00"
-                            type="text"
-                            value={gestion.horario ?? ""}
-                          />
-                        </label>
-                      </div>
-                    );
-                  })()}
-                </section>
+                {!vistaCliente && (
+                  <>
+                    <section className="scroll-mt-14" id="ficha-bloque-propiedad">
+                      <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">{t("Propiedad, tarifas y permisos")}</h3>
+                      <BloquePropiedadPermisos
+                        direccion={localizacionActiva.direccion}
+                        gestion={gestionLocal[localizacionActiva.id] ?? {}}
+                        key={localizacionActiva.id}
+                        onChange={(cambios) => actualizarGestion(localizacionActiva.id, cambios)}
+                        onCopiado={setNotificacion}
+                        titulo={localizacionActiva.nombre}
+                      />
+                    </section>
 
-                <section className="border-t border-[#D6D3D1]/50 pt-5">
-                  <div className="flex items-center justify-between">
-                    <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">{t("Contactos responsables")}</h3>
-                    <span className="font-mono text-[11px] text-[#798176]">{localizacionActiva.contactos.length}</span>
-                  </div>
-                  {localizacionActiva.contactos.length === 0 ? (
-                    <p className="mt-3 text-xs text-[#737a71]">{t("No hay contactos registrados.")}</p>
-                  ) : (
-                    <div className="mt-3 space-y-2">
-                      {localizacionActiva.contactos.map((contacto) => (
-                        <article className="rounded-xl border border-[#D6D3D1]/70 bg-white p-3.5" key={contacto.id}>
-                          <p className="text-sm font-semibold">{contacto.nombre}</p>
-                          {contacto.rolCargo && <p className="mt-0.5 text-xs text-[#737a71]">{contacto.rolCargo}</p>}
-                          {contacto.telefono && (
-                            <a className="mt-2 flex items-center gap-2 text-xs text-[#14362B] hover:underline" href={`tel:${contacto.telefono}`}>
-                              <Phone size={13} /> {contacto.telefono}
-                            </a>
-                          )}
-                          {contacto.email && (
-                            <a className="mt-1.5 flex items-center gap-2 text-xs text-[#14362B] hover:underline" href={`mailto:${contacto.email}`}>
-                              <Mail size={13} /> {contacto.email}
-                            </a>
-                          )}
-                          {contacto.notasTrato && (
-                            <div className="mt-3 border-l-2 border-[#b88b43] bg-[#faf8f0] px-3 py-2">
-                              <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#84724b]">{t("Notas de acceso / acometida")}</p>
-                              <p className="mt-1 text-xs leading-5 text-[#5f6258]">{contacto.notasTrato}</p>
-                            </div>
-                          )}
-                        </article>
-                      ))}
-                    </div>
-                  )}
-                </section>
+                    {localizacionActiva.contactos.length > 0 && (
+                      <section className="border-t border-[#D6D3D1]/50 pt-5">
+                        <div className="flex items-center justify-between">
+                          <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">{t("Contactos responsables")}</h3>
+                          <span className="font-mono text-[11px] text-[#798176]">{localizacionActiva.contactos.length}</span>
+                        </div>
+                        <div className="mt-3 space-y-2">
+                          {localizacionActiva.contactos.map((contacto) => (
+                            <article className="rounded-xl border border-[#D6D3D1]/70 bg-white p-3.5" key={contacto.id}>
+                              <p className="text-sm font-semibold">{contacto.nombre}</p>
+                              <p className="mt-0.5 text-xs text-[#737a71]">{[contacto.rolCargo, contacto.telefono, contacto.email].filter(Boolean).join(" · ")}</p>
+                              <AccionesContacto
+                                direccion={localizacionActiva.direccion}
+                                email={contacto.email ?? ""}
+                                nombre={contacto.nombre}
+                                onCopiado={setNotificacion}
+                                rol={contacto.rolCargo}
+                                telefono={contacto.telefono ?? ""}
+                                titulo={localizacionActiva.nombre}
+                              />
+                              {contacto.notasTrato && (
+                                <div className="mt-3 border-l-2 border-[#b88b43] bg-[#faf8f0] px-3 py-2">
+                                  <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#84724b]">{t("Notas de acceso / acometida")}</p>
+                                  <p className="mt-1 text-xs leading-5 text-[#5f6258]">{contacto.notasTrato}</p>
+                                </div>
+                              )}
+                            </article>
+                          ))}
+                        </div>
+                      </section>
+                    )}
+                  </>
+                )}
 
                 <section className="border-t border-[#D6D3D1]/50 pt-5">
                   <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">{t("Proyectos")}</h3>
@@ -4918,6 +4900,7 @@ function ExploradorInterno({
             setModalNuevaLocalizacion(false);
             setLocalizacionEditando(null);
           }}
+          ocultarPrivado={vistaCliente}
           onSave={(resultado) => void guardarFormulario(resultado)}
           proyectoPorDefecto={proyectoActivoId === "todos" ? null : proyectoActivoId}
           catalogo={localizacionesCatalogo}
@@ -5006,7 +4989,7 @@ function ExploradorInterno({
               { id: "jornada", etiqueta: t("Abrir Hoja de Jornada"), claves: "franjas horarias scouting dia parte", icono: <CalendarClock size={16} />, ejecutar: () => fijarVista("jornada") },
               { id: "dividida", etiqueta: t("Vista dividida"), claves: "listado mapa split", icono: <MapPin size={16} />, ejecutar: () => fijarVista("dividida") },
               { id: "dossier", etiqueta: t("Exportar Dossier PDF"), claves: "imprimir pdf", icono: <Printer size={16} />, ejecutar: () => abrirDossier() },
-              localizacionesSeleccionadas.length >= 2 && {
+              !vistaCliente && localizacionesSeleccionadas.length >= 2 && {
                 id: "ruta",
                 etiqueta: t("Ruta Scouting"),
                 claves: "planificar ruta",
@@ -5038,7 +5021,7 @@ function ExploradorInterno({
         <ModalProyectoLocal onCancel={() => setModalNuevoProyecto(false)} onSave={crearProyectoLocal} />
       )}
 
-      {invitacionAbierta && puedeGestionar && (() => {
+      {invitacionAbierta && puedeGestionar && !vistaCliente && (() => {
         const proyectoInvitacion = proyectos.find((proyecto) => proyecto.id === invitacionAbierta.id);
         if (!proyectoInvitacion) return null;
         const miembros = proyectoInvitacion.miembrosInvitados ?? [];
@@ -5090,7 +5073,7 @@ function ExploradorInterno({
           );
         })()}
 
-      {modalRuta && localizacionesSeleccionadas.length >= 2 && (
+      {modalRuta && !vistaCliente && localizacionesSeleccionadas.length >= 2 && (
         <PlanificadorRuta
           gestion={gestionLocal}
           localizaciones={rutaMapa
@@ -5257,7 +5240,7 @@ function ExploradorInterno({
                   </>
                 )}
 
-                <div aria-label={t("Formato del dossier")} className="flex shrink-0 rounded-full border border-[#D6D3D1]/70 bg-white p-0.5" role="group">
+                <div aria-label={t("Formato del dossier")} className={`${vistaCliente ? "hidden" : "flex"} shrink-0 rounded-full border border-[#D6D3D1]/70 bg-white p-0.5`} role="group">
                   {(
                     [
                       ["editorial", "Editorial apaisado"],
@@ -5325,7 +5308,7 @@ function ExploradorInterno({
                   <p className="mx-auto max-w-md py-16 text-center text-sm text-[#6B6962]">
                     {t(alcanceDossier === "finalistas" ? "No hay localizaciones aprobadas o contratadas. Cambia el alcance." : "No hay localizaciones visibles con los filtros actuales. Cambia el alcance.")}
                   </p>
-                ) : formatoDossier === "editorial" ? (
+                ) : formatoDossier === "editorial" || vistaCliente ? (
                   <DossierEditorial
                     alcance={alcanceDossier}
                     proyecto={proyectoActivoId === "todos" ? null : (proyectos.find((proyecto) => proyecto.id === proyectoActivoId) ?? null)}
