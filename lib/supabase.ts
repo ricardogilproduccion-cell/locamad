@@ -75,24 +75,3 @@ export async function subirFotoDataUrl(dataUrl: string): Promise<string> {
 
 export const TABLA_PROYECTOS = "projects";
 export const TABLA_JORNADAS = "hojas_jornada";
-export interface ProyectoPublico {
-  id: string;
-  name: string;
-  client: string | null;
-  status: string | null;
-  notes: string | null;
-  epoca: string | null;
-  kind: string | null;
-  location_ids: string[];
-}
-
-/** Proyecto y localizaciones del enlace de cliente. Los lee el servidor y solo entrega los datos de ese proyecto. */
-export async function leerCatalogoPublico(proyectoId: string): Promise<{ proyecto: ProyectoPublico; filas: unknown[] } | null> {
-  try {
-    const respuesta = await fetch(`/api/cliente/catalogo?proyecto=${encodeURIComponent(proyectoId)}`, { cache: "no-store" });
-    if (!respuesta.ok) return null;
-    return (await respuesta.json()) as { proyecto: ProyectoPublico; filas: unknown[] };
-  } catch {
-    return null;
-  }
-}

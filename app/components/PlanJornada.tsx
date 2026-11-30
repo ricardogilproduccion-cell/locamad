@@ -1,0 +1,589 @@
+"use client";
+
+import { useState, type DragEvent, type FormEvent } from "react";
+import { createPortal } from "react-dom";
+import { ArrowDown, ArrowUp, Copy, CornerDownRight, GripVertical, Navigation, Plus, Printer, RotateCcw, Trash2, TriangleAlert, X } from "lucide-react";
+import { formatearKm, urlGoogleMaps } from "@/lib/direccion";
+import {
+  MAX_PARADAS,
+  PUNTOS_POR_ENLACE,
+  PUNTOS_POR_ENLACE_MOVIL,
+  anadirParadas,
+  calcularRuta,
+  cambiarParada,
+  eliminarJornada,
+  fechaLargaJornada,
+  guardarJornada,
+  hhmm,
+  moverParada,
+  nuevaJornada,
+  ocasoEn,
+  quitarParada,
+  textoJornada,
+  tieneCoordenadas,
+  tramosRuta,
+  urlRutaGoogle,
+  type Jornada,
+  type LocalizacionJornada,
+  type ParadaCalculada,
+  type PlanProyecto,
+} from "@/lib/jornada";
+import { PERMISO_ESTADOS, PERMISO_TIPOS, enlaceLlamada, enlaceWhatsApp, mensajeContacto } from "@/lib/propiedad-permisos";
+import { fechaIsoMadrid } from "@/lib/solar";
+import { InsigniaPermiso } from "./PropiedadPermisos";
+import { useToast } from "./ToastContext";
+
+const MIME = "application/x-locamad-parada";
+
+const etiquetaMono = "font-mono text-[11px] uppercase tracking-wider text-stone-500";
+const campo = "h-9 rounded-md border border-[#D6D3D1]/70 bg-white px-2.5 text-sm font-normal normal-case tracking-normal text-[#111111] outline-none focus:border-[#14362B] disabled:opacity-60";
+const botonIcono = "grid size-8 place-items-center rounded-[2px] border border-[#D6D3D1]/70 bg-white text-[#111111] transition-colors duration-200 hover:bg-[#F1F0EC] disabled:opacity-30";
+const botonSecundario = "flex min-h-10 items-center justify-center gap-1.5 rounded-[2px] border border-[#D6D3D1]/70 bg-white px-3.5 font-mono text-[11px] uppercase tracking-wider text-[#111111] hover:bg-[#F1F0EC] disabled:opacity-40";
+
+const fechaCorta = (fecha: string) => fecha.split("-").reverse().join("/");
+const etiquetaPermiso = (loc: LocalizacionJornada) =>
+  [
+    PERMISO_ESTADOS.find(([id]) => id === loc.permisoEstado)?.[1] ?? "Sin registrar",
+    PERMISO_TIPOS.find(([id]) => id === loc.permisoTipo)?.[1],
+    loc.permisoFecha ? fechaCorta(loc.permisoFecha) : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+const direccionDe = (loc: LocalizacionJornada) => [loc.direccion, loc.distrito || loc.municipio].filter(Boolean).join(" · ");
+
+interface Resumen {
+  km: number;
+  minutosCoche: number;
+  inicio: number | null;
+  fin: number | null;
+  ocaso: number | null;
+}
+
+/** Versión para imprimir / PDF (ver app/jornada.css). Incluye contactos: es un documento interno del equipo. */
+function HojaImpresa({ proyecto, jornada, paradas, resumen, enlaces }: { proyecto: string; jornada: Jornada; paradas: readonly ParadaCalculada[]; resumen: Resumen; enlaces: string[] }) {
+  return (
+    // La tabla repite cabecera y pie vacíos en cada página: son los márgenes, con el papel crema hasta el borde.
+    <table className="hr-pagina">
+      <thead>
+        <tr>
+          <td className="hr-margen" />
+        </tr>
+      </thead>
+      <tfoot>
+        <tr>
+          <td className="hr-margen" />
+        </tr>
+      </tfoot>
+      <tbody>
+        <tr>
+          <td>
+            <header className="hr-cabecera">
+              <p className="hr-marca">LocaMAD · Hoja de ruta de scouting</p>
+              <h1>{jornada.titulo}</h1>
+              <p className="hr-fecha">{fechaLargaJornada(jornada.fecha)}</p>
+              <p className="hr-datos">
+                {proyecto} · {paradas.length} {paradas.length === 1 ? "parada" : "paradas"}
+                {resumen.inicio !== null && resumen.fin !== null ? ` · ${hhmm(resumen.inicio)}–${hhmm(resumen.fin)}` : ""}
+                {resumen.minutosCoche > 0 ? ` · ${formatearKm(resumen.km)} y ${resumen.minutosCoche} min en coche` : ""}
+                {resumen.ocaso !== null ? ` · ocaso ${hhmm(resumen.ocaso)}` : ""}
+              </p>
+              {enlaces.map((enlace, i) => (
+                <p className="hr-enlace" key={enlace}>
+                  <a href={enlace}>{enlaces.length > 1 ? `Abrir en Google Maps, tramo ${i + 1} de ${enlaces.length}` : "Abrir la ruta en Google Maps"} ↗</a>
+                </p>
+              ))}
+            </header>
+
+            {paradas.map((p, i) => (
+              <div className="hr-bloque" key={p.parada.id}>
+                {p.traslado && (
+                  <p className="hr-traslado">
+                    ↓ {p.traslado.minutos} min en coche · {formatearKm(p.traslado.km)}
+                  </p>
+                )}
+                <article className="hr-parada">
+                  <div className="hr-hora">
+                    <strong>{hhmm(p.llegada)}</strong>
+                    <span>hasta {hhmm(p.fin)}</span>
+                    <span>{p.parada.duracionMin} min</span>
+                  </div>
+                  <div>
+                    <h2>
+                      <em>{String(i + 1).padStart(2, "0")}</em> {p.loc?.nombre ?? "Localización no disponible en este dispositivo"}
+                    </h2>
+                    {p.loc && (
+                      <>
+                        <p>{direccionDe(p.loc)}</p>
+                        {tieneCoordenadas(p.loc) && (
+                          <p className="hr-suave">
+                            <a href={urlGoogleMaps(p.loc)}>
+                              {p.loc.latitud.toFixed(5)}, {p.loc.longitud.toFixed(5)} ↗
+                            </a>
+                          </p>
+                        )}
+                        <p>
+                          <b>Contacto:</b> {[p.loc.contacto, p.loc.telefono, p.loc.email].filter(Boolean).join(" · ") || "Sin registrar"}
+                        </p>
+                        <p>
+                          <b>Permiso:</b> {etiquetaPermiso(p.loc)}
+                        </p>
+                      </>
+                    )}
+                    {p.avisos.map((aviso) => (
+                      <p className={`hr-aviso hr-aviso-${aviso.tono}`} key={aviso.texto}>
+                        {aviso.texto}
+                      </p>
+                    ))}
+                    {p.parada.nota.trim() && <p className="hr-nota">{p.parada.nota.trim()}</p>}
+                  </div>
+                </article>
+              </div>
+            ))}
+            {paradas.length === 0 && <p>Sin paradas.</p>}
+            <p className="hr-pie">Tiempos de traslado estimados a partir de las coordenadas (sin tráfico en tiempo real). Zonas según geometrías aproximadas: confirmar con la información oficial. Documento interno de producción.</p>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  );
+}
+
+function FormularioJornada({ onCrear, onCancelar }: { onCrear: (titulo: string, fecha: string) => void; onCancelar: (() => void) | null }) {
+  const [titulo, setTitulo] = useState("");
+  const [fecha, setFecha] = useState(() => fechaIsoMadrid());
+  const crear = (evento: FormEvent) => {
+    evento.preventDefault();
+    if (fecha) onCrear(titulo, fecha);
+  };
+  return (
+    <form aria-label="Nueva jornada" className="flex flex-wrap items-end gap-3 rounded-md border border-dashed border-[#D6D3D1] bg-white p-3.5" onSubmit={crear}>
+      <label className={`${etiquetaMono} flex flex-col gap-1`}>
+        Fecha
+        <input className={campo} onChange={(event) => setFecha(event.target.value)} required type="date" value={fecha} />
+      </label>
+      <label className={`${etiquetaMono} flex min-w-[14rem] flex-1 flex-col gap-1`}>
+        Título
+        <input className={campo} maxLength={80} onChange={(event) => setTitulo(event.target.value)} placeholder="Scouting Centro – Retiro" value={titulo} />
+      </label>
+      <button className="flex h-9 items-center gap-1.5 rounded-[2px] bg-[#14362B] px-4 font-mono text-[11px] uppercase tracking-wider text-white hover:bg-[#0E271F]" type="submit">
+        <Plus size={13} /> Crear jornada
+      </button>
+      {onCancelar && (
+        <button className={`${botonSecundario} min-h-9`} onClick={onCancelar} type="button">
+          Cancelar
+        </button>
+      )}
+    </form>
+  );
+}
+
+/** Planificador de ruta de scouting por jornadas: paradas en orden, horarios, traslados, Google Maps y hoja impresa. */
+export default function PlanJornada({
+  proyecto,
+  catalogo,
+  idsProyecto,
+  idsSeleccion,
+  plan,
+  editable,
+  sincronizacion,
+  onCambiar,
+  onReintentar,
+  onAbrirFicha,
+}: {
+  proyecto: string;
+  catalogo: readonly LocalizacionJornada[];
+  idsProyecto: readonly string[];
+  idsSeleccion: readonly string[];
+  plan: PlanProyecto;
+  editable: boolean;
+  /** "local": sin Supabase o sin permiso de envío; "error": el último envío falló. */
+  sincronizacion: "activa" | "local" | "error";
+  onCambiar: (plan: PlanProyecto) => void;
+  onReintentar: () => void;
+  onAbrirFicha: (id: string) => void;
+}) {
+  const { avisar } = useToast();
+  const [elegida, setElegida] = useState<string | null>(null);
+  const [creando, setCreando] = useState(false);
+  const [arrastrada, setArrastrada] = useState<number | null>(null);
+  const [destino, setDestino] = useState<number | null>(null);
+
+  // Sin elegir ninguna: la próxima por fecha y, si todas pasaron, la última.
+  const hoy = fechaIsoMadrid();
+  const jornada = plan.jornadas.find((j) => j.id === elegida) ?? plan.jornadas.find((j) => j.fecha >= hoy) ?? plan.jornadas[plan.jornadas.length - 1] ?? null;
+
+  const paradas = jornada ? calcularRuta(jornada, catalogo) : [];
+  const puntos = paradas.map((p) => p.loc).filter(tieneCoordenadas);
+  const tramos = tramosRuta(puntos, PUNTOS_POR_ENLACE).map(urlRutaGoogle);
+  const tramosMovil = puntos.length > PUNTOS_POR_ENLACE_MOVIL ? tramosRuta(puntos, PUNTOS_POR_ENLACE_MOVIL).map(urlRutaGoogle) : [];
+  const resumen: Resumen = {
+    km: paradas.reduce((suma, p) => suma + (p.traslado?.km ?? 0), 0),
+    minutosCoche: paradas.reduce((suma, p) => suma + (p.traslado?.minutos ?? 0), 0),
+    inicio: paradas[0]?.llegada ?? null,
+    fin: paradas.length > 0 ? paradas[paradas.length - 1].fin : null,
+    ocaso: jornada && puntos[0] ? ocasoEn(puntos[0].latitud, puntos[0].longitud, jornada.fecha) : null,
+  };
+
+  const enJornada = new Set(jornada?.paradas.map((p) => p.id));
+  const disponibles = catalogo.filter((l) => idsProyecto.includes(l.id) && !enJornada.has(l.id)).sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+  const marcadas = idsSeleccion.filter((id) => !enJornada.has(id) && catalogo.some((l) => l.id === id));
+  const llena = (jornada?.paradas.length ?? 0) >= MAX_PARADAS;
+
+  const cambiar = (nueva: Jornada) => onCambiar(guardarJornada(plan, nueva));
+
+  const crear = (titulo: string, fecha: string) => {
+    const nueva = nuevaJornada(titulo, fecha);
+    onCambiar(guardarJornada(plan, nueva));
+    setElegida(nueva.id);
+    setCreando(false);
+  };
+
+  const borrar = () => {
+    if (!jornada || !window.confirm(`¿Eliminar la jornada «${jornada.titulo}»? Se quitará también en los demás dispositivos.`)) return;
+    onCambiar(eliminarJornada(plan, jornada.id));
+    setElegida(null);
+  };
+
+  const copiar = async () => {
+    if (!jornada) return;
+    try {
+      await navigator.clipboard.writeText(textoJornada(proyecto, jornada, paradas));
+      avisar("Hoja de ruta copiada: pégala en WhatsApp o en el correo al equipo.", "exito");
+    } catch {
+      avisar("No se pudo copiar. Revisa los permisos del portapapeles.", "error");
+    }
+  };
+
+  const sobre = (evento: DragEvent, indice: number) => {
+    if (!editable || !evento.dataTransfer.types.includes(MIME)) return;
+    evento.preventDefault();
+    evento.dataTransfer.dropEffect = "move";
+    setDestino(indice);
+  };
+
+  return (
+    <div className="mx-auto w-full max-w-4xl px-4 py-6 pb-24 sm:px-8">
+      <div className="border-b border-[#D6D3D1]/70 pb-5">
+        <p className={etiquetaMono}>Planificador de ruta · Scouting</p>
+        <h2 className="mt-1 font-serif text-4xl font-normal leading-tight tracking-tight text-[#111111]">Hoja de jornada</h2>
+        <p className={`${etiquetaMono} mt-1 truncate`}>{proyecto}</p>
+        <p className="mt-1 text-[11px] text-[#6B6962]" role="status">
+          {sincronizacion === "activa" && "Se sincroniza con Supabase: podrás abrirla desde el móvil."}
+          {sincronizacion === "local" && "Solo en este dispositivo: no se envía a Supabase."}
+          {sincronizacion === "error" && (
+            <>
+              No se pudo sincronizar. De momento queda en este dispositivo.{" "}
+              <button className="font-semibold text-[#14362B] underline" onClick={onReintentar} type="button">
+                Reintentar
+              </button>
+            </>
+          )}
+        </p>
+      </div>
+
+      {/* Jornadas del proyecto */}
+      {plan.jornadas.length > 0 && !creando && (
+        <div className="mt-4 flex flex-wrap items-end gap-3">
+          <label className={`${etiquetaMono} flex min-w-0 flex-1 flex-col gap-1`}>
+            Jornada
+            <select aria-label="Jornada" className={campo} onChange={(event) => setElegida(event.target.value)} value={jornada?.id ?? ""}>
+              {plan.jornadas.map((j) => (
+                <option key={j.id} value={j.id}>
+                  {fechaCorta(j.fecha)} — {j.titulo} ({j.paradas.length})
+                </option>
+              ))}
+            </select>
+          </label>
+          {editable && (
+            <button className={`${botonSecundario} min-h-9`} onClick={() => setCreando(true)} type="button">
+              <Plus size={13} /> Nueva jornada
+            </button>
+          )}
+        </div>
+      )}
+      {editable && (creando || plan.jornadas.length === 0) && (
+        <div className="mt-4">
+          <FormularioJornada onCancelar={plan.jornadas.length > 0 ? () => setCreando(false) : null} onCrear={crear} />
+        </div>
+      )}
+      {plan.jornadas.length === 0 && !editable && <p className="mt-6 text-sm text-[#6B6962]">Este proyecto todavía no tiene jornadas.</p>}
+
+      {jornada && !creando && (
+        <>
+          <div className="mt-4 flex flex-wrap items-end gap-3">
+            <label className={`${etiquetaMono} flex min-w-[14rem] flex-1 flex-col gap-1`}>
+              Título
+              <input className={campo} disabled={!editable} maxLength={80} onChange={(event) => cambiar({ ...jornada, titulo: event.target.value })} value={jornada.titulo} />
+            </label>
+            <label className={`${etiquetaMono} flex flex-col gap-1`}>
+              Fecha
+              <input className={campo} disabled={!editable} onChange={(event) => event.target.value && cambiar({ ...jornada, fecha: event.target.value })} type="date" value={jornada.fecha} />
+            </label>
+            <label className={`${etiquetaMono} flex flex-col gap-1`}>
+              Salida
+              <input className={campo} disabled={!editable} onChange={(event) => event.target.value && cambiar({ ...jornada, horaInicio: event.target.value })} type="time" value={jornada.horaInicio} />
+            </label>
+            {editable && (
+              <button aria-label="Eliminar jornada" className={`${botonIcono} size-9`} onClick={borrar} title="Eliminar jornada" type="button">
+                <Trash2 size={14} />
+              </button>
+            )}
+          </div>
+
+          <p className={`${etiquetaMono} mt-4`} data-resumen>
+            {paradas.length} {paradas.length === 1 ? "parada" : "paradas"}
+            {resumen.inicio !== null && resumen.fin !== null ? ` · ${hhmm(resumen.inicio)}–${hhmm(resumen.fin)}` : ""}
+            {resumen.minutosCoche > 0 ? ` · ${formatearKm(resumen.km)} · ${resumen.minutosCoche} min en coche` : ""}
+            {resumen.ocaso !== null ? ` · ocaso ${hhmm(resumen.ocaso)}` : ""}
+          </p>
+
+          {/* Salida a calle */}
+          <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+            {tramos.length > 0 ? (
+              tramos.map((enlace, i) => (
+                <a
+                  className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-[2px] bg-[#14362B] px-4 text-sm font-semibold text-white shadow-sm hover:bg-[#0E271F]"
+                  data-ruta="completa"
+                  href={enlace}
+                  key={enlace}
+                  rel="noreferrer"
+                  target="_blank"
+                >
+                  <Navigation size={16} /> {tramos.length > 1 ? `Abrir ruta en Google Maps · tramo ${i + 1} de ${tramos.length}` : "Abrir ruta completa en Google Maps"}
+                </a>
+              ))
+            ) : (
+              <p className="text-xs text-[#6B6962]">Añade paradas con coordenadas para abrir la ruta en Google Maps.</p>
+            )}
+            <button className={botonSecundario} disabled={paradas.length === 0} onClick={() => window.print()} type="button">
+              <Printer size={13} /> Imprimir / PDF Hoja de Ruta
+            </button>
+            <button className={botonSecundario} disabled={paradas.length === 0} onClick={() => void copiar()} type="button">
+              <Copy size={13} /> Copiar
+            </button>
+          </div>
+          {tramosMovil.length > 0 && (
+            <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#6B6962]">
+              Si el móvil abre Maps en el navegador, solo admite 3 paradas intermedias. Por tramos:
+              {tramosMovil.map((enlace, i) => (
+                <a className="font-semibold text-[#14362B] underline" data-ruta="movil" href={enlace} key={enlace} rel="noreferrer" target="_blank">
+                  Tramo {i + 1}
+                </a>
+              ))}
+            </p>
+          )}
+
+          {/* Paradas en orden */}
+          <ol aria-label="Paradas de la jornada" className="mt-6">
+            {paradas.map((p, indice) => {
+              const nombre = p.loc?.nombre ?? "Localización no disponible";
+              const llamada = p.loc ? enlaceLlamada(p.loc.telefono) : null;
+              const whatsapp = p.loc ? enlaceWhatsApp(p.loc.telefono, mensajeContacto(p.loc.contacto, p.loc.nombre, p.loc.direccion)) : null;
+              return (
+                <li
+                  className={`${arrastrada === indice ? "opacity-50" : ""} ${destino === indice && arrastrada !== indice ? "parada-destino" : ""}`}
+                  data-parada={p.parada.id}
+                  key={p.parada.id}
+                  onDragOver={(event) => sobre(event, indice)}
+                  onDrop={(event) => {
+                    event.preventDefault();
+                    const origen = Number(event.dataTransfer.getData(MIME));
+                    setArrastrada(null);
+                    setDestino(null);
+                    if (Number.isInteger(origen)) cambiar(moverParada(jornada, origen, indice));
+                  }}
+                >
+                  {p.traslado && (
+                    <p className="flex items-center gap-1.5 py-2 pl-12 font-mono text-[11px] uppercase tracking-wider text-stone-500" data-traslado>
+                      <CornerDownRight size={12} /> {p.traslado.minutos} min en coche · {formatearKm(p.traslado.km)}
+                    </p>
+                  )}
+                  <article className="border-b border-[#D6D3D1]/70 py-4">
+                    <div className="flex gap-3 sm:gap-4">
+                      <div className="flex w-8 shrink-0 flex-col items-center gap-2">
+                        <span className="font-serif text-3xl font-light leading-none text-stone-400">{String(indice + 1).padStart(2, "0")}</span>
+                        {editable && (
+                          <span
+                            aria-hidden="true"
+                            className="hidden cursor-grab text-stone-400 md:block"
+                            draggable
+                            onDragEnd={() => {
+                              setArrastrada(null);
+                              setDestino(null);
+                            }}
+                            onDragStart={(event) => {
+                              event.dataTransfer.setData(MIME, String(indice));
+                              event.dataTransfer.effectAllowed = "move";
+                              const fila = event.currentTarget.closest("li");
+                              if (fila) event.dataTransfer.setDragImage(fila, 20, 20);
+                              setArrastrada(indice);
+                            }}
+                            title="Arrastrar para reordenar"
+                          >
+                            <GripVertical size={16} />
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            {p.loc ? (
+                              <button
+                                className="text-left font-serif text-xl leading-tight tracking-tight text-[#111111] underline decoration-stone-300 underline-offset-4 hover:decoration-[#111111]"
+                                onClick={() => onAbrirFicha(p.parada.id)}
+                                type="button"
+                              >
+                                {nombre}
+                              </button>
+                            ) : (
+                              <p className="font-serif text-xl leading-tight text-stone-500">{nombre}</p>
+                            )}
+                            {p.loc && <p className="mt-1 text-xs text-[#6B6962]">{direccionDe(p.loc)}</p>}
+                          </div>
+                          {editable && (
+                            <div className="flex shrink-0 gap-1">
+                              <button aria-label={`Subir ${nombre}`} className={botonIcono} disabled={indice === 0} onClick={() => cambiar(moverParada(jornada, indice, indice - 1))} type="button">
+                                <ArrowUp size={14} />
+                              </button>
+                              <button aria-label={`Bajar ${nombre}`} className={botonIcono} disabled={indice === paradas.length - 1} onClick={() => cambiar(moverParada(jornada, indice, indice + 1))} type="button">
+                                <ArrowDown size={14} />
+                              </button>
+                              <button aria-label={`Quitar ${nombre} de la jornada`} className={botonIcono} onClick={() => cambiar(quitarParada(jornada, p.parada.id))} type="button">
+                                <X size={14} />
+                              </button>
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="mt-3 flex flex-wrap items-end gap-3">
+                          <label className={`${etiquetaMono} flex flex-col gap-1`}>
+                            Llegada {p.parada.llegada ? "(fijada)" : "(calculada)"}
+                            <span className="flex gap-1">
+                              <input
+                                aria-label={`Hora de llegada a ${nombre}`}
+                                className={campo}
+                                disabled={!editable}
+                                onChange={(event) => cambiar(cambiarParada(jornada, p.parada.id, { llegada: event.target.value || null }))}
+                                type="time"
+                                value={p.parada.llegada ?? hhmm(p.llegada)}
+                              />
+                              {editable && p.parada.llegada && (
+                                <button aria-label={`Volver a calcular la llegada a ${nombre}`} className={`${botonIcono} size-9`} onClick={() => cambiar(cambiarParada(jornada, p.parada.id, { llegada: null }))} title="Volver a la hora calculada" type="button">
+                                  <RotateCcw size={13} />
+                                </button>
+                              )}
+                            </span>
+                          </label>
+                          <label className={`${etiquetaMono} flex flex-col gap-1`}>
+                            Duración (min)
+                            <input
+                              aria-label={`Minutos en ${nombre}`}
+                              className={`${campo} w-24`}
+                              defaultValue={p.parada.duracionMin}
+                              disabled={!editable}
+                              key={p.parada.duracionMin}
+                              max={480}
+                              min={5}
+                              // Se aplica al salir del campo para no corregir la cifra a medio escribir.
+                              onBlur={(event) => {
+                                const minutos = Math.min(480, Math.max(5, Math.round(Number(event.target.value)) || p.parada.duracionMin));
+                                event.target.value = String(minutos);
+                                if (minutos !== p.parada.duracionMin) cambiar(cambiarParada(jornada, p.parada.id, { duracionMin: minutos }));
+                              }}
+                              onKeyDown={(event) => event.key === "Enter" && event.currentTarget.blur()}
+                              step={5}
+                              type="number"
+                            />
+                          </label>
+                          <p className="pb-2 font-mono text-[12px] uppercase tracking-wider text-[#111111]" data-horario>
+                            {hhmm(p.llegada)} – {hhmm(p.fin)}
+                          </p>
+                        </div>
+
+                        {p.avisos.length > 0 && (
+                          <ul className="mt-2 space-y-1">
+                            {p.avisos.map((aviso) => (
+                              <li className={`flex items-start gap-1.5 text-[12px] leading-5 ${aviso.tono === "alerta" ? "font-semibold text-[#A24E32]" : "text-[#8A5A1E]"}`} key={aviso.texto}>
+                                <TriangleAlert className="mt-1 shrink-0" size={12} />
+                                {aviso.texto}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+
+                        {p.loc && (
+                          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-[#2B2F2A]" data-contacto>
+                            <InsigniaPermiso compacta estado={p.loc.permisoEstado} />
+                            <span>{[p.loc.contacto, p.loc.telefono].filter(Boolean).join(" · ") || "Sin contacto registrado"}</span>
+                            {llamada && (
+                              <a className="font-semibold text-[#14362B] underline" href={llamada}>
+                                Llamar
+                              </a>
+                            )}
+                            {whatsapp && (
+                              <a className="font-semibold text-[#14362B] underline" href={whatsapp} rel="noreferrer" target="_blank">
+                                WhatsApp
+                              </a>
+                            )}
+                          </div>
+                        )}
+
+                        {editable ? (
+                          <input
+                            aria-label={`Nota operativa de ${nombre}`}
+                            className={`${campo} mt-3 w-full`}
+                            maxLength={500}
+                            onChange={(event) => cambiar(cambiarParada(jornada, p.parada.id, { nota: event.target.value }))}
+                            placeholder="Nota operativa: acceso de furgonetas, llaves, a quién preguntar…"
+                            value={p.parada.nota}
+                          />
+                        ) : (
+                          p.parada.nota.trim() && <p className="mt-2 font-serif text-[14px] italic text-stone-600">«{p.parada.nota.trim()}»</p>
+                        )}
+                      </div>
+                    </div>
+                  </article>
+                </li>
+              );
+            })}
+          </ol>
+          {paradas.length === 0 && <p className="py-6 text-center text-sm text-[#6B6962]">Sin paradas todavía.</p>}
+
+          {editable && (
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <select
+                aria-label="Añadir parada"
+                className={`${campo} min-w-0 max-w-full flex-1 sm:max-w-sm`}
+                disabled={llena || disponibles.length === 0}
+                onChange={(event) => event.target.value && cambiar(anadirParadas(jornada, [event.target.value]))}
+                value=""
+              >
+                <option value="">{llena ? `Máximo ${MAX_PARADAS} paradas` : disponibles.length === 0 ? "No quedan localizaciones del proyecto" : "Añadir parada del proyecto…"}</option>
+                {disponibles.map((loc) => (
+                  <option key={loc.id} value={loc.id}>
+                    {loc.nombre} · {loc.distrito || loc.municipio}
+                  </option>
+                ))}
+              </select>
+              {marcadas.length > 0 && !llena && (
+                <button className={`${botonSecundario} min-h-9`} onClick={() => cambiar(anadirParadas(jornada, marcadas))} type="button">
+                  <Plus size={13} /> Añadir marcadas ({marcadas.length})
+                </button>
+              )}
+            </div>
+          )}
+        </>
+      )}
+
+      {jornada &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div aria-hidden="true" className="hoja-ruta-impresa">
+            <HojaImpresa enlaces={tramos} jornada={jornada} paradas={paradas} proyecto={proyecto} resumen={resumen} />
+          </div>,
+          document.body,
+        )}
+    </div>
+  );
+}

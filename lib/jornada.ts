@@ -1,257 +1,355 @@
-// Hoja de jornada de scouting: reparto de localizaciones por franja horaria, horarios, traslados y avisos.
+// Planificador de scouting: varias jornadas por proyecto, cada una con sus paradas en orden.
+// Se guarda en localStorage y en public.hojas_jornada sin cambiar el esquema: una fila por proyecto, y el documento
+// completo ({ version: 2, jornadas, borradas }) dentro de la columna jsonb `paradas`.
 
 import { formatearKm, trasladoUrbano } from "./direccion";
-import { evaluarNormativaMadrid } from "./madridNormativa";
+import { diagnosticoEntorno } from "./entorno-rodaje";
 import { calcularLuzSolar, fechaIsoMadrid, formatoHoraMadrid } from "./solar";
-import type { Orientacion } from "./luz-solar";
 
-export type FranjaId = "manana" | "mediodia" | "tarde" | "noche";
+export const DURACION_POR_DEFECTO_MIN = 45;
+export const HORA_INICIO_POR_DEFECTO = "09:00";
+export const MAX_PARADAS = 30;
+const MAX_JORNADAS_PLAN = 40;
+const MAX_NOTA = 500;
+const MAX_TITULO = 80;
+// Marca de las jornadas convertidas desde el formato antiguo: cualquier edición posterior gana.
+const ANTIGUA = "1970-01-01T00:00:00.000Z";
 
-export const ORDEN_FRANJAS: readonly FranjaId[] = ["manana", "mediodia", "tarde", "noche"];
-
-export const FRANJAS: Record<FranjaId, { numero: string; titulo: string; corta: string; sugerencia: string }> = {
-  manana: { numero: "01", titulo: "Mañana", corta: "Mañana", sugerencia: "Luz de primera hora, fachadas al este" },
-  mediodia: { numero: "02", titulo: "Mediodía · Interior o sombra", corta: "Mediodía", sugerencia: "Sol cenital: interiores, patios o sombra" },
-  tarde: { numero: "03", titulo: "Tarde · Golden Hour", corta: "Tarde", sugerencia: "Fachadas al oeste y al sur" },
-  noche: { numero: "04", titulo: "Nocturno · Exterior noche", corta: "Noche", sugerencia: "Desde el ocaso" },
-};
-
-export interface ParadaJornada {
-  franja: FranjaId;
-  orden: number;
+export interface ParadaRuta {
+  /** Id de la localización. */
+  id: string;
+  /** Hora de llegada fijada ("HH:MM"); null = calculada a partir de la anterior. */
+  llegada: string | null;
+  duracionMin: number;
   nota: string;
 }
 
-export interface JornadaProyecto {
+export interface Jornada {
+  id: string;
+  titulo: string;
   /** YYYY-MM-DD */
   fecha: string;
-  /** Minutos de visita por parada. */
-  visitaMin: number;
-  paradas: Record<string, ParadaJornada>;
+  /** Hora de la primera parada cuando no tiene una fijada. */
+  horaInicio: string;
+  paradas: ParadaRuta[];
+  /** Instante del último cambio (ISO): al sincronizar gana la versión más reciente de cada jornada. */
+  actualizada: string;
 }
 
-export const VISITA_POR_DEFECTO_MIN = 45;
+export interface PlanProyecto {
+  jornadas: Jornada[];
+  /** Jornadas eliminadas y cuándo, para que no reaparezcan desde otro dispositivo. */
+  borradas: Record<string, string>;
+}
 
-export const jornadaVacia = (fecha: string = fechaIsoMadrid()): JornadaProyecto => ({ fecha, visitaMin: VISITA_POR_DEFECTO_MIN, paradas: {} });
+export const planVacio = (): PlanProyecto => ({ jornadas: [], borradas: {} });
 
-/** Valida lo leído de localStorage o de una copia de seguridad. */
-export function leerJornadas(bruto: unknown): Record<string, JornadaProyecto> {
-  const resultado: Record<string, JornadaProyecto> = {};
-  if (typeof bruto !== "object" || bruto === null || Array.isArray(bruto)) return resultado;
-  for (const [clave, valor] of Object.entries(bruto)) {
-    if (typeof valor !== "object" || valor === null) continue;
-    const j = valor as Record<string, unknown>;
-    const fecha = typeof j.fecha === "string" && /^\d{4}-\d{2}-\d{2}$/.test(j.fecha) ? j.fecha : fechaIsoMadrid();
-    const visita = typeof j.visitaMin === "number" && Number.isFinite(j.visitaMin) ? Math.min(480, Math.max(5, Math.round(j.visitaMin))) : VISITA_POR_DEFECTO_MIN;
-    const paradas: Record<string, ParadaJornada> = {};
-    if (typeof j.paradas === "object" && j.paradas !== null) {
-      for (const [id, p] of Object.entries(j.paradas)) {
-        if (typeof p !== "object" || p === null) continue;
-        const { franja, orden, nota } = p as Record<string, unknown>;
-        if (!ORDEN_FRANJAS.includes(franja as FranjaId)) continue;
-        paradas[id] = {
-          franja: franja as FranjaId,
-          orden: typeof orden === "number" && Number.isFinite(orden) ? orden : 0,
-          nota: typeof nota === "string" ? nota.slice(0, 500) : "",
-        };
-      }
-    }
-    resultado[clave.slice(0, 100)] = { fecha, visitaMin: visita, paradas };
+// ---------------------------------------------------------------- Lectura y validación
+const objeto = (valor: unknown): Record<string, unknown> =>
+  typeof valor === "object" && valor !== null && !Array.isArray(valor) ? (valor as Record<string, unknown>) : {};
+
+const ID = /^[A-Za-z0-9_-]{1,100}$/;
+const FECHA = /^\d{4}-\d{2}-\d{2}$/;
+const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+const fechaValida = (valor: unknown) => (typeof valor === "string" && FECHA.test(valor) && !Number.isNaN(Date.parse(`${valor}T12:00:00Z`)) ? valor : null);
+const instante = (valor: unknown) => (typeof valor === "string" && !Number.isNaN(Date.parse(valor)) ? new Date(valor).toISOString() : ANTIGUA);
+const duracion = (valor: unknown) =>
+  typeof valor === "number" && Number.isFinite(valor) ? Math.min(480, Math.max(5, Math.round(valor))) : DURACION_POR_DEFECTO_MIN;
+
+function leerParada(bruto: unknown): ParadaRuta | null {
+  const p = objeto(bruto);
+  if (typeof p.id !== "string" || !ID.test(p.id)) return null;
+  return {
+    id: p.id,
+    llegada: typeof p.llegada === "string" && HORA.test(p.llegada) ? p.llegada : null,
+    duracionMin: duracion(p.duracionMin),
+    nota: typeof p.nota === "string" ? p.nota.slice(0, MAX_NOTA) : "",
+  };
+}
+
+function leerJornada(bruto: unknown): Jornada | null {
+  const j = objeto(bruto);
+  const fecha = fechaValida(j.fecha);
+  if (typeof j.id !== "string" || !ID.test(j.id) || !fecha) return null;
+  const vistas = new Set<string>();
+  const paradas = (Array.isArray(j.paradas) ? j.paradas : [])
+    .map(leerParada)
+    .filter((parada): parada is ParadaRuta => parada !== null && !vistas.has(parada.id) && Boolean(vistas.add(parada.id)))
+    .slice(0, MAX_PARADAS);
+  return {
+    id: j.id,
+    titulo: typeof j.titulo === "string" ? j.titulo.slice(0, MAX_TITULO) : "",
+    fecha,
+    horaInicio: typeof j.horaInicio === "string" && HORA.test(j.horaInicio) ? j.horaInicio : HORA_INICIO_POR_DEFECTO,
+    paradas,
+    actualizada: instante(j.actualizada),
+  };
+}
+
+const ordenarJornadas = (jornadas: Jornada[]) => jornadas.sort((a, b) => a.fecha.localeCompare(b.fecha) || a.id.localeCompare(b.id));
+
+export function leerPlan(bruto: unknown): PlanProyecto {
+  const plan = objeto(bruto);
+  const borradas: Record<string, string> = {};
+  for (const [id, cuando] of Object.entries(objeto(plan.borradas))) {
+    if (ID.test(id) && typeof cuando === "string" && !Number.isNaN(Date.parse(cuando))) borradas[id] = new Date(cuando).toISOString();
+  }
+  const jornadas = (Array.isArray(plan.jornadas) ? plan.jornadas : []).map(leerJornada).filter((j): j is Jornada => j !== null);
+  return { jornadas: ordenarJornadas(jornadas).slice(-MAX_JORNADAS_PLAN), borradas };
+}
+
+const ORDEN_FRANJAS_ANTIGUAS = ["manana", "mediodia", "tarde", "noche"];
+const INICIO_FRANJA_ANTIGUA = ["09:00", "13:00", "16:30", "19:30"];
+
+/** Hoja antigua por franjas ({ fecha, visitaMin, paradas: { id: { franja, orden, nota } } }) como una jornada más. */
+export function planDesdeHojaAntigua(bruto: unknown): PlanProyecto {
+  const hoja = objeto(bruto);
+  const paradas = Object.entries(objeto(hoja.paradas))
+    .map(([id, valor]) => ({ id, franja: ORDEN_FRANJAS_ANTIGUAS.indexOf(String(objeto(valor).franja)), datos: objeto(valor) }))
+    .filter((p) => ID.test(p.id) && p.franja >= 0)
+    .sort((a, b) => a.franja - b.franja || Number(a.datos.orden ?? 0) - Number(b.datos.orden ?? 0));
+  if (paradas.length === 0) return planVacio();
+  return leerPlan({
+    jornadas: [
+      {
+        id: "inicial",
+        titulo: "Jornada de scouting",
+        fecha: fechaValida(hoja.fecha) ?? fechaIsoMadrid(),
+        horaInicio: INICIO_FRANJA_ANTIGUA[paradas[0].franja],
+        paradas: paradas.map((p) => ({ id: p.id, llegada: null, duracionMin: hoja.visitaMin, nota: p.datos.nota })),
+        actualizada: ANTIGUA,
+      },
+    ],
+  });
+}
+
+/** Planes guardados en el navegador o en una copia de seguridad (clave: id de proyecto o "todos"). */
+export function leerPlanes(bruto: unknown, leer: (valor: unknown) => PlanProyecto = leerPlan): Record<string, PlanProyecto> {
+  const resultado: Record<string, PlanProyecto> = {};
+  for (const [clave, valor] of Object.entries(objeto(bruto))) {
+    const plan = leer(valor);
+    if (plan.jornadas.length > 0 || Object.keys(plan.borradas).length > 0) resultado[clave.slice(0, 100)] = plan;
   }
   return resultado;
 }
 
-// ---------------------------------------------------------------- Horarios
-const aMinutos = (hora: string) => {
-  const [h, m] = hora.split(":").map(Number);
-  return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : null;
-};
-export const hhmm = (minutos: number) => `${String(Math.floor(minutos / 60) % 24).padStart(2, "0")}:${String(Math.round(minutos) % 60).padStart(2, "0")}`;
+// ---------------------------------------------------------------- Sincronización
+export const documentoDePlan = (plan: PlanProyecto) => ({ version: 2, jornadas: plan.jornadas, borradas: plan.borradas });
 
-export interface HorarioFranja {
-  inicio: number;
-  /** null = sin cierre (nocturno). */
-  fin: number | null;
+/** Contenido de la columna `paradas`: el documento actual o la hoja antigua de una sola jornada. */
+export function planDesdeFila(fila: { fecha?: unknown; visita_min?: unknown; paradas?: unknown }): PlanProyecto {
+  const documento = objeto(fila.paradas);
+  return documento.version === 2 ? leerPlan(documento) : planDesdeHojaAntigua({ fecha: fila.fecha, visitaMin: fila.visita_min, paradas: documento });
 }
 
-const MADRID = { latitud: 40.4168, longitud: -3.7038 };
-
-/** Horario de cada franja para una fecha; la tarde cierra con el ocaso y la noche empieza en él (referencia: centro de Madrid). */
-export function horarioFranjas(fecha: string): Record<FranjaId, HorarioFranja> & { ocaso: number } {
-  const luz = calcularLuzSolar(MADRID.latitud, MADRID.longitud, fecha);
-  const ocaso = (luz?.sunset ? aMinutos(formatoHoraMadrid(luz.sunset)) : null) ?? 19 * 60 + 30;
-  return {
-    manana: { inicio: 8 * 60, fin: 13 * 60 },
-    mediodia: { inicio: 13 * 60, fin: 16 * 60 + 30 },
-    tarde: { inicio: 16 * 60 + 30, fin: Math.max(ocaso, 16 * 60 + 30) },
-    noche: { inicio: ocaso, fin: null },
-    ocaso,
-  };
+/** Une dos versiones jornada a jornada: gana la más reciente y se respetan las eliminadas. */
+export function fusionarPlanes(a: PlanProyecto, b: PlanProyecto): PlanProyecto {
+  const borradas = { ...a.borradas };
+  for (const [id, cuando] of Object.entries(b.borradas)) if (!borradas[id] || cuando > borradas[id]) borradas[id] = cuando;
+  const porId = new Map<string, Jornada>();
+  for (const jornada of [...a.jornadas, ...b.jornadas]) {
+    const actual = porId.get(jornada.id);
+    if (!actual || jornada.actualizada > actual.actualizada) porId.set(jornada.id, jornada);
+  }
+  const vivas = [...porId.values()].filter((j) => !(borradas[j.id] && borradas[j.id] >= j.actualizada));
+  return { jornadas: ordenarJornadas(vivas), borradas };
 }
 
-// ---------------------------------------------------------------- Paradas calculadas
+export const mismoPlan = (a: PlanProyecto, b: PlanProyecto) => JSON.stringify(documentoDePlan(a)) === JSON.stringify(documentoDePlan(b));
+
+// ---------------------------------------------------------------- Edición
+const ahora = () => new Date().toISOString();
+
+export const nuevaJornada = (titulo: string, fecha: string): Jornada => ({
+  id: `j-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+  titulo: titulo.trim().slice(0, MAX_TITULO) || "Jornada de scouting",
+  fecha: fechaValida(fecha) ?? fechaIsoMadrid(),
+  horaInicio: HORA_INICIO_POR_DEFECTO,
+  paradas: [],
+  actualizada: ahora(),
+});
+
+/** Guarda la jornada (nueva o cambiada) marcando el momento del cambio. */
+export function guardarJornada(plan: PlanProyecto, jornada: Jornada): PlanProyecto {
+  const marcada = { ...jornada, actualizada: ahora() };
+  return { ...plan, jornadas: ordenarJornadas([...plan.jornadas.filter((j) => j.id !== jornada.id), marcada]) };
+}
+
+export const eliminarJornada = (plan: PlanProyecto, id: string): PlanProyecto => ({
+  jornadas: plan.jornadas.filter((j) => j.id !== id),
+  borradas: { ...plan.borradas, [id]: ahora() },
+});
+
+export function anadirParadas(jornada: Jornada, ids: readonly string[]): Jornada {
+  const presentes = new Set(jornada.paradas.map((p) => p.id));
+  const nuevas = [...new Set(ids)].filter((id) => !presentes.has(id)).map((id) => ({ id, llegada: null, duracionMin: DURACION_POR_DEFECTO_MIN, nota: "" }));
+  return { ...jornada, paradas: [...jornada.paradas, ...nuevas].slice(0, MAX_PARADAS) };
+}
+
+export const quitarParada = (jornada: Jornada, id: string): Jornada => ({ ...jornada, paradas: jornada.paradas.filter((p) => p.id !== id) });
+
+export const cambiarParada = (jornada: Jornada, id: string, cambios: Partial<ParadaRuta>): Jornada => ({
+  ...jornada,
+  paradas: jornada.paradas.map((p) => (p.id === id ? { ...p, ...cambios } : p)),
+});
+
+/** Lleva la parada de la posición `desde` a la posición `hasta`. */
+export function moverParada(jornada: Jornada, desde: number, hasta: number): Jornada {
+  if (desde === hasta || desde < 0 || hasta < 0 || desde >= jornada.paradas.length || hasta >= jornada.paradas.length) return jornada;
+  const paradas = [...jornada.paradas];
+  const [movida] = paradas.splice(desde, 1);
+  paradas.splice(hasta, 0, movida);
+  return { ...jornada, paradas };
+}
+
+// ---------------------------------------------------------------- Cálculo de la ruta
 export interface LocalizacionJornada {
   id: string;
   nombre: string;
+  tipoEspacio: string;
   direccion: string;
   distrito: string;
   municipio: string;
   latitud: number;
   longitud: number;
   esZbedepCentro: boolean;
-  espacioBaseProd: boolean;
-  orientacion: Orientacion;
+  aparcamientoSer: string | null;
+  parquePatrimonio?: boolean;
+  /** Contacto y permiso (datos internos de producción). */
+  contacto: string;
+  telefono: string;
+  email: string;
+  permisoEstado: string;
+  permisoTipo: string;
+  permisoFecha: string;
+}
+
+export interface AvisoRuta {
+  tono: "alerta" | "aviso";
+  texto: string;
 }
 
 export interface ParadaCalculada {
-  loc: LocalizacionJornada;
-  franja: FranjaId;
-  nota: string;
+  parada: ParadaRuta;
+  /** null si la localización ya no está en el catálogo de este dispositivo. */
+  loc: LocalizacionJornada | null;
+  /** Minutos desde medianoche. */
   llegada: number;
   fin: number;
-  /** Traslado desde la parada anterior de la jornada (null en la primera). */
+  /** Traslado desde la parada anterior con coordenadas (null en la primera). */
   traslado: { km: number; minutos: number } | null;
-  avisos: string[];
+  avisos: AvisoRuta[];
 }
 
-const coordenadasValidas = (l: { latitud: number; longitud: number }) => Number.isFinite(l.latitud) && Number.isFinite(l.longitud);
+export const aMinutos = (hora: string) => {
+  const [h, m] = hora.split(":").map(Number);
+  return Number.isFinite(h) && Number.isFinite(m) ? h * 60 + m : 9 * 60;
+};
+export const hhmm = (minutos: number) => `${String(Math.floor(minutos / 60) % 24).padStart(2, "0")}:${String(Math.round(minutos) % 60).padStart(2, "0")}`;
 
-const minutosDe = (fecha: Date | null) => (fecha ? aMinutos(formatoHoraMadrid(fecha)) : null);
+export const tieneCoordenadas = <T extends { latitud: number; longitud: number }>(l: T | null): l is T =>
+  l !== null && Number.isFinite(l.latitud) && Number.isFinite(l.longitud) && !(l.latitud === 0 && l.longitud === 0);
 
-/** Calcula horarios, traslados y avisos de toda la jornada, en orden cronológico. */
-export function calcularJornada(jornada: JornadaProyecto, localizaciones: readonly LocalizacionJornada[]): ParadaCalculada[] {
-  const horarios = horarioFranjas(jornada.fecha);
+const minutosDe = (fecha: Date | null | undefined) => (fecha ? aMinutos(formatoHoraMadrid(fecha)) : null);
+
+/** Ocaso (minutos) en un punto y una fecha, o null si no se puede calcular. */
+export const ocasoEn = (latitud: number, longitud: number, fecha: string) => minutosDe(calcularLuzSolar(latitud, longitud, fecha)?.sunset);
+
+function avisosDe(loc: LocalizacionJornada, fecha: string, llegada: number, fin: number): AvisoRuta[] {
+  const avisos: AvisoRuta[] = [];
+  const entorno = diagnosticoEntorno(
+    { ...loc, distritoBarrio: loc.distrito, afeccionTrafico: null },
+    loc.parquePatrimonio,
+  );
+  if (entorno.zbedep) avisos.push({ tono: "alerta", texto: `ZBEDEP ${entorno.zbedep}: gestionar el acceso de vehículos.` });
+  if (entorno.interiorM30 || entorno.aparcamiento) avisos.push({ tono: "aviso", texto: entorno.aparcamiento ?? "Zona SER (interior M-30): aparcamiento regulado." });
+  if (entorno.parque || entorno.patrimonioManual) avisos.push({ tono: "aviso", texto: `${entorno.parque ?? "Parque / patrimonio histórico"}: requiere autorización específica.` });
+  if (tieneCoordenadas(loc)) {
+    const luz = calcularLuzSolar(loc.latitud, loc.longitud, fecha);
+    const ocaso = minutosDe(luz?.sunset);
+    const orto = minutosDe(luz?.sunrise);
+    const dorada = minutosDe(luz?.goldenHourEvening.inicio);
+    if (ocaso !== null && llegada >= ocaso) avisos.push({ tono: "alerta", texto: `Llegas con el sol ya puesto (ocaso ${hhmm(ocaso)}).` });
+    else if (orto !== null && llegada < orto) avisos.push({ tono: "aviso", texto: `Llegas antes del amanecer (${hhmm(orto)}).` });
+    else if (dorada !== null && ocaso !== null && fin > dorada && llegada < ocaso) avisos.push({ tono: "aviso", texto: `Coincide con la hora dorada (${hhmm(dorada)}–${hhmm(ocaso)}).` });
+  }
+  return avisos;
+}
+
+/** Horarios, traslados y avisos de una jornada, en el orden de sus paradas. */
+export function calcularRuta(jornada: Jornada, localizaciones: readonly LocalizacionJornada[]): ParadaCalculada[] {
   const porId = new Map(localizaciones.map((l) => [l.id, l]));
   const resultado: ParadaCalculada[] = [];
-  let anterior: ParadaCalculada | null = null;
+  let libreDesde: number | null = null;
+  let anterior: LocalizacionJornada | null = null;
 
-  for (const franja of ORDEN_FRANJAS) {
-    const paradas = Object.entries(jornada.paradas)
-      .filter(([id, p]) => p.franja === franja && porId.has(id))
-      .sort((a, b) => a[1].orden - b[1].orden);
-    for (const [id, datos] of paradas) {
-      const loc = porId.get(id) as LocalizacionJornada;
-      let traslado: ParadaCalculada["traslado"] = null;
-      let listoA = horarios[franja].inicio;
-      if (anterior && coordenadasValidas(anterior.loc) && coordenadasValidas(loc)) {
-        traslado = trasladoUrbano(anterior.loc, loc);
-        listoA = Math.max(listoA, anterior.fin + traslado.minutos);
-      } else if (anterior) {
-        listoA = Math.max(listoA, anterior.fin);
-      }
-      const llegada = listoA;
-      const fin = llegada + jornada.visitaMin;
-      const avisos: string[] = [];
-
-      // Coherencia con la ventana solar real de esta coordenada.
-      if (coordenadasValidas(loc) && (franja === "tarde" || franja === "noche")) {
-        const luz = calcularLuzSolar(loc.latitud, loc.longitud, jornada.fecha);
-        const ocaso = minutosDe(luz?.sunset ?? null);
-        const inicioGolden = minutosDe(luz?.goldenHourEvening.inicio ?? null);
-        if (franja === "tarde" && ocaso !== null && inicioGolden !== null) {
-          if (fin <= inicioGolden) avisos.push(`Llegas antes de la Golden Hour (${hhmm(inicioGolden)}–${hhmm(ocaso)}): visita ${hhmm(llegada)}–${hhmm(fin)}.`);
-          else if (llegada >= ocaso) avisos.push(`El sol ya se ha puesto (ocaso ${hhmm(ocaso)}): visita ${hhmm(llegada)}–${hhmm(fin)}.`);
-          else if (fin > ocaso) avisos.push(`La visita termina con el sol ya puesto (ocaso ${hhmm(ocaso)}).`);
-        }
-        if (franja === "noche" && ocaso !== null && llegada < ocaso) avisos.push(`Aún hay luz de día: ocaso a las ${hhmm(ocaso)}.`);
-      }
-
-      // Restricciones de acceso y base de producción.
-      if (coordenadasValidas(loc)) {
-        const normativa = evaluarNormativaMadrid(loc.latitud, loc.longitud, loc.distrito, loc.direccion);
-        if (normativa.enZbedepPlazaEliptica) avisos.push("ZBEDEP Plaza Elíptica: gestionar el permiso de acceso de vehículos técnicos.");
-        else if (normativa.enZbedepCentro || loc.esZbedepCentro) avisos.push("ZBEDEP Distrito Centro: gestionar el permiso de acceso de vehículos técnicos.");
-      } else if (loc.esZbedepCentro) {
-        avisos.push("ZBEDEP Distrito Centro: gestionar el permiso de acceso de vehículos técnicos.");
-      }
-      if (!loc.espacioBaseProd) avisos.push("Sin base de producción en el set: basecamp en el entorno.");
-
-      const calculada: ParadaCalculada = { loc, franja, nota: datos.nota, llegada, fin, traslado, avisos };
-      resultado.push(calculada);
-      anterior = calculada;
+  for (const parada of jornada.paradas) {
+    const loc = porId.get(parada.id) ?? null;
+    const traslado: ParadaCalculada["traslado"] = anterior && tieneCoordenadas(loc) ? trasladoUrbano(anterior, loc) : null;
+    const posible: number = libreDesde === null ? aMinutos(jornada.horaInicio) : libreDesde + (traslado?.minutos ?? 0);
+    const llegada: number = parada.llegada ? aMinutos(parada.llegada) : posible;
+    const fin = llegada + parada.duracionMin;
+    const avisos: AvisoRuta[] = loc ? avisosDe(loc, jornada.fecha, llegada, fin) : [];
+    if (libreDesde !== null && llegada < posible) {
+      avisos.unshift({ tono: "alerta", texto: `No llegas a las ${hhmm(llegada)}: contando el traslado, no antes de las ${hhmm(posible)}.` });
     }
+    resultado.push({ parada, loc, llegada, fin, traslado, avisos });
+    libreDesde = fin;
+    if (tieneCoordenadas(loc)) anterior = loc;
   }
   return resultado;
 }
 
-// ---------------------------------------------------------------- Movimientos
-const reordenar = (paradas: Record<string, ParadaJornada>, franja: FranjaId) => {
-  const copia = { ...paradas };
-  Object.entries(copia)
-    .filter(([, p]) => p.franja === franja)
-    .sort((a, b) => a[1].orden - b[1].orden)
-    .forEach(([id, p], indice) => {
-      copia[id] = { ...p, orden: indice };
-    });
-  return copia;
-};
+// ---------------------------------------------------------------- Google Maps
+/** Puntos por enlace (origen + intermedios + destino): Google admite 9 intermedios, y 3 en navegadores móviles. */
+export const PUNTOS_POR_ENLACE = 11;
+export const PUNTOS_POR_ENLACE_MOVIL = 5;
 
-export function asignarParada(jornada: JornadaProyecto, id: string, franja: FranjaId): JornadaProyecto {
-  const actual = jornada.paradas[id];
-  const siguienteOrden = Object.values(jornada.paradas).filter((p) => p.franja === franja).length;
-  let paradas = { ...jornada.paradas, [id]: { franja, orden: siguienteOrden, nota: actual?.nota ?? "" } };
-  if (actual && actual.franja !== franja) paradas = reordenar(paradas, actual.franja);
-  return { ...jornada, paradas: reordenar(paradas, franja) };
+type Punto = { latitud: number; longitud: number };
+
+/** URL oficial de indicaciones. Con un solo punto, la ruta parte de la ubicación del dispositivo. */
+export function urlRutaGoogle(puntos: readonly Punto[]) {
+  const texto = (p: Punto) => `${p.latitud},${p.longitud}`;
+  const parametros = new URLSearchParams({ api: "1", travelmode: "driving" });
+  if (puntos.length > 1) parametros.set("origin", texto(puntos[0]));
+  parametros.set("destination", texto(puntos[puntos.length - 1]));
+  const intermedios = puntos.slice(1, -1);
+  if (intermedios.length > 0) parametros.set("waypoints", intermedios.map(texto).join("|"));
+  return `https://www.google.com/maps/dir/?${parametros.toString()}`;
 }
 
-export function quitarParada(jornada: JornadaProyecto, id: string): JornadaProyecto {
-  const actual = jornada.paradas[id];
-  if (!actual) return jornada;
-  const paradas = { ...jornada.paradas };
-  delete paradas[id];
-  return { ...jornada, paradas: reordenar(paradas, actual.franja) };
+/** Reparte la ruta en tramos encadenados (cada uno empieza donde termina el anterior). */
+export function tramosRuta<T>(puntos: readonly T[], maximo: number): T[][] {
+  if (puntos.length <= maximo) return puntos.length > 0 ? [[...puntos]] : [];
+  const tramos: T[][] = [];
+  for (let inicio = 0; inicio < puntos.length - 1; inicio += maximo - 1) tramos.push(puntos.slice(inicio, inicio + maximo));
+  return tramos;
 }
 
-export function moverParada(jornada: JornadaProyecto, id: string, desplazamiento: -1 | 1): JornadaProyecto {
-  const actual = jornada.paradas[id];
-  if (!actual) return jornada;
-  const hermanas = Object.entries(jornada.paradas)
-    .filter(([, p]) => p.franja === actual.franja)
-    .sort((a, b) => a[1].orden - b[1].orden)
-    .map(([clave]) => clave);
-  const indice = hermanas.indexOf(id);
-  const destino = indice + desplazamiento;
-  if (destino < 0 || destino >= hermanas.length) return jornada;
-  const paradas = { ...jornada.paradas };
-  const otra = hermanas[destino];
-  paradas[id] = { ...paradas[id], orden: destino };
-  paradas[otra] = { ...paradas[otra], orden: indice };
-  return { ...jornada, paradas };
-}
-
-/** Reparto automático por orientación de la fachada: este → mañana, oeste/sur → tarde, el resto → mediodía. */
-export function franjaSugerida(orientacion: Orientacion): FranjaId {
-  if (orientacion === "E" || orientacion === "NE" || orientacion === "SE") return "manana";
-  if (orientacion === "O" || orientacion === "SO" || orientacion === "S") return "tarde";
-  return "mediodia";
-}
-
-// ---------------------------------------------------------------- Texto para copiar / imprimir
-export const fechaLargaJornada = (fecha: string) => {
+// ---------------------------------------------------------------- Texto
+export const fechaLargaJornada = (fecha: string, locale = "es-ES") => {
   const d = new Date(`${fecha}T12:00:00`);
-  return Number.isNaN(d.getTime()) ? fecha : d.toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  return Number.isNaN(d.getTime()) ? fecha : d.toLocaleDateString(locale, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 };
 
-export function textoJornada(proyecto: string, jornada: JornadaProyecto, paradas: readonly ParadaCalculada[]): string {
-  const horarios = horarioFranjas(jornada.fecha);
-  const lineas = [`HOJA DE JORNADA · ${proyecto}`, fechaLargaJornada(jornada.fecha), `Visita estimada por parada: ${jornada.visitaMin} min · Ocaso ${hhmm(horarios.ocaso)}`, ""];
-  let n = 0;
-  for (const franja of ORDEN_FRANJAS) {
-    const delasFranja = paradas.filter((p) => p.franja === franja);
-    if (delasFranja.length === 0) continue;
-    const h = horarios[franja];
-    lineas.push(`${FRANJAS[franja].titulo.toUpperCase()} (${hhmm(h.inicio)}${h.fin !== null ? `–${hhmm(h.fin)}` : " →"})`);
-    for (const p of delasFranja) {
-      n += 1;
-      if (p.traslado) lineas.push(`   ↓ ${p.traslado.minutos} min · ${formatearKm(p.traslado.km)}`);
-      lineas.push(`${n}. ${hhmm(p.llegada)}–${hhmm(p.fin)} · ${p.loc.nombre}`);
+/** Hoja de ruta en texto para WhatsApp o correo del equipo. */
+export function textoJornada(proyecto: string, jornada: Jornada, paradas: readonly ParadaCalculada[]): string {
+  const lineas = [`HOJA DE RUTA · ${jornada.titulo}`, `${proyecto} · ${fechaLargaJornada(jornada.fecha)}`, ""];
+  paradas.forEach((p, i) => {
+    if (p.traslado) lineas.push(`   ↓ ${p.traslado.minutos} min · ${formatearKm(p.traslado.km)}`);
+    lineas.push(`${i + 1}. ${hhmm(p.llegada)}–${hhmm(p.fin)} · ${p.loc?.nombre ?? "Localización no disponible"}`);
+    if (p.loc) {
       lineas.push(`   ${p.loc.direccion}${p.loc.distrito ? ` (${p.loc.distrito})` : ""}`);
-      if (coordenadasValidas(p.loc)) lineas.push(`   ${p.loc.latitud.toFixed(5)}, ${p.loc.longitud.toFixed(5)}`);
-      for (const aviso of p.avisos) lineas.push(`   ⚠ ${aviso}`);
-      if (p.nota.trim()) lineas.push(`   Nota: ${p.nota.trim()}`);
+      const contacto = [p.loc.contacto, p.loc.telefono].filter(Boolean).join(" · ");
+      if (contacto) lineas.push(`   Contacto: ${contacto}`);
     }
-    lineas.push("");
-  }
-  if (n === 0) lineas.push("(Sin paradas asignadas)");
-  return lineas.join("\n").trimEnd();
+    for (const aviso of p.avisos) lineas.push(`   ⚠ ${aviso.texto}`);
+    if (p.parada.nota.trim()) lineas.push(`   Nota: ${p.parada.nota.trim()}`);
+  });
+  if (paradas.length === 0) lineas.push("(Sin paradas)");
+  const puntos = paradas.map((p) => p.loc).filter(tieneCoordenadas);
+  const tramos = tramosRuta(puntos, PUNTOS_POR_ENLACE_MOVIL);
+  tramos.forEach((tramo, i) => lineas.push("", `${tramos.length > 1 ? `Ruta, tramo ${i + 1} de ${tramos.length}` : "Ruta"}: ${urlRutaGoogle(tramo)}`));
+  return lineas.join("\n");
 }

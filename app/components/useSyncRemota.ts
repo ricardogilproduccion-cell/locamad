@@ -38,8 +38,11 @@ export function useSyncRemota({ activo, items, endpoint, claveFirmas, alFallarEs
   const firmas = useRef<Map<string, string> | null>(null);
   const alFallarRef = useRef(alFallarEsquema);
   const [intento, setIntento] = useState(0);
+  const [fallo, setFallo] = useState(false);
+  const ultimos = useRef(items);
   useEffect(() => {
     alFallarRef.current = alFallarEsquema;
+    ultimos.current = items;
   });
 
   const firmasActuales = useCallback(() => {
@@ -80,6 +83,13 @@ export function useSyncRemota({ activo, items, endpoint, claveFirmas, alFallarEs
         }
       }
       guardarFirmas();
+      setFallo(enviados < lista.length);
+      // Algo cambiado mientras el envío estaba en curso podría darse ya por enviado: se vuelve a comparar.
+      const cambiadoEnVuelo = lista.some((elemento) => {
+        const actual = ultimos.current.find((otro) => otro.clave === elemento.clave);
+        return actual && JSON.stringify(actual.payload) !== JSON.stringify(elemento.payload);
+      });
+      if (enviados > 0 && cambiadoEnVuelo) setIntento((n) => n + 1);
       return enviados;
     },
     [endpoint, firmasActuales, guardarFirmas],
@@ -107,5 +117,5 @@ export function useSyncRemota({ activo, items, endpoint, claveFirmas, alFallarEs
 
   const reintentar = useCallback(() => setIntento((n) => n + 1), []);
 
-  return { enviarTodo, olvidar, reintentar };
+  return { enviarTodo, olvidar, reintentar, fallo };
 }

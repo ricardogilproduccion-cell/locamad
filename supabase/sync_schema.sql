@@ -85,7 +85,7 @@ revoke all on public.locations from anon, authenticated;
 
 -- 2) Proyectos -----------------------------------------------------------------------
 -- Contiene las invitaciones (correos): RLS activado SIN políticas, así que la clave anónima no puede leerla ni
--- escribirla. El enlace ?vista=cliente lee por el servidor (/api/cliente/catalogo).
+-- escribirla. El enlace ?vista=cliente lee por el servidor (lib/presentacion-servidor.ts).
 create table if not exists public.projects (
   id               text primary key,
   name             text not null,

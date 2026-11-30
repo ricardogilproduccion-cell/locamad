@@ -1,0 +1,194 @@
+/* Planificador de jornada: marca de destino al arrastrar y hoja de ruta impresa (A4 vertical, editorial clara). */
+
+.parada-destino {
+  outline: 2px dashed #1b3b2b;
+  outline-offset: 2px;
+}
+
+:root[data-theme="dark"] .parada-destino {
+  outline-color: #6fa284;
+}
+
+.hoja-ruta-impresa {
+  display: none;
+}
+
+@page hoja-ruta {
+  size: A4 portrait;
+  margin: 0;
+}
+
+/* La hoja de ruta es el documento de menor prioridad: con un dossier, una ficha u otro documento abierto, no sale. */
+@media print {
+  html:has(> body > .hoja-ruta-impresa):not(:has(.locamad-dossier-modal, .locamad-dossier-print, .locamad-detail-overlay, .locamad-doc-print, .locamad-ruta-print, .locamad-calc-print)),
+  html:has(> body > .hoja-ruta-impresa):not(:has(.locamad-dossier-modal, .locamad-dossier-print, .locamad-detail-overlay, .locamad-doc-print, .locamad-ruta-print, .locamad-calc-print)) body {
+    background: #f5f3ee !important;
+    color-scheme: light !important;
+  }
+
+  body:not(:has(.locamad-dossier-modal, .locamad-dossier-print, .locamad-detail-overlay, .locamad-doc-print, .locamad-ruta-print, .locamad-calc-print)) > .hoja-ruta-impresa ~ *,
+  body:not(:has(.locamad-dossier-modal, .locamad-dossier-print, .locamad-detail-overlay, .locamad-doc-print, .locamad-ruta-print, .locamad-calc-print)):has(> .hoja-ruta-impresa) > *:not(.hoja-ruta-impresa) {
+    display: none !important;
+  }
+
+  body:not(:has(.locamad-dossier-modal, .locamad-dossier-print, .locamad-detail-overlay, .locamad-doc-print, .locamad-ruta-print, .locamad-calc-print)) > .hoja-ruta-impresa {
+    page: hoja-ruta;
+    display: block !important;
+    background: #f5f3ee;
+    color: #1f2420;
+    font-family: system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+    font-size: 9.5pt;
+    line-height: 1.4;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  body > .hoja-ruta-impresa,
+  body > .hoja-ruta-impresa * {
+    visibility: visible !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .hr-pagina {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  .hr-pagina > tbody > tr > td {
+    padding: 0 14mm;
+  }
+
+  .hr-margen {
+    height: 12mm;
+  }
+
+  .hr-cabecera {
+    padding-bottom: 4mm;
+    border-bottom: 1.5pt solid #1b3b2b;
+  }
+
+  .hr-marca {
+    margin: 0;
+    color: #8a6437;
+    font-size: 7.5pt;
+    font-weight: 700;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+  }
+
+  .hr-cabecera h1 {
+    margin: 2mm 0 0;
+    color: #1b3b2b;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 23pt;
+    font-style: italic;
+    font-weight: 400;
+    line-height: 1.1;
+  }
+
+  .hr-fecha {
+    margin: 1.5mm 0 0;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 12pt;
+  }
+
+  .hr-fecha::first-letter {
+    text-transform: uppercase;
+  }
+
+  .hr-datos,
+  .hr-suave {
+    margin: 1mm 0 0;
+    color: #6b6962;
+    font-size: 8.5pt;
+  }
+
+  .hr-enlace {
+    margin: 1.5mm 0 0;
+    font-weight: 700;
+  }
+
+  .hoja-ruta-impresa a {
+    color: #1b3b2b;
+  }
+
+  .hr-bloque {
+    break-inside: avoid;
+  }
+
+  .hr-traslado {
+    margin: 2.5mm 0 0;
+    padding-left: 27mm;
+    color: #6b6962;
+    font-size: 8pt;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  .hr-parada {
+    display: grid;
+    grid-template-columns: 24mm 1fr;
+    gap: 3mm;
+    margin-top: 2.5mm;
+    padding: 3.5mm 0 3.5mm;
+    border-bottom: 0.5pt solid #cfcabd;
+  }
+
+  .hr-hora {
+    display: flex;
+    flex-direction: column;
+    color: #6b6962;
+    font-size: 8pt;
+  }
+
+  .hr-hora strong {
+    color: #1b3b2b;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 17pt;
+    font-weight: 400;
+    line-height: 1.1;
+  }
+
+  .hr-parada h2 {
+    margin: 0 0 1mm;
+    color: #1b3b2b;
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 13pt;
+    font-weight: 400;
+  }
+
+  .hr-parada h2 em {
+    color: #8a6437;
+    font-style: normal;
+  }
+
+  .hr-parada p {
+    margin: 0.8mm 0 0;
+    overflow-wrap: anywhere;
+  }
+
+  .hr-aviso {
+    padding-left: 3mm;
+    border-left: 1.5pt solid #8a6437;
+    color: #6e4f1c;
+  }
+
+  .hr-aviso-alerta {
+    border-left-color: #a24e32;
+    color: #8f3a2b;
+    font-weight: 700;
+  }
+
+  .hr-nota {
+    font-family: Georgia, "Times New Roman", serif;
+    font-style: italic;
+    white-space: pre-wrap;
+  }
+
+  .hr-pie {
+    margin: 4mm 0 0;
+    color: #6b6962;
+    font-size: 7.5pt;
+  }
+}

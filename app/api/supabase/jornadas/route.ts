@@ -2,16 +2,35 @@ import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/auth";
 import { puedeGestionarLocalizaciones } from "@/lib/roles";
 import { clienteServicio } from "@/lib/supabase-servidor";
-import { leerJornadas } from "@/lib/jornada";
+import { documentoDePlan, fusionarPlanes, leerPlan, planDesdeFila, planDesdeHojaAntigua, planVacio, DURACION_POR_DEFECTO_MIN, type PlanProyecto } from "@/lib/jornada";
+import { fechaIsoMadrid } from "@/lib/solar";
 
 const MAX_BYTES = 400_000;
-const MAX_JORNADAS = 25;
+const MAX_PROYECTOS = 25;
 const TABLA_JORNADAS = "hojas_jornada";
+const ID_VALIDO = /^[A-Za-z0-9_-]{1,100}$/;
+
+const sinTabla = (error: { code?: string; message?: string }, accion: string) => {
+  console.error(`Supabase: no se pudieron ${accion} las jornadas.`, error.code, error.message);
+  return Response.json({ ok: false, motivo: error.code === "42703" || error.code === "PGRST204" ? "sin-columna" : "sin-tabla" });
+};
+
+/** Jornadas de un proyecto (requiere sesión): permite abrir en el móvil lo preparado en otro dispositivo. */
+export async function GET(request: Request) {
+  const sesion = await getServerSession(authOptions);
+  if (!sesion) return Response.json({ error: "Inicia sesión para sincronizar." }, { status: 401 });
+  const proyectoId = new URL(request.url).searchParams.get("proyecto") ?? "";
+  if (!ID_VALIDO.test(proyectoId)) return Response.json({ error: "Proyecto no válido." }, { status: 400 });
+  const supabase = clienteServicio();
+  if (!supabase) return Response.json({ ok: false, motivo: "sin-supabase" }, { status: 503 });
+  const { data, error } = await supabase.from(TABLA_JORNADAS).select("fecha,visita_min,paradas").eq("project_id", proyectoId).maybeSingle();
+  if (error) return sinTabla(error, "leer");
+  return Response.json({ ok: true, plan: data ? documentoDePlan(planDesdeFila(data)) : null }, { headers: { "Cache-Control": "no-store" } });
+}
 
 /**
- * Guarda hojas de jornada (franjas horarias, orden de paradas y notas) en la tabla hojas_jornada.
- * Cuerpo: { items: [{ project_id, fecha, visita_min, paradas }] }. Si la tabla aún no existe responde ok:false sin
- * error (ver supabase/sync_schema.sql).
+ * Guarda jornadas en la tabla hojas_jornada (una fila por proyecto). Cuerpo: { items: [{ project_id, plan }] }.
+ * Lo recibido se une con lo ya guardado jornada a jornada, así un dispositivo desactualizado no borra el trabajo de otro.
  */
 export async function POST(request: Request) {
   const sesion = await getServerSession(authOptions);
@@ -31,28 +50,36 @@ export async function POST(request: Request) {
     return Response.json({ error: "No se pudo leer la petición." }, { status: 400 });
   }
   const brutos = Array.isArray(cuerpo.items) ? cuerpo.items : [];
-  if (brutos.length === 0 || brutos.length > MAX_JORNADAS) return Response.json({ error: `Envía entre 1 y ${MAX_JORNADAS} jornadas.` }, { status: 400 });
+  if (brutos.length === 0 || brutos.length > MAX_PROYECTOS) return Response.json({ error: `Envía entre 1 y ${MAX_PROYECTOS} proyectos.` }, { status: 400 });
 
-  const filas: Array<Record<string, unknown>> = [];
+  const recibidos = new Map<string, PlanProyecto>();
   for (const bruto of brutos) {
     const b = (typeof bruto === "object" && bruto !== null ? bruto : {}) as Record<string, unknown>;
-    const proyectoId = typeof b.project_id === "string" ? b.project_id.trim().slice(0, 100) : "";
-    if (!proyectoId) return Response.json({ error: "Jornada no válida." }, { status: 400 });
-    // leerJornadas valida y recorta franjas, órdenes, notas y duración.
-    const jornada = leerJornadas({ [proyectoId]: { fecha: b.fecha, visitaMin: b.visita_min, paradas: b.paradas } })[proyectoId];
-    if (!jornada) return Response.json({ error: "Jornada no válida." }, { status: 400 });
-    filas.push({ project_id: proyectoId, fecha: jornada.fecha, visita_min: jornada.visitaMin, paradas: jornada.paradas });
+    const proyectoId = typeof b.project_id === "string" ? b.project_id.trim() : "";
+    if (!ID_VALIDO.test(proyectoId)) return Response.json({ error: "Jornada no válida." }, { status: 400 });
+    // Una pestaña abierta con la versión anterior envía la hoja por franjas: se convierte y se une igual.
+    const plan = b.plan ? leerPlan(b.plan) : planDesdeHojaAntigua({ fecha: b.fecha, visitaMin: b.visita_min, paradas: b.paradas });
+    recibidos.set(proyectoId, fusionarPlanes(recibidos.get(proyectoId) ?? planVacio(), plan));
   }
 
+  // Sin leer lo existente no se escribe: se perderían jornadas guardadas desde otro dispositivo.
+  const { data: existentes, error: errorLectura } = await supabase.from(TABLA_JORNADAS).select("project_id,fecha,visita_min,paradas").in("project_id", [...recibidos.keys()]);
+  if (errorLectura) return sinTabla(errorLectura, "leer");
+
+  const filas = [...recibidos].map(([proyectoId, plan]) => {
+    const guardada = existentes?.find((fila) => fila.project_id === proyectoId);
+    const unido = guardada ? fusionarPlanes(planDesdeFila(guardada), plan) : plan;
+    const reciente = [...unido.jornadas].sort((a, b) => b.actualizada.localeCompare(a.actualizada))[0];
+    // `fecha` es obligatoria en la tabla: se anota la de la última jornada tocada.
+    return { project_id: proyectoId, fecha: reciente?.fecha ?? fechaIsoMadrid(), visita_min: DURACION_POR_DEFECTO_MIN, paradas: documentoDePlan(unido) };
+  });
+
   const { error } = await supabase.from(TABLA_JORNADAS).upsert(filas, { onConflict: "project_id" });
-  if (error) {
-    console.error("Supabase: no se pudieron guardar las jornadas.", error.code, error.message);
-    return Response.json({ ok: false, motivo: error.code === "42703" || error.code === "PGRST204" ? "sin-columna" : "sin-tabla" });
-  }
+  if (error) return sinTabla(error, "guardar");
   return Response.json({ ok: true, guardadas: filas.length });
 }
 
-/** Borra la hoja de jornada de un proyecto (al eliminar el proyecto). */
+/** Borra las jornadas de un proyecto (al eliminar el proyecto). */
 export async function DELETE(request: Request) {
   const sesion = await getServerSession(authOptions);
   if (!sesion) return Response.json({ error: "Inicia sesión para sincronizar." }, { status: 401 });
@@ -70,9 +97,6 @@ export async function DELETE(request: Request) {
   }
   if (!id || id.length > 100) return Response.json({ error: "Proyecto no válido." }, { status: 400 });
   const { error } = await supabase.from(TABLA_JORNADAS).delete().eq("project_id", id);
-  if (error) {
-    console.error("Supabase: no se pudo borrar la jornada.", error.code, error.message);
-    return Response.json({ ok: false, motivo: "sin-tabla" });
-  }
+  if (error) return sinTabla(error, "borrar");
   return Response.json({ ok: true });
 }

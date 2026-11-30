@@ -1,6 +1,6 @@
 // Contacto principal, condiciones económicas y estado de permisos de una localización.
 // Son campos opcionales de GestionLocalizacion: se guardan en el navegador y en locations.extra.gestion (sin migraciones).
-// Son DATOS PRIVADOS: no se muestran en ?vista=cliente ni están en la lista blanca de /api/cliente/catalogo.
+// Son DATOS PRIVADOS: no se muestran en ?vista=cliente ni están en la lista blanca de la presentación (lib/presentacion-cliente.ts).
 import type { GestionLocalizacion } from "./gestion-localizacion";
 
 export type PermisoTipo = "privado" | "municipal" | "ambos";

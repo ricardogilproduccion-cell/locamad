@@ -49,13 +49,13 @@ import TarjetaNormativaMadrid, { evaluarLocalizacion } from "./TarjetaNormativaM
 import { AJUSTES_MESA_INICIALES, BarraControlesMesa, FotoCinematografica, SelectorVista, type AjustesMesa } from "./MesaDeLuz";
 import ComparadorCaraACara, { MAX_COMPARADAS } from "./ComparadorCaraACara";
 import { CLAVE_FIRMAS_SUPABASE, useSupabaseSync, type RegistroSync } from "./useSupabaseSync";
-import { leerCatalogoPublico, subirFotoDataUrl, supabaseConfigurado } from "@/lib/supabase";
+import { subirFotoDataUrl, supabaseConfigurado } from "@/lib/supabase";
 import { useSyncRemota } from "./useSyncRemota";
 import BloquePropiedadPermisos, { AccionesContacto, InsigniaPermiso, ResumenPermiso } from "./PropiedadPermisos";
-import { permisoEstadoValido } from "@/lib/propiedad-permisos";
+import { permisoEstadoValido, emailPrincipal, telefonoPrincipal } from "@/lib/propiedad-permisos";
 import BloqueEntorno, { AccesosCampo, AvisosEntorno, useReferenciaCatastral } from "./EntornoRodaje";
 import { diagnosticoEntorno, leerReferencias, type PuntoReferencia } from "@/lib/entorno-rodaje";
-import { datosDesdeFila, esFotoDataUrl, esFotoSincronizable, filaDesdeSupabase, localizacionAFila, localizacionDesdeFila, type FilaLocation } from "@/lib/supabase-mapeo";
+import { datosDesdeFila, esFotoDataUrl, esFotoSincronizable, localizacionAFila, localizacionDesdeFila, type FilaLocation } from "@/lib/supabase-mapeo";
 import SunTrack, { SunTrackImpresion } from "./SunTrack";
 import SetPlotter, { SetPlotterImpresion } from "./SetPlotter";
 import VentanaMeteo from "./VentanaMeteo";
@@ -123,8 +123,8 @@ import PanelLuzSol, { type ConoSolar } from "./PanelLuzSol";
 import PaletaComandos, { type AccionPaleta } from "./PaletaComandos";
 import RadarLuz, { type PuntoRadar } from "./RadarLuz";
 import CapsulaLuzSolar from "./CapsulaLuzSolar";
-import HojaJornada from "./HojaJornada";
-import { jornadaVacia, leerJornadas, type JornadaProyecto, type LocalizacionJornada } from "@/lib/jornada";
+import PlanJornada from "./PlanJornada";
+import { documentoDePlan, fusionarPlanes, leerPlan, leerPlanes, mismoPlan, planDesdeHojaAntigua, planVacio, type LocalizacionJornada, type PlanProyecto } from "@/lib/jornada";
 import { ORIENTACIONES, orientacionEstimada, type Orientacion } from "@/lib/luz-solar";
 import GeneradorDocumentosRodaje, { type PestanaGenerador } from "./GeneradorDocumentosRodaje";
 import {
@@ -333,8 +333,8 @@ interface AlmacenLocal {
   invitaciones: Record<string, MiembroInvitado[]>;
   /** Época o ambientación por proyecto. */
   epocas: Record<string, string>;
-  /** Hoja de jornada (franjas horarias) por proyecto. */
-  jornadas: Record<string, JornadaProyecto>;
+  /** Jornadas de scouting (rutas) por proyecto. */
+  rutas: Record<string, PlanProyecto>;
   /** Punto de referencia de producción por proyecto ("todos" = general). */
   referencias: Record<string, PuntoReferencia>;
 }
@@ -369,7 +369,11 @@ function leerAlmacen(bruto: unknown): Partial<AlmacenLocal> {
   if (esMapaDeListas(datos.asignaciones)) resultado.asignaciones = datos.asignaciones;
   if (esMapaDeImportes(datos.presupuestos)) resultado.presupuestos = datos.presupuestos;
   if (esMapaDeTexto(datos.epocas)) resultado.epocas = datos.epocas;
-  if (typeof datos.jornadas === "object" && datos.jornadas !== null && !Array.isArray(datos.jornadas)) resultado.jornadas = leerJornadas(datos.jornadas);
+  if (typeof datos.rutas === "object" || typeof datos.jornadas === "object") {
+    const rutas = leerPlanes(datos.rutas);
+    for (const [clave, antigua] of Object.entries(leerPlanes(datos.jornadas, planDesdeHojaAntigua))) rutas[clave] = fusionarPlanes(rutas[clave] ?? planVacio(), antigua);
+    resultado.rutas = rutas;
+  }
   if (typeof datos.referencias === "object" && datos.referencias !== null) resultado.referencias = leerReferencias(datos.referencias);
   if (typeof datos.invitaciones === "object" && datos.invitaciones !== null && !Array.isArray(datos.invitaciones)) {
     const invitaciones: Record<string, MiembroInvitado[]> = {};
@@ -521,8 +525,6 @@ function ExploradorInterno({
   const [proyectosLocales, setProyectosLocales] = useState<ProyectoCatalogo[]>([]);
   // Proyectos y localizaciones eliminados en esta sesión (se ocultan al instante, hasta que el servidor refresca).
   const [proyectosEliminados, setProyectosEliminados] = useState<string[]>([]);
-  // Modo cliente sin datos locales: proyecto y localizaciones leídos de Supabase (solo en memoria, no se guardan).
-  const [remotoCliente, setRemotoCliente] = useState<{ proyecto: ProyectoCatalogo; localizaciones: Localizacion[]; pies: Record<string, PiesFoto> } | null>(null);
   const [visor, setVisor] = useState<{ id: string; indice: number } | null>(null);
   const [localizacionesEliminadas, setLocalizacionesEliminadas] = useState<string[]>([]);
   const [gestionProyectos, setGestionProyectos] = useState(false);
@@ -532,7 +534,7 @@ function ExploradorInterno({
   // Cambios de proyectos del servidor hechos en esta sesión (hasta que el servidor refresca) y época por proyecto.
   const [edicionesProyecto, setEdicionesProyecto] = useState<Record<string, Partial<ProyectoCatalogo>>>({});
   const [epocasProyecto, setEpocasProyecto] = useState<Record<string, string>>({});
-  const [jornadas, setJornadas] = useState<Record<string, JornadaProyecto>>({});
+  const [rutas, setRutas] = useState<Record<string, PlanProyecto>>({});
   const [referencias, setReferencias] = useState<Record<string, PuntoReferencia>>({});
   const [proyectoPorEliminar, setProyectoPorEliminar] = useState<string | null>(null);
   const [eliminandoProyecto, setEliminandoProyecto] = useState(false);
@@ -548,13 +550,8 @@ function ExploradorInterno({
           ...(edicionesProyecto[proyecto.id] ?? {}),
           epoca: epocasProyecto[proyecto.id] ?? proyecto.epoca ?? null,
           miembrosInvitados: invitacionesLocales[proyecto.id] ?? proyecto.miembrosInvitados ?? [],
-        }))
-        .concat(
-          remotoCliente && ![...proyectosServidor, ...proyectosLocales].some((proyecto) => proyecto.id === remotoCliente.proyecto.id)
-            ? [{ ...remotoCliente.proyecto, epoca: remotoCliente.proyecto.epoca ?? "", miembrosInvitados: [] }]
-            : [],
-        ),
-    [proyectosServidor, proyectosLocales, invitacionesLocales, proyectosEliminados, edicionesProyecto, epocasProyecto, remotoCliente],
+        })),
+    [proyectosServidor, proyectosLocales, invitacionesLocales, proyectosEliminados, edicionesProyecto, epocasProyecto],
   );
   const [localizacionesNuevas, setLocalizacionesNuevas] = useState<Localizacion[]>([]);
   // Cambios hechos con "Editar localización" (y fotos/datos locales de las altas), guardados en el navegador.
@@ -566,33 +563,8 @@ function ExploradorInterno({
         ...localizacionesNuevas.filter(
           (nueva) => !localizaciones.some((localizacion) => localizacion.id === nueva.id),
         ),
-        ...(remotoCliente
-          ? remotoCliente.localizaciones
-              .filter((remota) => !localizaciones.some((localizacion) => localizacion.id === remota.id) && !localizacionesNuevas.some((nueva) => nueva.id === remota.id))
-              .map((remota) => ({
-                ...remota,
-                asignaciones: [
-                  {
-                    id: `remota-asig-${remota.id}`,
-                    proyectoId: remotoCliente.proyecto.id,
-                    localizacionId: remota.id,
-                    estadoScouting: "EN_VALORACION",
-                    diasRodajeEstimados: null,
-                    notasProduccion: null,
-                    proyecto: { id: remotoCliente.proyecto.id, nombre: remotoCliente.proyecto.nombre, tipo: remotoCliente.proyecto.tipo },
-                  },
-                ],
-              }))
-          : []),
       ]
         .filter((localizacion) => !localizacionesEliminadas.includes(localizacion.id))
-        .map((localizacion) => {
-          const remotas = remotoCliente?.localizaciones.find((remota) => remota.id === localizacion.id)?.fotos.filter((foto) => !esPlaceholder(foto)) ?? [];
-          if (remotas.length === 0) return localizacion;
-          // Las rutas relativas del servidor nunca van a Supabase: se conservan detrás.
-          const soloServidor = localizacion.fotos.filter((foto) => !esPlaceholder(foto) && !esFotoSincronizable(foto) && !remotas.includes(foto));
-          return { ...localizacion, fotos: [...remotas, ...soloServidor] };
-        })
         .map((localizacion) =>
           edicionesLocales[localizacion.id] ? { ...localizacion, ...edicionesLocales[localizacion.id] } : localizacion,
         )
@@ -624,7 +596,7 @@ function ExploradorInterno({
             ? localizacion
             : { ...localizacion, asignaciones: localizacion.asignaciones.filter((asignacion) => !proyectosEliminados.includes(asignacion.proyectoId)) },
         ),
-    [asignacionesLocales, edicionesLocales, localizaciones, localizacionesEliminadas, localizacionesNuevas, proyectos, proyectosEliminados, remotoCliente],
+    [asignacionesLocales, edicionesLocales, localizaciones, localizacionesEliminadas, localizacionesNuevas, proyectos, proyectosEliminados],
   );
   const basesCercanas = useMemo(() => {
     const mapa = new Map<string, { nombre: string; km: number } | null>();
@@ -757,7 +729,14 @@ function ExploradorInterno({
     if (datos.presupuestos) setPresupuestosPrevistos((actual) => ({ ...actual, ...datos.presupuestos }));
     if (datos.invitaciones) setInvitacionesLocales((actual) => ({ ...actual, ...datos.invitaciones }));
     if (datos.epocas) setEpocasProyecto((actual) => ({ ...actual, ...datos.epocas }));
-    if (datos.jornadas) setJornadas((actual) => ({ ...actual, ...datos.jornadas }));
+    if (datos.rutas) {
+      const entrantes = datos.rutas;
+      setRutas((actual) => {
+        const copia = { ...actual };
+        for (const [clave, plan] of Object.entries(entrantes)) copia[clave] = fusionarPlanes(copia[clave] ?? planVacio(), plan);
+        return copia;
+      });
+    }
     if (datos.referencias) setReferencias((actual) => ({ ...actual, ...datos.referencias }));
     if (datos.nuevas) {
       const nuevas = datos.nuevas;
@@ -806,14 +785,14 @@ function ExploradorInterno({
         presupuestos: presupuestosPrevistos,
         invitaciones: invitacionesLocales,
         epocas: epocasProyecto,
-        jornadas,
+        rutas,
         referencias,
       };
       window.localStorage.setItem(CLAVE_ALMACEN, JSON.stringify(datos));
     } catch {
       setNotificacion("No se pudo guardar en este navegador: el almacenamiento está lleno. Reduce el número de fotos.");
     }
-  }, [almacenCargado, asignacionesLocales, edicionesLocales, epocasProyecto, estadosLocales, gestionLocal, invitacionesLocales, jornadas, notasJefatura, localizacionesNuevas, localizacionesSeleccionadas, presupuestosPrevistos, proyectosLocales, referencias, setNotificacion]);
+  }, [almacenCargado, asignacionesLocales, edicionesLocales, epocasProyecto, estadosLocales, gestionLocal, invitacionesLocales, rutas, notasJefatura, localizacionesNuevas, localizacionesSeleccionadas, presupuestosPrevistos, proyectosLocales, referencias, setNotificacion]);
 
   // ---------- Supabase: catálogo compartido en tiempo real (si no está configurado, no hace nada) ----------
   // Se sincronizan las localizaciones con cambios o altas locales; el resto sigue viniendo de la base de datos principal.
@@ -914,7 +893,6 @@ function ExploradorInterno({
   const itemsProyectosSync = useMemo(
     () =>
       proyectos
-        .filter((proyecto) => !remotoCliente || proyecto.id !== remotoCliente.proyecto.id)
         .map((proyecto) => ({
           clave: proyecto.id,
           payload: {
@@ -933,7 +911,7 @@ function ExploradorInterno({
             ...(invitacionesLocales[proyecto.id] ? { miembros: invitacionesLocales[proyecto.id] } : {}),
           },
         })),
-    [proyectos, localizacionesCatalogo, invitacionesLocales, remotoCliente],
+    [proyectos, localizacionesCatalogo, invitacionesLocales],
   );
   const syncProyectos = useSyncRemota({
     activo: sincronizacionRemotaActiva,
@@ -943,17 +921,13 @@ function ExploradorInterno({
     items: itemsProyectosSync,
   });
   const itemsJornadasSync = useMemo(
-    () =>
-      Object.entries(jornadas).map(([proyectoId, jornada]) => ({
-        clave: proyectoId,
-        payload: { project_id: proyectoId, fecha: jornada.fecha, visita_min: jornada.visitaMin, paradas: jornada.paradas },
-      })),
-    [jornadas],
+    () => Object.entries(rutas).map(([proyectoId, plan]) => ({ clave: proyectoId, payload: { project_id: proyectoId, plan: documentoDePlan(plan) } })),
+    [rutas],
   );
   const syncJornadas = useSyncRemota({
     activo: sincronizacionRemotaActiva,
     alFallarEsquema,
-    claveFirmas: "locamad-supabase-firmas-jornadas-v1",
+    claveFirmas: "locamad-supabase-firmas-rutas-v1",
     endpoint: "/api/supabase/jornadas",
     items: itemsJornadasSync,
   });
@@ -1021,7 +995,7 @@ function ExploradorInterno({
       presupuestos: presupuestosPrevistos,
       invitaciones: invitacionesLocales,
       epocas: epocasProyecto,
-      jornadas,
+      rutas,
       referencias,
     };
     const contenido = JSON.stringify({ app: "locamad", version: 1, exportadoEn: new Date().toISOString(), datos }, null, 2);
@@ -1194,31 +1168,6 @@ function ExploradorInterno({
     }
   };
 
-  // Enlace ?vista=cliente&proyecto=ID en un dispositivo sin datos locales: se lee el proyecto de Supabase.
-  const cargarProyectoRemoto = useCallback(
-    async (id: string, silencioso = false) => {
-      const resultado = await leerCatalogoPublico(id);
-      if (!resultado) {
-        if (!silencioso) setNotificacion("No se pudo cargar el proyecto desde Supabase (¿falta ejecutar supabase/sync_schema.sql?).");
-        return;
-      }
-      const { proyecto, filas } = resultado;
-      const remotas = filas
-        .map(filaDesdeSupabase)
-        .filter((fila): fila is FilaLocation => fila !== null)
-        .map((fila) => localizacionDesdeFila(fila));
-      setRemotoCliente({
-        proyecto: { id: proyecto.id, nombre: proyecto.name, tipo: "REMOTO", productora: proyecto.client, estado: proyecto.status ?? "ACTIVO", notas: proyecto.notes, epoca: proyecto.epoca },
-        localizaciones: remotas,
-        pies: Object.fromEntries(filas.map((bruta) => filaDesdeSupabase(bruta)).filter((fila): fila is FilaLocation => fila !== null).map((fila) => [fila.id, datosDesdeFila(fila).gestion.piesFoto ?? {}])),
-      });
-      setProyectoActivoId(proyecto.id);
-      setLocalizacionActivaId(null);
-      if (!silencioso) setNotificacion(`Proyecto «${proyecto.name}» cargado desde Supabase (solo lectura).`);
-    },
-    [setNotificacion],
-  );
-
   const guardarEdicionProyecto = async (proyectoId: string, datos: DatosProyectoEditables) => {
     const proyecto = proyectos.find((candidato) => candidato.id === proyectoId);
     if (!proyecto || !puedeGestionar) return;
@@ -1344,7 +1293,7 @@ function ExploradorInterno({
         return copia;
       };
       setProyectosEliminados((actuales) => [...actuales, proyectoId]);
-      setJornadas((actuales) => {
+      setRutas((actuales) => {
         const copia = { ...actuales };
         delete copia[proyectoId];
         return copia;
@@ -1435,17 +1384,13 @@ function ExploradorInterno({
         setProyectoActivoId(proyecto.id);
         setLocalizacionActivaId(null);
         setNotificacion(`Proyecto «${proyecto.nombre}» abierto desde la invitación.`);
-        // Sin sesión, las localizaciones guardadas solo en Supabase llegan por el servidor.
-        if (!usuario && parametros.get("vista") === "cliente" && supabaseConfigurado) void cargarProyectoRemoto(id, true);
-      } else if (parametros.get("vista") === "cliente" && supabaseConfigurado) {
-        void cargarProyectoRemoto(id);
       } else {
         setNotificacion("El proyecto de la invitación no está disponible en este dispositivo.");
       }
     } catch {
       // URL no legible: se ignora.
     }
-  }, [almacenCargado, cargarProyectoRemoto, proyectos, setNotificacion, usuario]);
+  }, [almacenCargado, proyectos, setNotificacion]);
 
   const alternarProyectoEnLocalizacion = (localizacion: Localizacion, proyectoId: string) => {
     const actuales = localizacion.asignaciones.map((asignacion) => asignacion.proyectoId);
@@ -1485,7 +1430,7 @@ function ExploradorInterno({
     setProyectosLocales([]);
     setInvitacionesLocales({});
     setEpocasProyecto({});
-    setJornadas({});
+    setRutas({});
     setReferencias({});
     setAsignacionesLocales({});
     setProyectoActivoId("todos");
@@ -1759,11 +1704,19 @@ function ExploradorInterno({
         municipio: localizacion.municipio,
         latitud: localizacion.latitud,
         longitud: localizacion.longitud,
+        tipoEspacio: localizacion.tipoEspacio,
         esZbedepCentro: localizacion.esZbedepCentro,
-        espacioBaseProd: localizacion.espacioBaseProd,
-        orientacion: orientacionDe(localizacion).id,
+        aparcamientoSer: localizacion.aparcamientoSer,
+        parquePatrimonio: gestionLocal[localizacion.id]?.parquePatrimonio,
+        // La ficha local manda; si no tiene contacto, el de la base de datos.
+        contacto: gestionLocal[localizacion.id]?.contacto || localizacion.contactos[0]?.nombre || "",
+        telefono: telefonoPrincipal(gestionLocal[localizacion.id] ?? {}) || localizacion.contactos[0]?.telefono || "",
+        email: emailPrincipal(gestionLocal[localizacion.id] ?? {}) || localizacion.contactos[0]?.email || "",
+        permisoEstado: gestionLocal[localizacion.id]?.permisoEstado ?? "",
+        permisoTipo: gestionLocal[localizacion.id]?.permisoTipo ?? "",
+        permisoFecha: gestionLocal[localizacion.id]?.permisoFecha ?? "",
       })),
-    [localizacionesCatalogo, orientacionDe],
+    [localizacionesCatalogo, gestionLocal],
   );
   const idsProyectoJornada = useMemo(
     () =>
@@ -1772,7 +1725,34 @@ function ExploradorInterno({
         .map((localizacion) => localizacion.id),
     [localizacionesCatalogo, proyectoActivoId],
   );
-  const jornadaActual = jornadas[proyectoActivoId] ?? jornadaVacia();
+  const planActual = rutas[proyectoActivoId] ?? planVacio();
+
+  // Al abrir la vista (y al volver a la pestaña) se traen las jornadas preparadas en otros dispositivos.
+  useEffect(() => {
+    if (vista !== "jornada" || !almacenCargado || !supabaseConfigurado || !usuario) return;
+    let vigente = true;
+    const traer = () =>
+      void fetch(`/api/supabase/jornadas?proyecto=${encodeURIComponent(proyectoActivoId)}`, { cache: "no-store" })
+        .then((respuesta) => (respuesta.ok ? (respuesta.json() as Promise<{ plan?: unknown }>) : null))
+        .then((cuerpo) => {
+          if (!vigente || !cuerpo?.plan) return;
+          const remoto = leerPlan(cuerpo.plan);
+          setRutas((actual) => {
+            const local = actual[proyectoActivoId] ?? planVacio();
+            const unido = fusionarPlanes(local, remoto);
+            return mismoPlan(local, unido) ? actual : { ...actual, [proyectoActivoId]: unido };
+          });
+        })
+        .catch(() => undefined);
+    traer();
+    window.addEventListener("focus", traer);
+    const cadaMinuto = window.setInterval(traer, 60_000);
+    return () => {
+      vigente = false;
+      window.removeEventListener("focus", traer);
+      window.clearInterval(cadaMinuto);
+    };
+  }, [vista, almacenCargado, proyectoActivoId, usuario]);
 
   const localizacionActiva = useMemo(
     () => localizacionesCatalogo.find((localizacion) => localizacion.id === localizacionActivaId),
@@ -2536,7 +2516,7 @@ function ExploradorInterno({
   // Fotos de la galería: se guardan en el mismo array de fotos de la ficha (localStorage + Supabase si es https).
   const fotosRealesDe = (id: string) =>
     (localizacionesCatalogo.find((item) => item.id === id)?.fotos ?? []).filter((foto) => !esPlaceholder(foto));
-  const piesDe = (id: string): PiesFoto => gestionLocal[id]?.piesFoto ?? remotoCliente?.pies[id] ?? {};
+  const piesDe = (id: string): PiesFoto => gestionLocal[id]?.piesFoto ?? {};
   const fijarFotosLocalizacion = (id: string, fotos: string[]) => {
     setEdicionesLocales((actuales) => ({ ...actuales, [id]: { ...actuales[id], fotos: fotos.slice(0, MAX_FOTOS_LOCALIZACION) } }));
     // La tarjeta vuelve a enseñar la portada.
@@ -3084,7 +3064,7 @@ function ExploradorInterno({
       {vistaCliente && (
         <div className="locamad-no-print flex shrink-0 items-center justify-center gap-3 border-b border-[#E8DDB5] bg-[#FAF6E6] px-4 py-1.5 text-xs text-[#6B5A22]" role="status">
           <span className="font-semibold">{edicionBloqueada ? t("Modo Revisión (Dirección / Cliente)") : t("Edición activada")}</span>
-          {puedeGestionarReal && !remotoCliente && (
+          {puedeGestionarReal && (
             <button
               className="rounded-full border border-[#6B5A22]/30 bg-white px-3 py-0.5 text-[11px] font-semibold text-[#6B5A22] transition-colors hover:bg-[#FFFDF5]"
               onClick={() => setEdicionBloqueada((actual) => !actual)}
@@ -3139,7 +3119,7 @@ function ExploradorInterno({
       <main className={`grid min-h-[calc(100vh-64px-4rem-env(safe-area-inset-bottom,0px))] w-full grid-cols-1 md:h-auto md:min-h-0 md:flex-1 md:grid-rows-[minmax(0,1fr)] ${vista === "dividida" ? "md:grid-cols-[45%_55%]" : "md:grid-cols-1"}`}>
         {/* Sección de Catálogo / Filtros: Visible en desktop o si en móvil se pulsa 'Lista' */}
         <section className={`${vistaMovil === "lista" ? "flex" : "hidden"} ${vista === "mapa" ? "md:hidden" : "md:flex"} min-h-[500px] flex-col ${vista === "dividida" ? "border-r border-[#D6D3D1]/70" : ""} bg-[#F4F1EA] md:h-full md:min-h-0 md:overflow-y-auto md:overscroll-contain`}>
-          <div className={`${vista === "comparador" ? "" : vista === "tablero" ? "md:sticky md:max-h-[70vh] md:overflow-y-auto" : "sticky max-h-[70vh] overflow-y-auto"} top-0 z-10 shrink-0 border-b border-[#D6D3D1]/70 bg-[#F4F1EA] px-4 pb-3 pt-4 sm:px-6`}>
+          <div className={`${vista === "comparador" || vista === "jornada" ? "" : vista === "tablero" ? "md:sticky md:max-h-[70vh] md:overflow-y-auto" : "sticky max-h-[70vh] overflow-y-auto"} top-0 z-10 shrink-0 border-b border-[#D6D3D1]/70 bg-[#F4F1EA] px-4 pb-3 pt-4 sm:px-6`}>
             {/* Título + barra de métricas compacta en una sola línea */}
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
               <div className="flex min-w-0 flex-wrap items-baseline gap-2">
@@ -3158,11 +3138,12 @@ function ExploradorInterno({
                         ["dividida", "Lista"],
                         ["tablero", "Tablero"],
                         ["comparador", "Comparar"],
+                        ["jornada", "Jornada"],
                       ] as const
                     ).map(([id, etiqueta]) => (
                       <button
-                        aria-pressed={vista === id || (id === "dividida" && vista !== "tablero" && vista !== "comparador")}
-                        className={`h-8 rounded-full px-3 text-[11px] font-semibold ${vista === id || (id === "dividida" && vista !== "tablero" && vista !== "comparador") ? "bg-[#14362B] text-white" : "text-[#6B6962]"}`}
+                        aria-pressed={vista === id || (id === "dividida" && vista !== "tablero" && vista !== "comparador" && vista !== "jornada")}
+                        className={`h-8 rounded-full px-3 text-[11px] font-semibold ${vista === id || (id === "dividida" && vista !== "tablero" && vista !== "comparador" && vista !== "jornada") ? "bg-[#14362B] text-white" : "text-[#6B6962]"}`}
                         key={id}
                         onClick={() => fijarVista(id)}
                         type="button"
@@ -3518,15 +3499,18 @@ function ExploradorInterno({
             </div>
           ) : vista === "jornada" ? (
             <div className="min-h-[240px] flex-1 md:flex-none">
-              <HojaJornada
+              <PlanJornada
                 catalogo={catalogoJornada}
                 editable={puedeGestionar}
                 idsProyecto={idsProyectoJornada}
                 idsSeleccion={localizacionesSeleccionadas}
-                jornada={jornadaActual}
+                key={proyectoActivoId}
                 onAbrirFicha={seleccionarLocalizacion}
-                onCambiar={(nueva) => setJornadas((actuales) => ({ ...actuales, [proyectoActivoId]: nueva }))}
+                onCambiar={(plan) => setRutas((actuales) => ({ ...actuales, [proyectoActivoId]: plan }))}
+                onReintentar={syncJornadas.reintentar}
+                plan={planActual}
                 proyecto={proyectos.find((candidato) => candidato.id === proyectoActivoId)?.nombre ?? "Todos los proyectos"}
+                sincronizacion={!sincronizacionRemotaActiva ? "local" : syncJornadas.fallo ? "error" : "activa"}
               />
             </div>
           ) : vista === "comparador" ? (
