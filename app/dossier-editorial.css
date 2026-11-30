@@ -647,3 +647,63 @@
 .dsr-hoja-indice .dsr-cab {
   grid-template-columns: 1fr;
 }
+
+/* Logística de rodaje: franja bajo las fotografías, solo si hay indicaciones. */
+.dsr-visual[data-logistica="true"] {
+  grid-template-rows: 1fr auto;
+}
+
+.dsr-visual[data-mosaico="true"][data-logistica="true"] {
+  grid-template-rows: 1fr 32mm auto;
+}
+
+.dsr-logistica {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  gap: 2.5mm;
+  margin: 0;
+}
+
+.dsr-logistica > div {
+  min-width: 0;
+  padding: 2.5mm 3mm;
+  border: 1px solid var(--dsr-linea);
+  background: var(--dsr-caja);
+}
+
+.dsr-logistica dt {
+  color: var(--dsr-ambar);
+  font-size: 6.5pt;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.dsr-logistica dd {
+  display: -webkit-box;
+  margin: 1.2mm 0 0;
+  overflow: hidden;
+  font-size: 7.5pt;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  -webkit-line-clamp: 5;
+  -webkit-box-orient: vertical;
+}
+
+/* Columna técnica compacta: con parque y notas largas, la lista de comprobación debe caber entera. */
+.dsr-tecnico {
+  gap: 2mm;
+}
+
+.dsr-tecnico .dsr-caja {
+  padding-block: 2.3mm;
+}
+
+.dsr-tecnico .dsr-caja h3 {
+  margin-bottom: 1.3mm;
+}
+
+.dsr-tecnico .dsr-datos {
+  row-gap: 1.1mm;
+}

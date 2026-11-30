@@ -52,6 +52,10 @@ export interface GestionLocalizacion {
   permisoEstado?: PermisoEstado | "";
   permisoFecha?: string;
   permisoNota?: string;
+  // Logística de rodaje (visible en la ficha y en el Dossier PDF).
+  cargaDescarga?: string;
+  vehiculosTecnicos?: string;
+  parkingBase?: string;
 }
 
 export const DEPARTAMENTOS_SCOUTING = ["Dirección", "Fotografía", "Arte", "Sonido", "Producción"] as const;

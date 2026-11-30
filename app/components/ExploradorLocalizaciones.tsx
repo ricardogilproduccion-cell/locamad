@@ -52,6 +52,8 @@ import { leerCatalogoPublico, subirFotoDataUrl, supabaseConfigurado } from "@/li
 import { useSyncRemota } from "./useSyncRemota";
 import BloquePropiedadPermisos, { AccionesContacto, InsigniaPermiso, ResumenPermiso } from "./PropiedadPermisos";
 import { permisoEstadoValido } from "@/lib/propiedad-permisos";
+import BloqueEntorno, { AccesosCampo, AvisosEntorno, useReferenciaCatastral } from "./EntornoRodaje";
+import { diagnosticoEntorno, leerReferencias, type PuntoReferencia } from "@/lib/entorno-rodaje";
 import { datosDesdeFila, esFotoDataUrl, esFotoSincronizable, filaDesdeSupabase, localizacionAFila, localizacionDesdeFila, type FilaLocation } from "@/lib/supabase-mapeo";
 import SunTrack, { SunTrackImpresion } from "./SunTrack";
 import SetPlotter, { SetPlotterImpresion } from "./SetPlotter";
@@ -325,6 +327,8 @@ interface AlmacenLocal {
   epocas: Record<string, string>;
   /** Hoja de jornada (franjas horarias) por proyecto. */
   jornadas: Record<string, JornadaProyecto>;
+  /** Punto de referencia de producción por proyecto ("todos" = general). */
+  referencias: Record<string, PuntoReferencia>;
 }
 
 const esMapaDeImportes = (valor: unknown): valor is Record<string, number> =>
@@ -358,6 +362,7 @@ function leerAlmacen(bruto: unknown): Partial<AlmacenLocal> {
   if (esMapaDeImportes(datos.presupuestos)) resultado.presupuestos = datos.presupuestos;
   if (esMapaDeTexto(datos.epocas)) resultado.epocas = datos.epocas;
   if (typeof datos.jornadas === "object" && datos.jornadas !== null && !Array.isArray(datos.jornadas)) resultado.jornadas = leerJornadas(datos.jornadas);
+  if (typeof datos.referencias === "object" && datos.referencias !== null) resultado.referencias = leerReferencias(datos.referencias);
   if (typeof datos.invitaciones === "object" && datos.invitaciones !== null && !Array.isArray(datos.invitaciones)) {
     const invitaciones: Record<string, MiembroInvitado[]> = {};
     for (const [id, lista] of Object.entries(datos.invitaciones)) {
@@ -519,6 +524,7 @@ function ExploradorInterno({
   const [edicionesProyecto, setEdicionesProyecto] = useState<Record<string, Partial<ProyectoCatalogo>>>({});
   const [epocasProyecto, setEpocasProyecto] = useState<Record<string, string>>({});
   const [jornadas, setJornadas] = useState<Record<string, JornadaProyecto>>({});
+  const [referencias, setReferencias] = useState<Record<string, PuntoReferencia>>({});
   const [proyectoPorEliminar, setProyectoPorEliminar] = useState<string | null>(null);
   const [eliminandoProyecto, setEliminandoProyecto] = useState(false);
   // Proyectos asignados por localización (anulan las asignaciones del servidor).
@@ -734,6 +740,7 @@ function ExploradorInterno({
     if (datos.invitaciones) setInvitacionesLocales((actual) => ({ ...actual, ...datos.invitaciones }));
     if (datos.epocas) setEpocasProyecto((actual) => ({ ...actual, ...datos.epocas }));
     if (datos.jornadas) setJornadas((actual) => ({ ...actual, ...datos.jornadas }));
+    if (datos.referencias) setReferencias((actual) => ({ ...actual, ...datos.referencias }));
     if (datos.nuevas) {
       const nuevas = datos.nuevas;
       setLocalizacionesNuevas((actual) => fusionarPorId(actual, nuevas));
@@ -782,12 +789,13 @@ function ExploradorInterno({
         invitaciones: invitacionesLocales,
         epocas: epocasProyecto,
         jornadas,
+        referencias,
       };
       window.localStorage.setItem(CLAVE_ALMACEN, JSON.stringify(datos));
     } catch {
       setNotificacion("No se pudo guardar en este navegador: el almacenamiento está lleno. Reduce el número de fotos.");
     }
-  }, [almacenCargado, asignacionesLocales, edicionesLocales, epocasProyecto, estadosLocales, gestionLocal, invitacionesLocales, jornadas, notasJefatura, localizacionesNuevas, localizacionesSeleccionadas, presupuestosPrevistos, proyectosLocales, setNotificacion]);
+  }, [almacenCargado, asignacionesLocales, edicionesLocales, epocasProyecto, estadosLocales, gestionLocal, invitacionesLocales, jornadas, notasJefatura, localizacionesNuevas, localizacionesSeleccionadas, presupuestosPrevistos, proyectosLocales, referencias, setNotificacion]);
 
   // ---------- Supabase: catálogo compartido en tiempo real (si no está configurado, no hace nada) ----------
   // Se sincronizan las localizaciones con cambios o altas locales; el resto sigue viniendo de la base de datos principal.
@@ -997,6 +1005,7 @@ function ExploradorInterno({
       invitaciones: invitacionesLocales,
       epocas: epocasProyecto,
       jornadas,
+      referencias,
     };
     const contenido = JSON.stringify({ app: "locamad", version: 1, exportadoEn: new Date().toISOString(), datos }, null, 2);
     const url = URL.createObjectURL(new Blob([contenido], { type: "application/json" }));
@@ -1329,6 +1338,11 @@ function ExploradorInterno({
         delete copia[proyectoId];
         return copia;
       });
+      setReferencias((actuales) => {
+        const copia = { ...actuales };
+        delete copia[proyectoId];
+        return copia;
+      });
       setPresupuestosPrevistos((actuales) => {
         const copia = { ...actuales };
         delete copia[proyectoId];
@@ -1454,6 +1468,7 @@ function ExploradorInterno({
     setInvitacionesLocales({});
     setEpocasProyecto({});
     setJornadas({});
+    setReferencias({});
     setAsignacionesLocales({});
     setProyectoActivoId("todos");
     setEdicionesLocales({});
@@ -1738,6 +1753,7 @@ function ExploradorInterno({
     () => localizacionesCatalogo.find((localizacion) => localizacion.id === localizacionActivaId),
     [localizacionesCatalogo, localizacionActivaId],
   );
+  const catastro = useReferenciaCatastral(localizacionActiva?.latitud, localizacionActiva?.longitud);
 
   useEffect(() => {
     if (!localizacionActiva) return;
@@ -3999,16 +4015,10 @@ function ExploradorInterno({
               {Number.isFinite(localizacionActiva.latitud) && Number.isFinite(localizacionActiva.longitud) && (
                 <p className="mt-1 font-mono text-[11px] text-stone-500">
                   {localizacionActiva.latitud.toFixed(5)}, {localizacionActiva.longitud.toFixed(5)}
-                  {" · "}
-                  <a
-                    className="font-sans font-semibold underline underline-offset-2 hover:text-[#14362B]"
-                    href={urlStreetView(localizacionActiva.latitud, localizacionActiva.longitud)}
-                    rel="noreferrer"
-                    target="_blank"
-                  >
-                    {t("Abrir en Street View")} ↗
-                  </a>
                 </p>
+              )}
+              {Number.isFinite(localizacionActiva.latitud) && Number.isFinite(localizacionActiva.longitud) && (
+                <AccesosCampo lugar={localizacionActiva} onCopiado={setNotificacion} parcela={catastro.parcela} />
               )}
 
               {(() => {
@@ -4107,7 +4117,7 @@ function ExploradorInterno({
                 <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${colorEstadoLocalizacion(estadoActual(localizacionActiva))}`}>
                   {t(estadoLabel[estadoActual(localizacionActiva)] ?? estadoActual(localizacionActiva))}
                 </span>
-                {localizacionActiva.esZbedepCentro && <span className="rounded-full border border-[#E9C9B8] bg-[#FBF1EB] px-2.5 py-1 text-[10px] font-bold text-[#A24E32]">{t("ZBEDEP Centro")}</span>}
+                <AvisosEntorno diagnostico={diagnosticoEntorno(localizacionActiva, gestionLocal[localizacionActiva.id]?.parquePatrimonio)} soloAlertas />
                 {localizacionActiva.esZbe && <span className="rounded-full border border-[#E8DDB5] bg-[#FAF6E6] px-2.5 py-1 text-[10px] font-bold text-[#826A2C]">{t("ZBE Madrid")}</span>}
                 {!vistaCliente && permisoEstadoValido(gestionLocal[localizacionActiva.id]?.permisoEstado) && (
                   <InsigniaPermiso estado={gestionLocal[localizacionActiva.id]?.permisoEstado} />
@@ -4505,6 +4515,44 @@ function ExploradorInterno({
                 role="tabpanel"
               >
                 <section>
+                  {(() => {
+                    const claveReferencia = referencias[proyectoActivoId] ? proyectoActivoId : "todos";
+                    const configurada = referencias[claveReferencia];
+                    const cercana = configurada ? null : baseMasCercana(localizacionActiva, localizacionesCatalogo);
+                    return (
+                      <BloqueEntorno
+                        ambito={proyectoActivoId === "todos" ? null : (proyectos.find((proyecto) => proyecto.id === proyectoActivoId)?.nombre ?? null)}
+                        catastro={catastro}
+                        diagnostico={diagnosticoEntorno(localizacionActiva, gestionLocal[localizacionActiva.id]?.parquePatrimonio)}
+                        gestion={gestionLocal[localizacionActiva.id] ?? {}}
+                        key={localizacionActiva.id}
+                        lugar={localizacionActiva}
+                        nombre={localizacionActiva.nombre}
+                        onGestion={(cambios) => actualizarGestion(localizacionActiva.id, cambios)}
+                        onGuardarReferencia={(punto) =>
+                          setReferencias((actuales) => {
+                            const copia = { ...actuales };
+                            // "Quitar" borra el punto que se está usando; guardar usa el proyecto activo (o el general).
+                            if (!punto) delete copia[claveReferencia];
+                            else copia[proyectoActivoId] = punto;
+                            return copia;
+                          })
+                        }
+                        referencia={
+                          configurada
+                            ? { origen: "configurada", punto: configurada }
+                            : cercana
+                              ? { origen: "catalogo", punto: cercana }
+                              : null
+                        }
+                        soloLectura={vistaCliente}
+                        tieneBase={localizacionActiva.espacioBaseProd}
+                      />
+                    );
+                  })()}
+                </section>
+
+                <section className="border-t border-[#D6D3D1]/50 pt-5">
                   <TarjetaNormativaMadrid evaluacion={evaluarLocalizacion(localizacionActiva)} />
                 </section>
 
@@ -6007,11 +6055,11 @@ function LuzSolarMadrid({ tipoEspacio, impresion = false }: { tipoEspacio: strin
 }
 
 function baseMasCercana(localizacion: Localizacion, catalogo: Localizacion[]) {
-  let mejor: { nombre: string; km: number } | null = null;
+  let mejor: { nombre: string; km: number; latitud: number; longitud: number } | null = null;
   for (const candidata of catalogo) {
     if (!candidata.espacioBaseProd || candidata.id === localizacion.id) continue;
     const km = distanciaUrbanaKm(localizacion, candidata);
-    if (!mejor || km < mejor.km) mejor = { nombre: candidata.nombre, km };
+    if (!mejor || km < mejor.km) mejor = { nombre: candidata.nombre, km, latitud: candidata.latitud, longitud: candidata.longitud };
   }
   return mejor;
 }

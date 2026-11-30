@@ -1,6 +1,6 @@
 // Hoja de jornada de scouting: reparto de localizaciones por franja horaria, horarios, traslados y avisos.
 
-import { distanciaUrbanaKm, formatearKm } from "./direccion";
+import { formatearKm, trasladoUrbano } from "./direccion";
 import { evaluarNormativaMadrid } from "./madridNormativa";
 import { calcularLuzSolar, fechaIsoMadrid, formatoHoraMadrid } from "./solar";
 import type { Orientacion } from "./luz-solar";
@@ -31,8 +31,6 @@ export interface JornadaProyecto {
 }
 
 export const VISITA_POR_DEFECTO_MIN = 45;
-const VELOCIDAD_URBANA_KMH = 28;
-const APARCAMIENTO_MIN = 10;
 
 export const jornadaVacia = (fecha: string = fechaIsoMadrid()): JornadaProyecto => ({ fecha, visitaMin: VISITA_POR_DEFECTO_MIN, paradas: {} });
 
@@ -136,8 +134,7 @@ export function calcularJornada(jornada: JornadaProyecto, localizaciones: readon
       let traslado: ParadaCalculada["traslado"] = null;
       let listoA = horarios[franja].inicio;
       if (anterior && coordenadasValidas(anterior.loc) && coordenadasValidas(loc)) {
-        const km = distanciaUrbanaKm(anterior.loc, loc);
-        traslado = { km, minutos: Math.round((km / VELOCIDAD_URBANA_KMH) * 60 + APARCAMIENTO_MIN) };
+        traslado = trasladoUrbano(anterior.loc, loc);
         listoA = Math.max(listoA, anterior.fin + traslado.minutos);
       } else if (anterior) {
         listoA = Math.max(listoA, anterior.fin);

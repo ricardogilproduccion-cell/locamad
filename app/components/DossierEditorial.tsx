@@ -5,8 +5,7 @@ import ImagenSegura from "./ImagenSegura";
 import * as SunCalc from "suncalc";
 import { CHECKLIST_SCOUTING, NIVELES_VERIFICACION, checklistMarcada, nivelVerificacion, type GestionLocalizacion } from "@/lib/gestion-localizacion";
 import { urlGoogleMaps, urlStreetView } from "@/lib/direccion";
-import { evaluarNormativaMadrid, zonaVerdeEn } from "@/lib/madridNormativa";
-import { detectarCondiciones } from "@/lib/plazos-tramitacion";
+import { diagnosticoEntorno } from "@/lib/entorno-rodaje";
 import { ORIENTACIONES } from "@/lib/luz-solar";
 import { DIAS_PLAZO, ETIQUETA_MOTIVO, calcularPlazo, fechaMadridIso, motivoPlazo } from "@/lib/plazos-tramitacion";
 import type { Localizacion } from "./ExploradorLocalizaciones";
@@ -49,13 +48,6 @@ const FILAS_INDICE = 14;
 
 const par = (n: number) => String(n).padStart(2, "0");
 
-/** Cabecera de la zona ZBEDEP de una localización: Distrito Centro, Plaza Elíptica o ninguna. */
-function zonaZbedep(l: Localizacion) {
-  const n = evaluarNormativaMadrid(l.latitud, l.longitud, l.distritoBarrio ?? undefined, l.direccion);
-  if (n.enZbedepCentro || l.esZbedepCentro) return "Distrito Centro";
-  if (n.enZbedepPlazaEliptica) return "Plaza Elíptica";
-  return null;
-}
 
 const ETIQUETA_ESTADO: Record<string, string> = {
   PROPUESTA: "Propuesta",
@@ -125,14 +117,14 @@ export default function DossierEditorial({ localizaciones, gestion, notasJefatur
   const hoy = fechaMadridIso();
   const fecha = new Intl.DateTimeFormat(locale, { day: "numeric", month: "long", year: "numeric" }).format(new Date());
   const conBase = localizaciones.filter((l) => l.espacioBaseProd).length;
-  const zonas = localizaciones.map(zonaZbedep);
+  const zonas = localizaciones.map((l) => diagnosticoEntorno(l).zbedep);
   const enZbedep = zonas.filter(Boolean).length;
   const conPermiso = localizaciones.filter((l) => DIAS_PLAZO[motivoPlazo(l, { corteTotal: gestion[l.id]?.corteTotal, parquePatrimonio: gestion[l.id]?.parquePatrimonio })] > 0).length;
   const paginasIndice = Array.from({ length: Math.max(1, Math.ceil(localizaciones.length / FILAS_INDICE)) }, (_, i) =>
     localizaciones.slice(i * FILAS_INDICE, (i + 1) * FILAS_INDICE),
   );
   const potencias = localizaciones.map((l) => l.potenciaElectricaKw).filter((p): p is number => p !== null);
-  const rangoPotencia = potencias.length > 0 ? `${Math.min(...potencias)}–${Math.max(...potencias)} kW` : sinValor;
+  const rangoPotencia = potencias.length === 0 ? sinValor : `${Array.from(new Set([Math.min(...potencias), Math.max(...potencias)])).join("–")} kW`;
   const tituloFinal = titulo.trim() || t("Localizaciones de rodaje");
 
   return (
@@ -271,12 +263,15 @@ export default function DossierEditorial({ localizaciones, gestion, notasJefatur
             .filter((n): n is string => Boolean(n))
             .join(" · ");
           const si = (valor: boolean) => (valor ? t("Sí") : t("No"));
-          const normativa = evaluarNormativaMadrid(localizacion.latitud, localizacion.longitud, localizacion.distritoBarrio ?? undefined, localizacion.direccion);
-          const ser = localizacion.aparcamientoSer && localizacion.aparcamientoSer !== "LIBRE" ? localizacion.aparcamientoSer : null;
-          const parque = zonaVerdeEn(localizacion.latitud, localizacion.longitud);
-          // Solo por el nombre o la categoría (sin marca manual ni geometría) se avisa como "posible", a confirmar.
-          const patrimonio = g?.parquePatrimonio ?? detectarCondiciones(localizacion).parquePatrimonio;
-          const avisoParque = parque ?? (g?.parquePatrimonio ? t("Parque / patrimonio histórico") : patrimonio ? t("Posible parque o patrimonio: confirmar") : null);
+          const entorno = diagnosticoEntorno(localizacion, g?.parquePatrimonio);
+          const avisoParque = entorno.parque ?? (entorno.patrimonioManual ? t("Parque / patrimonio histórico") : entorno.patrimonioPosible ? t("Posible parque o patrimonio: confirmar") : null);
+          const logistica = (
+            [
+              ["Carga y descarga", g?.cargaDescarga],
+              ["Vehículos técnicos / camión", g?.vehiculosTecnicos],
+              ["Parking / campamento base", g?.parkingBase],
+            ] as const
+          ).filter(([, texto]) => texto?.trim());
           const mapsCoordenadas = urlGoogleMaps({ latitud: localizacion.latitud, longitud: localizacion.longitud });
 
           return (
@@ -308,7 +303,7 @@ export default function DossierEditorial({ localizaciones, gestion, notasJefatur
               </header>
 
               <div className="dsr-cuerpo">
-                <div className="dsr-visual" data-mosaico={secundarias.length > 0}>
+                <div className="dsr-visual" data-logistica={logistica.length > 0} data-mosaico={secundarias.length > 0}>
                   <figure className="dsr-principal">
                     {principal ? (
                       <ImagenSegura alt={`${localizacion.nombre}`} loading="eager" src={principal} />
@@ -322,6 +317,16 @@ export default function DossierEditorial({ localizaciones, gestion, notasJefatur
                         <ImagenSegura alt={`${localizacion.nombre} ${i + 2}`} key={i} loading="eager" src={foto} />
                       ))}
                     </div>
+                  )}
+                  {logistica.length > 0 && (
+                    <dl className="dsr-logistica">
+                      {logistica.map(([etiqueta, texto]) => (
+                        <div key={etiqueta}>
+                          <dt>{t(etiqueta)}</dt>
+                          <dd>{texto}</dd>
+                        </div>
+                      ))}
+                    </dl>
                   )}
                 </div>
 
@@ -359,10 +364,11 @@ export default function DossierEditorial({ localizaciones, gestion, notasJefatur
                         {zonas[indice] ? `ZBEDEP ${zonas[indice] === "Plaza Elíptica" ? "Plaza Elíptica" : t("Distrito Centro")}` : t("Fuera de ZBEDEP")}
                       </span>
                       <span className={localizacion.esZbe ? "dsr-aviso" : "dsr-ok"}>{localizacion.esZbe ? t("ZBE Madrid") : t("Fuera de ZBE")}</span>
-                      {(ser || normativa.enInteriorM30) && <span className="dsr-aviso">{ser ? `SER ${ser.toLowerCase()}` : t("Zona SER (interior M-30)")}</span>}
-                      {avisoParque && <span className={parque || g?.parquePatrimonio ? "dsr-alerta" : "dsr-aviso"}>{avisoParque}</span>}
+                      {entorno.interiorM30 && <span className="dsr-aviso">{t("Zona SER (interior M-30)")}</span>}
+                      {entorno.aparcamiento && <span className="dsr-aviso">{t(entorno.aparcamiento)}</span>}
+                      {avisoParque && <span className={entorno.patrimonioPosible ? "dsr-aviso" : "dsr-alerta"}>{avisoParque}</span>}
                     </p>
-                    {(parque || g?.parquePatrimonio) && <p className="dsr-texto">{t("Requiere autorización específica de Parques y Jardines / Patrimonio.")}</p>}
+                    {(entorno.parque || entorno.patrimonioManual) && <p className="dsr-texto">{t("Requiere autorización específica de Parques y Jardines / Patrimonio.")}</p>}
                     <p className="dsr-texto">
                       {DIAS_PLAZO[motivo] > 0
                         ? `${t("Permiso de ocupación: presentar con")} ${DIAS_PLAZO[motivo]} ${t("días hábiles")} ${t("de antelación")} (${t(ETIQUETA_MOTIVO[motivo])}).`

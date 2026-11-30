@@ -26,6 +26,7 @@ import { categoriaFiscalPorDistrito } from "./CalculadoraLogistica";
 import { evaluarNormativaMadrid } from "@/lib/madridNormativa";
 import { useIdioma } from "./IdiomaContexto";
 import { CamposPropiedadPermisos } from "./PropiedadPermisos";
+import { CamposLogisticaRodaje } from "./EntornoRodaje";
 import { CLAVES_PROPIEDAD } from "@/lib/propiedad-permisos";
 import TarjetaNormativaMadrid from "./TarjetaNormativaMadrid";
 import FotosDesdeInternet, { usePegarImagen } from "./FotosDesdeInternet";
@@ -310,6 +311,11 @@ export default function ModalFormularioLocalizacion({
   const [propiedad, setPropiedad] = useState<Partial<GestionLocalizacion>>(() =>
     Object.fromEntries(CLAVES_PROPIEDAD.filter((clave) => gestionInicial[clave] !== undefined).map((clave) => [clave, gestionInicial[clave]])),
   );
+  const [logistica, setLogistica] = useState<Partial<GestionLocalizacion>>({
+    cargaDescarga: gestionInicial.cargaDescarga ?? "",
+    vehiculosTecnicos: gestionInicial.vehiculosTecnicos ?? "",
+    parkingBase: gestionInicial.parkingBase ?? "",
+  });
   const [notas, setNotas] = useState(inicial?.notasJefatura ?? "");
   const [error, setError] = useState("");
   const inputArchivosRef = useRef<HTMLInputElement>(null);
@@ -599,6 +605,7 @@ export default function ModalFormularioLocalizacion({
       },
       gestion: {
         ...(ocultarPrivado ? {} : { contacto: "", telefono: "", tarifaRodaje: "", tarifaMontaje: "", horario: "", seguro: SEGUROS_RC[0], ...propiedad }),
+        ...logistica,
         sonido,
         epoca,
         ambito,
@@ -995,6 +1002,9 @@ export default function ModalFormularioLocalizacion({
                   <ToggleGrande activo={agua} etiqueta="Toma de agua accesible" icono={<Droplets size={20} />} onChange={setAgua} />
                   <ToggleGrande activo={accesoCarga} etiqueta="Acceso directo de carga/descarga / Montacargas" icono={<PackageOpen size={20} />} onChange={setAccesoCarga} />
                   <ToggleGrande activo={zbedep} etiqueta={etiquetaZbedep} icono={<MapPin size={20} />} onChange={setZbedep} />
+                </div>
+                <div className="md:col-span-full">
+                  <CamposLogisticaRodaje onChange={(cambios) => setLogistica((actual) => ({ ...actual, ...cambios }))} valor={logistica} />
                 </div>
               </div>
             )}

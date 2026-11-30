@@ -161,3 +161,28 @@ export function distanciaUrbanaKm(a: PuntoGeo, b: PuntoGeo) {
 }
 
 export const formatearKm = (km: number) => `${km.toFixed(1).replace(".", ",")} km`;
+
+// ---------- Traslados y rutas ----------
+
+export const VELOCIDAD_URBANA_KMH = 28;
+export const APARCAMIENTO_MIN = 10;
+
+/** Traslado orientativo en vehículo entre dos puntos (sin tráfico en tiempo real). */
+export function trasladoUrbano(a: PuntoGeo, b: PuntoGeo) {
+  const km = distanciaUrbanaKm(a, b);
+  return { km, minutos: Math.round((km / VELOCIDAD_URBANA_KMH) * 60 + APARCAMIENTO_MIN) };
+}
+
+/** Ruta en coche en Google Maps; sin origen, parte de la ubicación actual del dispositivo. */
+export function urlRuta(destino: PuntoGeo, origen?: PuntoGeo) {
+  const punto = (p: PuntoGeo) => `${p.latitud},${p.longitud}`;
+  return `https://www.google.com/maps/dir/?api=1${origen ? `&origin=${punto(origen)}` : ""}&destination=${punto(destino)}&travelmode=driving`;
+}
+
+/** Dirección lista para pegar: "calle número, municipio", sin repetir el municipio ni coordenadas sueltas. */
+export function direccionLimpia(direccion: string | null | undefined, municipio: string | null | undefined) {
+  const calle = esDireccionDeCoordenadas(direccion) ? "" : (direccion ?? "").replace(/\s+/g, " ").trim().replace(/[,;]+$/, "");
+  if (!calle) return "";
+  const lugar = municipio?.trim() ?? "";
+  return lugar && !calle.toLocaleLowerCase("es").includes(lugar.toLocaleLowerCase("es")) ? `${calle}, ${lugar}` : calle;
+}
