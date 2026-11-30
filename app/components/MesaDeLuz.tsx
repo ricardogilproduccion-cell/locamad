@@ -163,9 +163,11 @@ interface PropsFoto {
   relleno: ReactNode;
   /** Superposiciones adicionales (por ejemplo, el botón "Añadir foto"). */
   children?: ReactNode;
+  /** Si se indica, un clic en la fotografía la abre en el visor. */
+  onAmpliar?: (indice: number) => void;
 }
 
-export function FotoCinematografica({ fotos, nombre, ajustes, latitud, longitud, relleno, children }: PropsFoto) {
+export function FotoCinematografica({ fotos, nombre, ajustes, latitud, longitud, relleno, children, onAmpliar }: PropsFoto) {
   const { t } = useIdioma();
   const [indice, setIndice] = useState(0);
   const total = fotos.length;
@@ -186,7 +188,13 @@ export function FotoCinematografica({ fotos, nombre, ajustes, latitud, longitud,
   return (
     <div>
       <div
-        className="relative aspect-video overflow-hidden rounded-xl bg-black"
+        className={`relative aspect-video overflow-hidden rounded-xl bg-black ${onAmpliar && total > 0 ? "cursor-zoom-in" : ""}`}
+        onClick={(evento) => {
+          // Los botones superpuestos conservan su función.
+          if (!onAmpliar || total === 0 || (evento.target as HTMLElement).closest("button, a")) return;
+          evento.stopPropagation();
+          onAmpliar(actual);
+        }}
         onPointerLeave={() => setIndice(0)}
         onPointerMove={alMover}
       >
@@ -272,6 +280,7 @@ interface PropsComparador {
   onCambiarColumna: (indice: number, id: string) => void;
   onEstado: (localizacion: Localizacion, estado: "APROBADA" | "DESCARTADA") => void;
   onAbrirFicha: (id: string) => void;
+  onAmpliar: (id: string, indice: number) => void;
 }
 
 const CENTRO_MADRID = { latitud: 40.4168, longitud: -3.7038 } as const;
@@ -296,7 +305,7 @@ function ganadoras(fila: FilaComparada): Set<number> {
   return empatadas.length === valores.length ? new Set() : new Set(empatadas.map((v) => v.i));
 }
 
-export function ComparadorCaraACara({ columnas, candidatas, gestion, ajustes, puedeGestionar, etiquetaEstado, relleno, onCambiarColumna, onEstado, onAbrirFicha }: PropsComparador) {
+export function ComparadorCaraACara({ columnas, candidatas, gestion, ajustes, puedeGestionar, etiquetaEstado, relleno, onCambiarColumna, onEstado, onAbrirFicha, onAmpliar }: PropsComparador) {
   const { t } = useIdioma();
   const si = (valor: boolean) => (valor ? t("Sí") : t("No"));
 
@@ -391,6 +400,7 @@ export function ComparadorCaraACara({ columnas, candidatas, gestion, ajustes, pu
                 latitud={localizacion.latitud}
                 longitud={localizacion.longitud}
                 nombre={localizacion.nombre}
+                onAmpliar={(indice) => onAmpliar(localizacion.id, indice)}
                 relleno={relleno(localizacion)}
               />
               <div className="mt-2 flex items-start justify-between gap-2">

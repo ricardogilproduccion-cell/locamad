@@ -4,7 +4,6 @@
 @media screen {
   html[data-theme="dark"] .accent-\[\#14362B\] { accent-color: #46B58A; }
   html[data-theme="dark"] .bg-\[\#14362B\] { background-color: #2A8F68; }
-  html[data-theme="dark"] .bg-\[\#14362B\]\/90 { background-color: rgb(42 143 104 / 0.9); }
   html[data-theme="dark"] .bg-\[\#183d32\] { background-color: #2A8F68; }
   html[data-theme="dark"] .bg-\[\#183d32\]\/90 { background-color: rgb(42 143 104 / 0.9); }
   html[data-theme="dark"] .bg-\[\#315d48\] { background-color: #2A8F68; }

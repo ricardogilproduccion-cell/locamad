@@ -56,6 +56,8 @@ export interface GestionLocalizacion {
   cargaDescarga?: string;
   vehiculosTecnicos?: string;
   parkingBase?: string;
+  /** Pie de foto o descripción de tiro por imagen (ver lib/pies-foto.ts). */
+  piesFoto?: Record<string, string>;
 }
 
 export const DEPARTAMENTOS_SCOUTING = ["Dirección", "Fotografía", "Arte", "Sonido", "Producción"] as const;

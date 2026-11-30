@@ -14,8 +14,6 @@ import {
   PackageOpen,
   Save,
   Search,
-  Star,
-  Trash2,
   Truck,
   X,
   Zap,
@@ -27,6 +25,9 @@ import { evaluarNormativaMadrid } from "@/lib/madridNormativa";
 import { useIdioma } from "./IdiomaContexto";
 import { CamposPropiedadPermisos } from "./PropiedadPermisos";
 import { CamposLogisticaRodaje } from "./EntornoRodaje";
+import GestorFotos from "./GestorFotos";
+import VisorFotos from "./VisorFotos";
+import { podarPies, type PiesFoto } from "@/lib/pies-foto";
 import { CLAVES_PROPIEDAD } from "@/lib/propiedad-permisos";
 import TarjetaNormativaMadrid from "./TarjetaNormativaMadrid";
 import FotosDesdeInternet, { usePegarImagen } from "./FotosDesdeInternet";
@@ -306,6 +307,8 @@ export default function ModalFormularioLocalizacion({
 
   // --- Sección C
   const [fotos, setFotos] = useState<string[]>((base?.fotos ?? []).filter((foto) => !esPlaceholder(foto)));
+  const [pies, setPies] = useState<PiesFoto>(gestionInicial.piesFoto ?? {});
+  const [visorIndice, setVisorIndice] = useState<number | null>(null);
   const [procesandoFotos, setProcesandoFotos] = useState(false);
   const [arrastrando, setArrastrando] = useState(false);
   const [propiedad, setPropiedad] = useState<Partial<GestionLocalizacion>>(() =>
@@ -606,6 +609,7 @@ export default function ModalFormularioLocalizacion({
       gestion: {
         ...(ocultarPrivado ? {} : { contacto: "", telefono: "", tarifaRodaje: "", tarifaMontaje: "", horario: "", seguro: SEGUROS_RC[0], ...propiedad }),
         ...logistica,
+        piesFoto: podarPies(pies, fotos),
         sonido,
         epoca,
         ambito,
@@ -1049,41 +1053,26 @@ export default function ModalFormularioLocalizacion({
                   <div className="mt-3">
                     <FotosDesdeInternet fotosActuales={fotos.length} onAñadir={(url) => incorporarUrlFoto(url)} />
                   </div>
-                  <div className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4">
-                    {(fotos.length > 0 ? fotos : [placeholder]).map((foto, indice) => (
-                      <figure className="group relative aspect-[4/3] overflow-hidden border border-[#dfe3db] bg-[#edf1ea]" key={`${indice}-${foto.slice(-24)}`}>
-                        <Image alt={`Foto ${indice + 1}`} className="object-cover" fill sizes="160px" src={foto} unoptimized />
-                        {fotos.length === 0 ? (
-                          <figcaption className="absolute inset-x-0 bottom-0 bg-black/50 px-1 py-0.5 text-center text-[9px] text-white">Placeholder automático</figcaption>
-                        ) : (
-                          <>
-                            {indice === 0 && <figcaption className="absolute left-0 top-0 bg-[#315d48] px-1.5 py-0.5 text-[9px] font-bold text-white">PORTADA</figcaption>}
-                            <div className="absolute inset-x-0 bottom-0 flex justify-end gap-1 bg-gradient-to-t from-black/60 p-1">
-                              {indice > 0 && (
-                                <button
-                                  aria-label="Marcar como portada"
-                                  className="grid size-6 place-items-center bg-white/90 text-[#8a6410]"
-                                  onClick={() => setFotos((actuales) => [actuales[indice], ...actuales.filter((_, i) => i !== indice)])}
-                                  title="Marcar como portada principal"
-                                  type="button"
-                                >
-                                  <Star size={12} />
-                                </button>
-                              )}
-                              <button
-                                aria-label="Eliminar foto"
-                                className="grid size-6 place-items-center bg-white/90 text-[#a33c32]"
-                                onClick={() => setFotos((actuales) => actuales.filter((_, i) => i !== indice))}
-                                type="button"
-                              >
-                                <Trash2 size={12} />
-                              </button>
-                            </div>
-                          </>
-                        )}
+                  <div className="mt-3">
+                    {fotos.length > 0 ? (
+                      <GestorFotos
+                        editable
+                        fotos={fotos}
+                        onAmpliar={setVisorIndice}
+                        onCambiar={(nuevas, nuevosPies) => {
+                          setFotos(nuevas);
+                          setPies(nuevosPies);
+                        }}
+                        pies={pies}
+                      />
+                    ) : (
+                      <figure className="relative aspect-[4/3] w-40 overflow-hidden border border-[#dfe3db] bg-[#edf1ea]">
+                        <Image alt="Placeholder automático" className="object-cover" fill sizes="160px" src={placeholder} unoptimized />
+                        <figcaption className="absolute inset-x-0 bottom-0 bg-black/50 px-1 py-0.5 text-center text-[9px] text-white">Placeholder automático</figcaption>
                       </figure>
-                    ))}
+                    )}
                   </div>
+                  {visorIndice !== null && <VisorFotos fotos={fotos} inicio={visorIndice} onCerrar={() => setVisorIndice(null)} pies={pies} titulo={nombre || "Localización"} />}
                 </div>
                 <div className="grid content-start grid-cols-2 gap-3">
                   {!ocultarPrivado && (

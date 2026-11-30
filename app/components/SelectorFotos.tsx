@@ -2,9 +2,9 @@
 
 import Image from "next/image";
 import { ChangeEvent, DragEvent, useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import { upload } from "@vercel/blob/client";
 import { ImagePlus, LoaderCircle, Star, UploadCloud, X } from "lucide-react";
+import VisorFotos from "./VisorFotos";
 
 const maxPhotos = 8;
 const maxBytesPerFile = 8 * 1024 * 1024;
@@ -37,16 +37,6 @@ export default function SelectorFotos({
 
   useEffect(() => () => previews.forEach((preview) => URL.revokeObjectURL(preview.url)), [previews]);
 
-  useEffect(() => {
-    if (!fotoVisor) return;
-    const cerrarConEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.stopImmediatePropagation();
-      setFotoVisor(null);
-    };
-    window.addEventListener("keydown", cerrarConEscape, true);
-    return () => window.removeEventListener("keydown", cerrarConEscape, true);
-  }, [fotoVisor]);
 
   const subir = async (seleccion: File[]) => {
     setError("");
@@ -235,28 +225,7 @@ export default function SelectorFotos({
           </div>
         </>
       )}
-      {fotoVisor && typeof document !== "undefined" && createPortal(
-        <div
-          aria-label="Visor de fotografía"
-          aria-modal="true"
-          className="fixed inset-0 z-[1400] flex items-center justify-center bg-[#101613]/95 p-4 sm:p-8"
-          onClick={() => setFotoVisor(null)}
-          role="dialog"
-        >
-          <button
-            aria-label="Cerrar visor"
-            className="absolute right-4 top-4 z-10 grid size-10 place-items-center border border-white/30 bg-black/40 text-white hover:bg-black/70"
-            onClick={() => setFotoVisor(null)}
-            type="button"
-          >
-            <X size={20} />
-          </button>
-          <div className="relative h-full max-h-[90vh] w-full max-w-6xl" onClick={(event) => event.stopPropagation()}>
-            <Image alt="Fotografía de scouting ampliada" className="object-contain" fill sizes="100vw" src={fotoVisor} unoptimized />
-          </div>
-        </div>,
-        document.body,
-      )}
+      {fotoVisor && <VisorFotos fotos={fotos} inicio={Math.max(0, fotos.indexOf(fotoVisor))} onCerrar={() => setFotoVisor(null)} titulo="Fotografías del espacio" />}
     </div>
   );
 }

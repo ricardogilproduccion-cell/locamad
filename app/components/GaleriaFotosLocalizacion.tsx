@@ -11,9 +11,12 @@ const estadoInicial = { status: "idle" as const, message: "" };
 export default function GaleriaFotosLocalizacion({
   localizacionId,
   fotosIniciales,
+  onGuardado,
 }: {
   localizacionId: string;
   fotosIniciales: string[];
+  /** Lo guardado en el servidor sustituye a la copia local (si no, esta lo taparía). */
+  onGuardado?: (fotos: string[]) => void;
 }) {
   const router = useRouter();
   const [fotos, setFotos] = useState(fotosIniciales);
@@ -25,9 +28,10 @@ export default function GaleriaFotosLocalizacion({
   useEffect(() => {
     if (state.status === "success" && estadoProcesado.current !== state) {
       estadoProcesado.current = state;
+      onGuardado?.(fotos);
       router.refresh();
     }
-  }, [router, state]);
+  }, [fotos, onGuardado, router, state]);
 
   const cambiosPendientes = fotos.join("\n") !== fotosIniciales.join("\n");
 

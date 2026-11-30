@@ -1,11 +1,12 @@
 import { clienteServicio } from "@/lib/supabase-servidor";
 import { TABLA_LOCALIZACIONES, TABLA_PROYECTOS, type ProyectoPublico } from "@/lib/supabase";
 import { filaDesdeSupabase, type FilaLocation } from "@/lib/supabase-mapeo";
+import { podarPies, type PiesFoto } from "@/lib/pies-foto";
 
 /**
  * Enlace de revisión ?vista=cliente&proyecto=ID (sin sesión). El servidor lee Supabase con la clave de servicio y
  * entrega SOLO ese proyecto y sus localizaciones, filtradas por lista blanca: sin notas, checklist, contactos,
- * tarifas, permisos ni invitaciones.
+ * tarifas, permisos ni invitaciones. Los pies de foto sí se entregan (describen el encuadre).
  */
 
 const ID_VALIDO = /^[A-Za-z0-9_-]{1,100}$/;
@@ -18,12 +19,18 @@ const elegir = (origen: unknown, claves: string[]) => {
   return Object.fromEntries(claves.filter((clave) => clave in objeto).map((clave) => [clave, objeto[clave]]));
 };
 
+/** Solo los pies (texto) de las fotos que van en la respuesta. */
+const piesPublicos = (gestion: unknown, fotos: string[]): PiesFoto => {
+  const pies = (gestion as { piesFoto?: unknown } | null | undefined)?.piesFoto;
+  return typeof pies === "object" && pies !== null ? podarPies(pies as PiesFoto, fotos) : {};
+};
+
 const filaPublica = (fila: FilaLocation): FilaLocation => ({
   ...fila,
   project_id: null,
   notes: null,
   checklist: [],
-  extra: { ficha: elegir(fila.extra.ficha, FICHA_PUBLICA), gestion: elegir(fila.extra.gestion, GESTION_PUBLICA) },
+  extra: { ficha: elegir(fila.extra.ficha, FICHA_PUBLICA), gestion: { ...elegir(fila.extra.gestion, GESTION_PUBLICA), piesFoto: piesPublicos(fila.extra.gestion, fila.photos) } },
 });
 
 const noDisponible = (status: number) => Response.json({ error: "Proyecto no disponible." }, { status });

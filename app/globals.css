@@ -1134,3 +1134,178 @@ body {
   background: #f6e2dd;
   color: #8f3226;
 }
+
+/* ---------- Visor fotográfico a pantalla completa (igual en claro y en Sala Oscura) ---------- */
+.visor-fotos {
+  position: fixed;
+  inset: 0;
+  z-index: 4000;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  background: rgb(11 11 11 / 0.97);
+  color: #f5f3ee;
+}
+
+.visor-cabecera {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 16px;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 14px 10px;
+}
+
+.visor-cabecera h2 {
+  overflow: hidden;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 18px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.visor-contador {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  opacity: 0.75;
+}
+
+.visor-escena {
+  position: relative;
+  display: flex;
+  min-height: 0;
+  align-items: center;
+  justify-content: center;
+  padding: 0 8px;
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+}
+
+.visor-imagen {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.visor-boton {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+  place-items: center;
+  border: 1px solid rgb(245 243 238 / 0.25);
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.45);
+  color: #f5f3ee;
+}
+
+.visor-boton:hover,
+.visor-boton:focus-visible {
+  background: #1b3b2b;
+  outline: 2px solid #6fa284;
+}
+
+.visor-flecha {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.visor-flecha-izquierda {
+  left: 12px;
+}
+
+.visor-flecha-derecha {
+  right: 12px;
+}
+
+.visor-pie {
+  min-height: 52px;
+  padding: 10px 20px calc(14px + env(safe-area-inset-bottom, 0px));
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 15px;
+  font-style: italic;
+  text-align: center;
+}
+
+/* ---------- Gestor de fotografías ---------- */
+.gestor-fotos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 12px;
+}
+
+.gestor-foto {
+  min-width: 0;
+}
+
+.gestor-miniatura {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  cursor: zoom-in;
+  overflow: hidden;
+  border: 1px solid rgb(120 120 110 / 0.35);
+  border-radius: 8px;
+  background: #ddd9d0;
+}
+
+.gestor-foto[data-portada="true"] .gestor-miniatura {
+  border: 2px solid #1b3b2b;
+  box-shadow: 0 0 0 1px #6fa284;
+}
+
+.gestor-miniatura img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.gestor-insignia,
+.gestor-origen {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 2px;
+  padding: 2px 6px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.gestor-insignia {
+  top: 5px;
+  left: 5px;
+  background: #1b3b2b;
+  color: #f5f3ee;
+}
+
+.gestor-origen {
+  right: 5px;
+  bottom: 5px;
+  background: rgb(0 0 0 / 0.6);
+  color: #f5f3ee;
+}
+
+.gestor-boton {
+  display: grid;
+  width: 36px;
+  height: 32px;
+  place-items: center;
+  border: 1px solid rgb(111 162 132 / 0.5);
+  border-radius: 8px;
+  background: #f5f3ee;
+  color: #1b3b2b;
+}
+
+.gestor-boton:disabled {
+  opacity: 0.4;
+}
+
+.gestor-boton-peligro {
+  border-color: rgb(143 50 38 / 0.4);
+  color: #8f3226;
+}

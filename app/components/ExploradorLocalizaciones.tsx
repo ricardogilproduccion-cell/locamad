@@ -90,16 +90,13 @@ import {
   LoaderCircle,
   FileText,
   Megaphone,
-  ArrowLeft,
   CloudUpload,
-  ArrowRight,
   Sunrise,
   Sunset,
   Film,
   ListPlus,
   LocateFixed,
   RefreshCw,
-  Star,
   Trash2,
   UserPlus,
   WifiOff,
@@ -150,6 +147,9 @@ import ModalFormularioLocalizacion, {
 } from "./ModalFormularioLocalizacion";
 import { guardarAsignacionProyecto } from "../actions/proyectos";
 import GaleriaFotosLocalizacion from "./GaleriaFotosLocalizacion";
+import GestorFotos from "./GestorFotos";
+import VisorFotos from "./VisorFotos";
+import { migrarPies, pieDe, podarPies, type PiesFoto } from "@/lib/pies-foto";
 import MapaLocalizacionesCliente from "./MapaLocalizacionesCliente";
 import CalculadoraLogistica, { categoriaFiscalPorDistrito } from "./CalculadoraLogistica";
 import DocumentacionOperativa, { type PestanaDocumento } from "./DocumentacionOperativa";
@@ -516,7 +516,8 @@ function ExploradorInterno({
   // Proyectos y localizaciones eliminados en esta sesión (se ocultan al instante, hasta que el servidor refresca).
   const [proyectosEliminados, setProyectosEliminados] = useState<string[]>([]);
   // Modo cliente sin datos locales: proyecto y localizaciones leídos de Supabase (solo en memoria, no se guardan).
-  const [remotoCliente, setRemotoCliente] = useState<{ proyecto: ProyectoCatalogo; localizaciones: Localizacion[] } | null>(null);
+  const [remotoCliente, setRemotoCliente] = useState<{ proyecto: ProyectoCatalogo; localizaciones: Localizacion[]; pies: Record<string, PiesFoto> } | null>(null);
+  const [visor, setVisor] = useState<{ id: string; indice: number } | null>(null);
   const [localizacionesEliminadas, setLocalizacionesEliminadas] = useState<string[]>([]);
   const [gestionProyectos, setGestionProyectos] = useState(false);
   const [proyectoEditando, setProyectoEditando] = useState<string | null>(null);
@@ -580,9 +581,11 @@ function ExploradorInterno({
       ]
         .filter((localizacion) => !localizacionesEliminadas.includes(localizacion.id))
         .map((localizacion) => {
-          if (localizacion.fotos.some((foto) => !esPlaceholder(foto))) return localizacion;
-          const fotos = remotoCliente?.localizaciones.find((remota) => remota.id === localizacion.id)?.fotos.filter((foto) => !esPlaceholder(foto)) ?? [];
-          return fotos.length > 0 ? { ...localizacion, fotos } : localizacion;
+          const remotas = remotoCliente?.localizaciones.find((remota) => remota.id === localizacion.id)?.fotos.filter((foto) => !esPlaceholder(foto)) ?? [];
+          if (remotas.length === 0) return localizacion;
+          // Las rutas relativas del servidor nunca van a Supabase: se conservan detrás.
+          const soloServidor = localizacion.fotos.filter((foto) => !esPlaceholder(foto) && !esFotoSincronizable(foto) && !remotas.includes(foto));
+          return { ...localizacion, fotos: [...remotas, ...soloServidor] };
         })
         .map((localizacion) =>
           edicionesLocales[localizacion.id] ? { ...localizacion, ...edicionesLocales[localizacion.id] } : localizacion,
@@ -881,6 +884,11 @@ function ExploradorInterno({
   const sustituirFotosSubidas = (id: string, urls: string[]) => {
     const localizacion = localizacionesCatalogo.find((item) => item.id === id);
     if (!localizacion) return;
+    setGestionLocal((actuales) =>
+      actuales[id]?.piesFoto
+        ? { ...actuales, [id]: { ...actuales[id], piesFoto: migrarPies(actuales[id]?.piesFoto, localizacion.fotos.filter(esFotoSincronizable), urls) } }
+        : actuales,
+    );
     setEdicionesLocales((actuales) => {
       const actuales_fotos = actuales[id]?.fotos ?? localizacion.fotos;
       return { ...actuales, [id]: { ...actuales[id], fotos: [...urls, ...actuales_fotos.filter((foto) => !esFotoSincronizable(foto))] } };
@@ -1200,6 +1208,7 @@ function ExploradorInterno({
       setRemotoCliente({
         proyecto: { id: proyecto.id, nombre: proyecto.name, tipo: "REMOTO", productora: proyecto.client, estado: proyecto.status ?? "ACTIVO", notas: proyecto.notes, epoca: proyecto.epoca },
         localizaciones: remotas,
+        pies: Object.fromEntries(filas.map((bruta) => filaDesdeSupabase(bruta)).filter((fila): fila is FilaLocation => fila !== null).map((fila) => [fila.id, datosDesdeFila(fila).gestion.piesFoto ?? {}])),
       });
       setProyectoActivoId(proyecto.id);
       setLocalizacionActivaId(null);
@@ -1825,7 +1834,7 @@ function ExploradorInterno({
       esZbe: localizacion.esZbe,
       distritoBarrio: localizacion.distritoBarrio,
       tipoEspacio: localizacion.tipoEspacio,
-      fotoPortada: localizacion.fotos[0] ?? null,
+      fotoPortada: localizacion.fotos.find((foto) => !esPlaceholder(foto)) ?? null,
       estadoProyecto: (
         proyectoActivoId === "todos"
           ? localizacion.asignaciones[0]
@@ -2461,8 +2470,18 @@ function ExploradorInterno({
   // Fotos de la galería: se guardan en el mismo array de fotos de la ficha (localStorage + Supabase si es https).
   const fotosRealesDe = (id: string) =>
     (localizacionesCatalogo.find((item) => item.id === id)?.fotos ?? []).filter((foto) => !esPlaceholder(foto));
-  const fijarFotosLocalizacion = (id: string, fotos: string[]) =>
+  const piesDe = (id: string): PiesFoto => gestionLocal[id]?.piesFoto ?? remotoCliente?.pies[id] ?? {};
+  const fijarFotosLocalizacion = (id: string, fotos: string[]) => {
     setEdicionesLocales((actuales) => ({ ...actuales, [id]: { ...actuales[id], fotos: fotos.slice(0, MAX_FOTOS_LOCALIZACION) } }));
+    // La tarjeta vuelve a enseñar la portada.
+    setMiniaturaCard((actuales) => ({ ...actuales, [id]: 0 }));
+  };
+  const guardarGaleria = (id: string, fotos: string[], pies: PiesFoto) => {
+    const antes = fotosRealesDe(id);
+    // Escribir un pie no cambia las fotos: no se reescribe la lista en cada pulsación.
+    if (fotos.join("\n") !== antes.join("\n")) fijarFotosLocalizacion(id, fotos);
+    actualizarGestion(id, { piesFoto: podarPies(pies, fotos) });
+  };
   const incorporarFoto = (id: string, foto: string, aviso: string) => {
     const reales = fotosRealesDe(id);
     if (reales.includes(foto)) {
@@ -3395,6 +3414,7 @@ function ExploradorInterno({
                 etiquetaEstado={(estado) => t(estadoLabel[estado] ?? estado)}
                 gestion={gestionLocal}
                 onAbrirFicha={seleccionarLocalizacion}
+                onAmpliar={(id, indice) => setVisor({ id, indice })}
                 onCambiarColumna={cambiarColumnaComparador}
                 onEstado={marcarDesdeComparador}
                 puedeGestionar={puedeGestionarReal}
@@ -3592,6 +3612,7 @@ function ExploradorInterno({
                           {vista === "galeria" ? (
                             <FotoCinematografica
                               ajustes={ajustesMesa}
+                              onAmpliar={vistaCliente ? (indice) => setVisor({ id: localizacion.id, indice }) : undefined}
                               fotos={localizacion.fotos.filter((foto) => !esPlaceholder(foto))}
                               latitud={localizacion.latitud}
                               longitud={localizacion.longitud}
@@ -3623,6 +3644,17 @@ function ExploradorInterno({
                                   <span className="absolute inset-0 transition-transform duration-500 ease-out group-hover:scale-105">
                                     <PortadaSinFoto categoria={localizacion.tipoEspacio} />
                                   </span>
+                                )}
+                                {vistaCliente && fotosCard.length > 0 && (
+                                  <button
+                                    aria-label={`${t("Ampliar fotografía")} · ${localizacion.nombre}`}
+                                    className="absolute inset-0 cursor-zoom-in"
+                                    onClick={(event) => {
+                                      event.stopPropagation();
+                                      setVisor({ id: localizacion.id, indice: indiceMini });
+                                    }}
+                                    type="button"
+                                  />
                                 )}
                                 {botonAnadirFoto}
 
@@ -4079,9 +4111,17 @@ function ExploradorInterno({
                 const heroFoto = localizacionActiva.fotos.find((foto) => !esPlaceholder(foto));
                 return heroFoto ? (
                   <figure className="mt-6">
-                    <div className="aspect-[21/9] overflow-hidden rounded-sm bg-[#EDECE8]">
+                    <button
+                      aria-label={t("Ampliar fotografía de portada")}
+                      className="block aspect-[21/9] w-full cursor-zoom-in overflow-hidden rounded-sm bg-[#EDECE8]"
+                      onClick={() => setVisor({ id: localizacionActiva.id, indice: 0 })}
+                      type="button"
+                    >
                       <ImagenSegura alt={`${localizacionActiva.nombre}`} className="size-full object-cover" src={heroFoto} />
-                    </div>
+                    </button>
+                    {piesDe(localizacionActiva.id) && pieDe(piesDe(localizacionActiva.id), heroFoto) && (
+                      <figcaption className="mt-1.5 font-serif text-xs italic text-[#6B6962]">{pieDe(piesDe(localizacionActiva.id), heroFoto)}</figcaption>
+                    )}
                   </figure>
                 ) : null;
               })()}
@@ -4218,6 +4258,7 @@ function ExploradorInterno({
                       fotos={fotosReales}
                       key={`${localizacionActiva.id}-${fotosReales.length}`}
                       nombre={localizacionActiva.nombre}
+                      onAmpliar={(indice) => setVisor({ id: localizacionActiva.id, indice })}
                       onAñadirFoto={puedeGestionar ? () => abrirSubidaFoto(localizacionActiva.id) : undefined}
                     />
                     {puedeGestionar && fotosReales.length > 0 && (
@@ -4237,69 +4278,15 @@ function ExploradorInterno({
                 {(() => {
                   const id = localizacionActiva.id;
                   const fotosGaleria = localizacionActiva.fotos.filter((foto) => !esPlaceholder(foto));
-                  const mover = (indice: number, destino: number) => {
-                    const copia = [...fotosGaleria];
-                    [copia[indice], copia[destino]] = [copia[destino], copia[indice]];
-                    fijarFotosLocalizacion(id, copia);
-                  };
                   return (
                     <>
-                      {fotosGaleria.length > 0 && (
-                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                          {fotosGaleria.map((foto, indice) => (
-                            <figure className="group relative aspect-video overflow-hidden rounded-lg border border-[#D6D3D1]/70 bg-[#EDECE8]" key={`${indice}-${foto.slice(-24)}`}>
-                              <ImagenSegura alt={`${localizacionActiva.nombre} ${indice + 1}`} className="size-full object-cover" loading="lazy" src={foto} />
-                              {indice === 0 ? (
-                                <span className="absolute left-1 top-1 flex items-center gap-1 rounded-full bg-[#14362B]/90 px-2 py-0.5 text-[10px] font-semibold text-white">
-                                  <Star fill="currentColor" size={10} /> {t("Foto de portada")}
-                                </span>
-                              ) : (
-                                puedeGestionar && (
-                                  <button
-                                    className="locamad-no-print absolute left-1 top-1 flex items-center gap-1 rounded-full bg-black/65 px-2 py-0.5 text-[10px] font-semibold text-white hover:bg-[#14362B]"
-                                    onClick={() => fijarFotosLocalizacion(id, [foto, ...fotosGaleria.filter((_, i) => i !== indice)])}
-                                    type="button"
-                                  >
-                                    <Star size={10} /> {t("★ Foto de portada")}
-                                  </button>
-                                )
-                              )}
-                              {puedeGestionar && (
-                                <span className="locamad-no-print absolute inset-x-1 bottom-1 flex items-center justify-between">
-                                  <span className="flex gap-1">
-                                    <button
-                                      aria-label={t("Mover a la izquierda")}
-                                      className="grid size-6 place-items-center rounded-full bg-white/90 text-[#14362B] disabled:opacity-40"
-                                      disabled={indice === 0}
-                                      onClick={() => mover(indice, indice - 1)}
-                                      type="button"
-                                    >
-                                      <ArrowLeft size={12} />
-                                    </button>
-                                    <button
-                                      aria-label={t("Mover a la derecha")}
-                                      className="grid size-6 place-items-center rounded-full bg-white/90 text-[#14362B] disabled:opacity-40"
-                                      disabled={indice === fotosGaleria.length - 1}
-                                      onClick={() => mover(indice, indice + 1)}
-                                      type="button"
-                                    >
-                                      <ArrowRight size={12} />
-                                    </button>
-                                  </span>
-                                  <button
-                                    aria-label={t("Eliminar foto")}
-                                    className="grid size-6 place-items-center rounded-full bg-white/90 text-[#a33c32]"
-                                    onClick={() => fijarFotosLocalizacion(id, fotosGaleria.filter((_, i) => i !== indice))}
-                                    type="button"
-                                  >
-                                    <Trash2 size={12} />
-                                  </button>
-                                </span>
-                              )}
-                            </figure>
-                          ))}
-                        </div>
-                      )}
+                      <GestorFotos
+                        editable={puedeGestionar}
+                        fotos={fotosGaleria}
+                        onAmpliar={(indice) => setVisor({ id, indice })}
+                        onCambiar={(fotos, pies) => guardarGaleria(id, fotos, pies)}
+                        pies={piesDe(id)}
+                      />
                       {puedeGestionar && (
                         <FotosDesdeInternet
                           fotosActuales={fotosGaleria.length}
@@ -4922,8 +4909,9 @@ function ExploradorInterno({
                 {puedeGestionar && (
                   <GaleriaFotosLocalizacion
                     fotosIniciales={localizacionActiva.fotos}
-                    key={localizacionActiva.id}
+                    key={`${localizacionActiva.id}-${localizacionActiva.fotos.map((foto) => foto.slice(-12)).join("")}`}
                     localizacionId={localizacionActiva.id}
+                    onGuardado={(fotos) => fijarFotosLocalizacion(localizacionActiva.id, fotos)}
                   />
                 )}
               </div>
@@ -5009,6 +4997,14 @@ function ExploradorInterno({
           proyectos={proyectos}
         />
       )}
+
+      {visor && (() => {
+        const localizacion = localizacionesCatalogo.find((item) => item.id === visor.id);
+        const fotos = localizacion?.fotos.filter((foto) => !esPlaceholder(foto)) ?? [];
+        return localizacion && fotos.length > 0 ? (
+          <VisorFotos fotos={fotos} inicio={visor.indice} key={`${visor.id}-${visor.indice}`} onCerrar={() => setVisor(null)} pies={piesDe(visor.id)} titulo={localizacion.nombre} />
+        ) : null;
+      })()}
 
       {capturaRapida && puedeGestionar && (
         <CapturaRapida
@@ -5509,28 +5505,17 @@ function CarruselFotos({
   fotos,
   nombre,
   categoria,
+  onAmpliar,
   onAñadirFoto,
 }: {
   fotos: string[];
   nombre: string;
   categoria: string;
+  onAmpliar: (indice: number) => void;
   onAñadirFoto?: () => void;
 }) {
   const { t } = useIdioma();
   const [indice, setIndice] = useState(0);
-  const [visorAbierto, setVisorAbierto] = useState(false);
-
-  useEffect(() => {
-    if (!visorAbierto) return;
-    // En fase de captura y deteniendo la propagación: Escape cierra el visor y no la ficha que hay debajo.
-    const cerrarConEscape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.stopImmediatePropagation();
-      setVisorAbierto(false);
-    };
-    window.addEventListener("keydown", cerrarConEscape, true);
-    return () => window.removeEventListener("keydown", cerrarConEscape, true);
-  }, [visorAbierto]);
 
   if (fotos.length === 0) {
     return (
@@ -5557,7 +5542,7 @@ function CarruselFotos({
       <button
         aria-label={`Ampliar fotografía ${indiceVisible + 1} de ${nombre}`}
         className="block w-full cursor-zoom-in"
-        onClick={() => setVisorAbierto(true)}
+        onClick={() => onAmpliar(indiceVisible)}
         type="button"
       >
         <Image
@@ -5592,28 +5577,6 @@ function CarruselFotos({
             {indiceVisible + 1} / {fotos.length}
           </figcaption>
         </>
-      )}
-      {visorAbierto && typeof document !== "undefined" && createPortal(
-        <div
-          aria-label={`Fotografía ampliada de ${nombre}`}
-          aria-modal="true"
-          className="fixed inset-0 z-[1400] flex items-center justify-center bg-[#101613]/95 p-4 sm:p-8"
-          onClick={() => setVisorAbierto(false)}
-          role="dialog"
-        >
-          <button
-            aria-label={t("Cerrar visor")}
-            className="absolute right-4 top-4 z-10 grid size-10 place-items-center border border-white/30 bg-black/40 text-white hover:bg-black/70"
-            onClick={() => setVisorAbierto(false)}
-            type="button"
-          >
-            <X size={20} />
-          </button>
-          <div className="relative h-full max-h-[90vh] w-full max-w-6xl" onClick={(event) => event.stopPropagation()}>
-            <Image alt={`${nombre}, fotografía ampliada`} className="object-contain" fill sizes="100vw" src={fotos[indiceVisible]} unoptimized />
-          </div>
-        </div>,
-        document.body,
       )}
     </figure>
   );
