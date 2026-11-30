@@ -264,8 +264,11 @@ export function useSupabaseSync(opciones: Opciones) {
         for (const fila of filas.slice(0, 25)) firmasActuales().set(fila.id, firmaFila(fila));
         guardarFirmas();
         setEstado("conectado");
-        // Si había más de 25 pendientes, el resto se envía en la siguiente vuelta.
-        if (filas.length > 25) setIntento((n) => n + 1);
+        // Otra vuelta si quedan pendientes: más de 25, o cambios hechos mientras este envío estaba en curso (su
+        // temporizador se descartó al encontrarlo ocupado y, sin esto, no se enviarían hasta el siguiente cambio).
+        if (filas.length > 25 || ultimas.current.registros.some((r) => firmasActuales().get(r.id) !== firmaFila(r.fila))) {
+          setIntento((n) => n + 1);
+        }
       } catch (error) {
         setEstado(error instanceof ErrorSubida && [401, 403, 503].includes(error.status) ? "solo-lectura" : "sin-conexion");
       } finally {

@@ -32,7 +32,8 @@ interface MapaLocalizacionesClienteProps {
   focusedId: string | null;
   focusRequest: number;
   onSelect: (id: string) => void;
-  onFocus: (id: string) => void;
+  hoverId?: string | null;
+  onHover: (id: string | null) => void;
   onPinSelect: (id: string) => void;
   rutaIds?: string[];
 }
@@ -52,7 +53,8 @@ export default function MapaLocalizacionesCliente({
   focusedId,
   focusRequest,
   onSelect,
-  onFocus,
+  hoverId,
+  onHover,
   onPinSelect,
   rutaIds,
   solarCone,
@@ -64,7 +66,8 @@ export default function MapaLocalizacionesCliente({
       focusRequest={focusRequest}
       items={items}
       onSelect={onSelect}
-      onFocus={onFocus}
+      hoverId={hoverId}
+      onHover={onHover}
       onPinSelect={onPinSelect}
       rutaIds={rutaIds}
       solarCone={solarCone}

@@ -2,10 +2,10 @@
 
 import { useCallback, useSyncExternalStore } from "react";
 
-export type VistaPantalla = "dividida" | "galeria" | "comparador" | "jornada" | "mapa";
+export type VistaPantalla = "dividida" | "tablero" | "galeria" | "comparador" | "jornada" | "mapa";
 
 export const CLAVE_VISTA = "locamad-vista";
-const VISTAS: readonly VistaPantalla[] = ["dividida", "galeria", "comparador", "jornada", "mapa"];
+const VISTAS: readonly VistaPantalla[] = ["dividida", "tablero", "galeria", "comparador", "jornada", "mapa"];
 
 // La vista elegida vive en localStorage; el servidor y la hidratación usan siempre "dividida".
 const oyentes = new Set<() => void>();

@@ -108,6 +108,7 @@ import {
   Route,
   Search,
   SlidersHorizontal,
+  SquareKanban,
   Sun,
   Upload,
   Volume2,
@@ -148,6 +149,7 @@ import ModalFormularioLocalizacion, {
 import { guardarAsignacionProyecto } from "../actions/proyectos";
 import GaleriaFotosLocalizacion from "./GaleriaFotosLocalizacion";
 import GestorFotos from "./GestorFotos";
+import TableroEstados from "./TableroEstados";
 import VisorFotos from "./VisorFotos";
 import { migrarPies, pieDe, podarPies, type PiesFoto } from "@/lib/pies-foto";
 import MapaLocalizacionesCliente from "./MapaLocalizacionesCliente";
@@ -697,7 +699,9 @@ function ExploradorInterno({
   const [modalCalculadora, setModalCalculadora] = useState(false);
   const [modalPanelProyecto, setModalPanelProyecto] = useState(false);
   const [capturaRapida, setCapturaRapida] = useState(false);
-  const { vista, fijarVista } = useVistaPantalla();
+  const { vista: vistaElegida, fijarVista } = useVistaPantalla();
+  const vista = vistaCliente && vistaElegida === "tablero" ? "dividida" : vistaElegida;
+  const [idSobrevolado, setIdSobrevolado] = useState<string | null>(null);
   // Mesa de Luz: encuadre, simulador de luz y cinta de contacto (compartidos con el comparador).
   const [ajustesMesa, setAjustesMesa] = useState<AjustesMesa>(AJUSTES_MESA_INICIALES);
   const enLinea = useEnLinea();
@@ -1519,10 +1523,17 @@ function ExploradorInterno({
   }, []);
 
   const seleccionarPinMapa = useCallback((id: string) => {
-    enfocarLocalizacion(id);
+    // El desplazamiento centrado se hace aquí; se omite el genérico del foco.
+    omitirScrollListaRef.current = true;
+    localizacionEnfocadaRef.current = id;
+    setLocalizacionEnfocadaId(id);
     setLocalizacionResaltadaId(id);
     setSolicitudFocoMapa((solicitud) => solicitud + 1);
-  }, [enfocarLocalizacion]);
+    window.setTimeout(() => {
+      const tarjeta = document.getElementById(`localizacion-${id}`);
+      if (tarjeta) llevarTarjetaALaVista(tarjeta);
+    }, 80);
+  }, []);
 
   // Manejador de geolocalización GPS
   const activarGpsEnCampo = () => {
@@ -2201,10 +2212,14 @@ function ExploradorInterno({
       localizacion.id.startsWith("local-") ||
       (supabaseConfigurado && !localizaciones.some((item) => item.id === localizacion.id));
     if (soloLocalOSupabase) return;
-    const resultado = await actualizarEstadoLocalizacion(localizacion.id, nuevoEstado);
-    if (resultado.status === "error") {
-      setEstadosLocales((actuales) => ({ ...actuales, [localizacion.id]: anterior }));
-      setNotificacion(resultado.message);
+    try {
+      const resultado = await actualizarEstadoLocalizacion(localizacion.id, nuevoEstado);
+      if (resultado.status === "error") {
+        setEstadosLocales((actuales) => ({ ...actuales, [localizacion.id]: anterior }));
+        setNotificacion(resultado.message);
+      }
+    } catch {
+      setNotificacion("Sin conexión: el estado queda en este dispositivo y se sincronizará con Supabase.");
     }
   };
 
@@ -3049,7 +3064,7 @@ function ExploradorInterno({
       <main className={`grid min-h-[calc(100vh-64px-4rem-env(safe-area-inset-bottom,0px))] w-full grid-cols-1 md:h-auto md:min-h-0 md:flex-1 md:grid-rows-[minmax(0,1fr)] ${vista === "dividida" ? "md:grid-cols-[45%_55%]" : "md:grid-cols-1"}`}>
         {/* Sección de Catálogo / Filtros: Visible en desktop o si en móvil se pulsa 'Lista' */}
         <section className={`${vistaMovil === "lista" ? "flex" : "hidden"} ${vista === "mapa" ? "md:hidden" : "md:flex"} min-h-[500px] flex-col ${vista === "dividida" ? "border-r border-[#D6D3D1]/70" : ""} bg-[#F4F1EA] md:h-full md:min-h-0 md:overflow-y-auto md:overscroll-contain`}>
-          <div className="sticky top-0 z-10 max-h-[70vh] shrink-0 overflow-y-auto border-b border-[#D6D3D1]/70 bg-[#F4F1EA] px-4 pb-3 pt-4 sm:px-6">
+          <div className={`${vista === "tablero" ? "md:sticky md:max-h-[70vh] md:overflow-y-auto" : "sticky max-h-[70vh] overflow-y-auto"} top-0 z-10 shrink-0 border-b border-[#D6D3D1]/70 bg-[#F4F1EA] px-4 pb-3 pt-4 sm:px-6`}>
             {/* Título + barra de métricas compacta en una sola línea */}
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
               <div className="flex items-baseline gap-2">
@@ -3060,7 +3075,27 @@ function ExploradorInterno({
                     : String(filtradas.length).padStart(2, "0")}
                   /{String(ambitoBusqueda === "internet" ? resultadosInternet.length : localizacionesCatalogo.length).padStart(2, "0")}
                 </span>
-                <SelectorVista className="ml-2 hidden self-center md:flex" onChange={fijarVista} vista={vista} />
+                <SelectorVista className="ml-2 hidden self-center md:flex" ocultas={vistaCliente ? ["tablero"] : []} onChange={fijarVista} vista={vista} />
+                {!vistaCliente && (
+                  <div aria-label={t("Vista")} className="ml-1 flex self-center rounded-full border border-[#D6D3D1]/70 bg-white p-0.5 md:hidden" role="group">
+                    {(
+                      [
+                        ["dividida", "Lista"],
+                        ["tablero", "Tablero"],
+                      ] as const
+                    ).map(([id, etiqueta]) => (
+                      <button
+                        aria-pressed={(vista === "tablero") === (id === "tablero")}
+                        className={`h-8 rounded-full px-3 text-[11px] font-semibold ${(vista === "tablero") === (id === "tablero") ? "bg-[#14362B] text-white" : "text-[#6B6962]"}`}
+                        key={id}
+                        onClick={() => fijarVista(id)}
+                        type="button"
+                      >
+                        {t(etiqueta)}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
               {puedeGestionar && (
                 <button
@@ -3392,7 +3427,19 @@ function ExploradorInterno({
             )}
           </div>
 
-          {vista === "jornada" ? (
+          {vista === "tablero" ? (
+            <div className="min-h-[240px] flex-1 overflow-auto px-3 py-3 sm:px-5 md:flex-none md:overflow-visible">
+              <TableroEstados
+                editable={puedeGestionar}
+                estadoDe={estadoActual}
+                gestion={gestionLocal}
+                localizaciones={filtradas}
+                onAbrirFicha={seleccionarLocalizacion}
+                onAviso={setNotificacion}
+                onCambiarEstado={(localizacion, estado) => void cambiarEstado(localizacion, estado)}
+              />
+            </div>
+          ) : vista === "jornada" ? (
             <div className="min-h-[240px] flex-1 md:flex-none">
               <HojaJornada
                 catalogo={catalogoJornada}
@@ -3597,14 +3644,18 @@ function ExploradorInterno({
                           activa
                             ? "border-[#14362B]"
                             : localizacionResaltadaId === localizacion.id
-                              ? "animate-pulse border-[#C27A2C]"
-                              : "border-[#D6D3D1]/70 hover:border-[#14362B]/40"
+                              ? "tarjeta-resaltada border-transparent"
+                              : idSobrevolado === localizacion.id
+                                ? "tarjeta-sobrevolada border-[#14362B]/40"
+                                : "border-[#D6D3D1]/70 hover:border-[#14362B]/40"
                         }`}
                         id={`localizacion-${localizacion.id}`}
                         key={localizacion.id}
                         onClick={() => seleccionarLocalizacion(localizacion.id)}
-                        onMouseEnter={() => enfocarLocalizacion(localizacion.id)}
-                        onFocus={() => enfocarLocalizacion(localizacion.id)}
+                        onMouseEnter={() => setIdSobrevolado(localizacion.id)}
+                        onMouseLeave={() => setIdSobrevolado(null)}
+                        onFocus={() => setIdSobrevolado(localizacion.id)}
+                        onBlur={() => setIdSobrevolado(null)}
                         tabIndex={0}
                       >
                         {/* Fotografía panorámica 16:9 con controles flotantes */}
@@ -3958,7 +4009,7 @@ function ExploradorInterno({
         </section>
 
         {/* Sección de Mapa: Visible en desktop o si en móvil se pulsa 'Mapa' */}
-        <section aria-label={t("Mapa de localizaciones")} className={`${vistaMovil === "mapa" ? "flex" : "hidden"} ${vista === "galeria" || vista === "comparador" || vista === "jornada" ? "md:hidden" : "md:flex"} relative h-[calc(100vh-64px-4rem-env(safe-area-inset-bottom,0px))] min-h-0 flex-col overflow-hidden bg-[#EDECE8] md:h-full`}>
+        <section aria-label={t("Mapa de localizaciones")} className={`${vistaMovil === "mapa" ? "flex" : "hidden"} ${vista === "galeria" || vista === "comparador" || vista === "jornada" || vista === "tablero" ? "md:hidden" : "md:flex"} relative h-[calc(100vh-64px-4rem-env(safe-area-inset-bottom,0px))] min-h-0 flex-col overflow-hidden bg-[#EDECE8] md:h-full`}>
           {/* Indicador superior del mapa */}
           <div className="absolute left-4 top-4 z-[400] flex items-center gap-2 border border-[#dfe2db] bg-white/95 px-3 py-1.5 shadow-sm backdrop-blur-sm sm:left-6 sm:top-6">
             <span className="size-2 rounded-full bg-[#4b8c68]" />
@@ -3968,7 +4019,7 @@ function ExploradorInterno({
           </div>
           {vista === "mapa" && (
             <div className="absolute left-[14rem] top-4 z-[400] hidden md:block sm:left-[16rem] sm:top-6">
-              <SelectorVista className="flex shadow-sm" onChange={fijarVista} vista={vista} />
+              <SelectorVista className="flex shadow-sm" ocultas={vistaCliente ? ["tablero"] : []} onChange={fijarVista} vista={vista} />
             </div>
           )}
 
@@ -4003,10 +4054,11 @@ function ExploradorInterno({
             <MapaLocalizacionesCliente
               activeId={localizacionActivaId}
               focusedId={localizacionEnfocadaId}
+              hoverId={idSobrevolado}
+              onHover={setIdSobrevolado}
               focusRequest={solicitudFocoMapa}
               items={elementosMapa}
               onSelect={seleccionarLocalizacion}
-              onFocus={enfocarLocalizacion}
               onPinSelect={seleccionarPinMapa}
               rutaIds={rutaMapa}
               solarCone={conoSolar && conoSolar.id === localizacionActivaId ? conoSolar : null}
@@ -5083,6 +5135,7 @@ function ExploradorInterno({
                 ejecutar: () => setModalNuevaLocalizacion(true),
               },
               puedeGestionar && { id: "captura", etiqueta: t("Captura rápida"), claves: "foto calle gps scouting movil", icono: <Camera size={16} />, ejecutar: () => setCapturaRapida(true) },
+              !vistaCliente && { id: "tablero", etiqueta: t("Abrir Tablero"), claves: "kanban estados columnas produccion", icono: <SquareKanban size={16} />, ejecutar: () => fijarVista("tablero") },
               { id: "mesa", etiqueta: t("Abrir Mesa de Luz"), claves: "galeria grid fotos", icono: <Film size={16} />, ejecutar: () => fijarVista("galeria") },
               { id: "comparador", etiqueta: t("Abrir Comparador"), claves: "comparar cara a cara", icono: <SlidersHorizontal size={16} />, ejecutar: () => fijarVista("comparador") },
               { id: "jornada", etiqueta: t("Abrir Hoja de Jornada"), claves: "franjas horarias scouting dia parte", icono: <CalendarClock size={16} />, ejecutar: () => fijarVista("jornada") },
@@ -6531,6 +6584,27 @@ function DossierScouting({
       })}
     </main>
   );
+}
+
+/**
+ * Centra una tarjeta en la columna del listado, por debajo de los filtros fijos. Solo desplaza esa columna:
+ * `scrollIntoView` movería además la página y sacaría la cabecera de la pantalla.
+ */
+function llevarTarjetaALaVista(tarjeta: HTMLElement) {
+  const lista = tarjeta.closest("section");
+  if (!lista || lista.scrollHeight <= lista.clientHeight) {
+    tarjeta.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    return;
+  }
+  const filtros = lista.firstElementChild instanceof HTMLElement ? lista.firstElementChild.offsetHeight : 0;
+  const caja = tarjeta.getBoundingClientRect();
+  const hueco = Math.max(0, lista.clientHeight - filtros - caja.height) / 2;
+  const destino = lista.scrollTop + caja.top - lista.getBoundingClientRect().top - filtros - hueco;
+  lista.scrollTo({ top: destino, behavior: "smooth" });
+  // Mientras el mapa se mueve, el desplazamiento suave puede quedarse sin avanzar: si no ha llegado, se salta.
+  window.setTimeout(() => {
+    if (Math.abs(lista.scrollTop - Math.max(0, Math.min(destino, lista.scrollHeight - lista.clientHeight))) > 40) lista.scrollTo({ top: destino });
+  }, 900);
 }
 
 export default function ExploradorLocalizaciones(props: ComponentProps<typeof ExploradorInterno>) {

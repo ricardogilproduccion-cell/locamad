@@ -3,7 +3,7 @@
 import { useMemo, useState, type PointerEvent, type ReactNode } from "react";
 import ImagenSegura from "./ImagenSegura";
 import * as SunCalc from "suncalc";
-import { Check, Columns2, Columns3, ExternalLink, Film, Map as MapIcon, Sun, Trophy, X, CalendarClock } from "lucide-react";
+import { Check, Columns2, Columns3, ExternalLink, Film, Map as MapIcon, Sun, Trophy, X, CalendarClock, SquareKanban } from "lucide-react";
 import { distanciaMetros, type NivelRestriccion } from "@/lib/madridNormativa";
 import { NIVELES_VERIFICACION, nivelVerificacion, type GestionLocalizacion } from "@/lib/gestion-localizacion";
 import type { Localizacion } from "./ExploradorLocalizaciones";
@@ -51,17 +51,29 @@ const fotosReales = (localizacion: Localizacion) => localizacion.fotos.filter((f
 
 const OPCIONES_VISTA: ReadonlyArray<{ id: VistaPantalla; etiqueta: string; corta: string; icono: typeof Film }> = [
   { id: "dividida", etiqueta: "Split (Mapa + Lista)", corta: "Split", icono: Columns2 },
+  { id: "tablero", etiqueta: "Tablero (por estado de producción)", corta: "Tablero", icono: SquareKanban },
   { id: "galeria", etiqueta: "Mesa de Luz (Grid 16:9)", corta: "Mesa de Luz", icono: Film },
   { id: "comparador", etiqueta: "Comparador (Cara a Cara)", corta: "Comparador", icono: Columns3 },
   { id: "jornada", etiqueta: "Hoja de Jornada (Franjas horarias)", corta: "Jornada", icono: CalendarClock },
   { id: "mapa", etiqueta: "Mapa", corta: "Mapa", icono: MapIcon },
 ];
 
-export function SelectorVista({ vista, onChange, className = "" }: { vista: VistaPantalla; onChange: (vista: VistaPantalla) => void; className?: string }) {
+export function SelectorVista({
+  vista,
+  onChange,
+  className = "",
+  ocultas = [],
+}: {
+  vista: VistaPantalla;
+  onChange: (vista: VistaPantalla) => void;
+  className?: string;
+  /** Vistas que no se ofrecen (p. ej. el tablero en la vista de cliente). */
+  ocultas?: readonly VistaPantalla[];
+}) {
   const { t } = useIdioma();
   return (
     <div aria-label={t("Vista")} className={`items-center rounded-full border border-[#D6D3D1]/70 bg-white p-0.5 ${className}`} role="group">
-      {OPCIONES_VISTA.map(({ id, etiqueta, corta, icono: Icono }) => (
+      {OPCIONES_VISTA.filter(({ id }) => !ocultas.includes(id)).map(({ id, etiqueta, corta, icono: Icono }) => (
         <button
           aria-pressed={vista === id}
           className={`flex h-7 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[11px] font-semibold transition-all duration-200 ${
@@ -73,7 +85,7 @@ export function SelectorVista({ vista, onChange, className = "" }: { vista: Vist
           type="button"
         >
           <Icono aria-hidden="true" size={13} />
-          <span className="hidden xl:inline">{t(corta)}</span>
+          <span className={vista === id ? "hidden xl:inline" : "hidden min-[1800px]:inline"}>{t(corta)}</span>
         </button>
       ))}
     </div>

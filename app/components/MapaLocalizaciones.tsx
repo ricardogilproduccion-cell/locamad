@@ -96,7 +96,8 @@ export default function MapaLocalizaciones({
   focusedId,
   focusRequest,
   onSelect,
-  onFocus,
+  hoverId = null,
+  onHover,
   onPinSelect,
   rutaIds = [],
   solarCone = null,
@@ -109,7 +110,9 @@ export default function MapaLocalizaciones({
   focusedId: string | null;
   focusRequest: number;
   onSelect: (id: string) => void;
-  onFocus: (id: string) => void;
+  /** Localización bajo el cursor (en el listado o en el mapa): solo se resalta, sin mover el zoom. */
+  hoverId?: string | null;
+  onHover: (id: string | null) => void;
   onPinSelect: (id: string) => void;
 }) {
   // Solo se pintan localizaciones con coordenadas válidas: un dato incompleto no debe romper el mapa.
@@ -335,7 +338,8 @@ export default function MapaLocalizaciones({
 
       marker.bindPopup(popup);
       marker.on('click', () => onPinSelect(loc.id));
-      marker.on('mouseover', () => onFocus(loc.id));
+      marker.on('mouseover', () => onHover(loc.id));
+      marker.on('mouseout', () => onHover(null));
       markersRef.current.set(loc.id, marker);
     });
 
@@ -376,7 +380,23 @@ export default function MapaLocalizaciones({
       }
       marcadorActivo.openPopup();
     }
-  }, [activeId, focusedId, focusRequest, items, onFocus, onPinSelect, onSelect]);
+  }, [activeId, focusedId, focusRequest, items, onHover, onPinSelect, onSelect]);
+
+  // Resalte del pin bajo el cursor sin reconstruir los marcadores. Va después del efecto que los crea.
+  useEffect(() => {
+    const marcador = hoverId ? markersRef.current.get(hoverId) : null;
+    if (!marcador) return;
+    const elemento = marcador.getElement();
+    elemento?.classList.add('locamad-pin-resaltado');
+    marcador.setZIndexOffset(2000);
+    // Solo se desplaza (con el mismo zoom) si el pin queda fuera de la vista.
+    const map = mapInstanceRef.current;
+    if (map && map.getSize().x > 0 && !map.getBounds().contains(marcador.getLatLng())) map.panTo(marcador.getLatLng());
+    return () => {
+      elemento?.classList.remove('locamad-pin-resaltado');
+      marcador.setZIndexOffset(0);
+    };
+  }, [hoverId, activeId, focusedId, focusRequest, items]);
 
   // Cono solar: sector ámbar con el vértice en el pin y la abertura hacia el azimut del sol.
   useEffect(() => {
