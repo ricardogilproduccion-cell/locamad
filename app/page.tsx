@@ -39,7 +39,9 @@ async function CatalogoLocalizaciones({ searchParams }: { searchParams: Parametr
   const proyectoPedido = typeof parametros.proyecto === "string" ? parametros.proyecto.slice(0, 100) : "";
   // También con el parámetro repetido: nunca debe acabar en el catálogo interno.
   if ([parametros.vista].flat().includes("cliente")) {
-    return <PresentacionCliente datos={await cargarPresentacion(proyectoPedido)} />;
+    // `loc` (enlace copiado con filtros) solo puede recortar lo que el proyecto ya publica.
+    const soloIds = typeof parametros.loc === "string" ? parametros.loc.slice(0, 4000).split(".") : null;
+    return <PresentacionCliente datos={await cargarPresentacion(proyectoPedido, soloIds)} />;
   }
   const session = await getServerSession(authOptions);
   if (!session) {

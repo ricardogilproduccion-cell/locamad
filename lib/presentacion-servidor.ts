@@ -64,8 +64,11 @@ async function leerSincronizado(proyectoId: string, idsBase: string[]) {
   return { nombre: proyecto ? String(proyecto.name ?? "") : null, filas };
 }
 
-/** Todo lo que recibe el enlace de cliente de un proyecto, o null si no existe. */
-export async function cargarPresentacion(proyectoId: string): Promise<DatosPresentacion | null> {
+/**
+ * Todo lo que recibe el enlace de cliente de un proyecto, o null si no existe. `soloIds` es una comodidad para
+ * presentar una parte: filtra el resultado, así que no da acceso a nada nuevo ni oculta nada a quien quite el parámetro.
+ */
+export async function cargarPresentacion(proyectoId: string, soloIds: readonly string[] | null = null): Promise<DatosPresentacion | null> {
   if (!ID_VALIDO.test(proyectoId)) return null;
   let incompleta = false;
   const avisar = (fuente: string, error: unknown) => {
@@ -88,5 +91,6 @@ export async function cargarPresentacion(proyectoId: string): Promise<DatosPrese
   const titulo = sincronizado.nombre || base.nombre;
   const localizaciones = construirPresentacion(base.localizaciones, sincronizado.filas, proyectoId);
   if (!titulo && localizaciones.length === 0) return null;
-  return { titulo: depurarTexto(titulo ?? "Localizaciones de rodaje"), localizaciones, incompleta };
+  const elegidas = soloIds ? localizaciones.filter((localizacion) => soloIds.includes(localizacion.id)) : localizaciones;
+  return { titulo: depurarTexto(titulo ?? "Localizaciones de rodaje"), localizaciones: elegidas, incompleta };
 }

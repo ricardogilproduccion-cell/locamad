@@ -3,17 +3,12 @@
 import { useMemo, useState, type PointerEvent, type ReactNode } from "react";
 import ImagenSegura from "./ImagenSegura";
 import * as SunCalc from "suncalc";
-import { Check, Columns2, Columns3, ExternalLink, Film, Map as MapIcon, Sun, Trophy, X, CalendarClock, SquareKanban } from "lucide-react";
-import { distanciaMetros, type NivelRestriccion } from "@/lib/madridNormativa";
-import { NIVELES_VERIFICACION, nivelVerificacion, type GestionLocalizacion } from "@/lib/gestion-localizacion";
-import type { Localizacion } from "./ExploradorLocalizaciones";
-import { esPlaceholder } from "./ModalFormularioLocalizacion";
-import { evaluarLocalizacion } from "./TarjetaNormativaMadrid";
+import { Columns2, Columns3, Film, Map as MapIcon, Sun, CalendarClock, SquareKanban } from "lucide-react";
 import { useIdioma } from "./IdiomaContexto";
 import type { VistaPantalla } from "./useVistaPantalla";
 
 // =====================================================================================
-// Ajustes de la Mesa de Luz (se comparten con el comparador)
+// Ajustes de la Mesa de Luz (se comparten con el comparador, en ComparadorCaraACara.tsx)
 // =====================================================================================
 
 export type EncuadreMesa = "16:9" | "2.39" | "tercios";
@@ -42,8 +37,6 @@ export function horaDoradaTarde(latitud: number, longitud: number) {
   const hora = (fecha: Date | null) => (!fecha || Number.isNaN(fecha.getTime()) ? "—" : formatoHoraMadrid.format(fecha));
   return { inicio: hora(t.goldenHour), ocaso: hora(t.sunset) };
 }
-
-const fotosReales = (localizacion: Localizacion) => localizacion.fotos.filter((foto) => !esPlaceholder(foto));
 
 // =====================================================================================
 // Selector de vista (junto al contador de localizaciones)
@@ -99,9 +92,10 @@ export function SelectorVista({
 function Segmentos<T extends string>({ etiqueta, valor, opciones, onChange }: { etiqueta: string; valor: T; opciones: ReadonlyArray<readonly [T, string]>; onChange: (valor: T) => void }) {
   const { t } = useIdioma();
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex min-w-0 max-w-full items-center gap-2">
       <span className="text-[9px] font-bold uppercase tracking-[0.14em] text-[#A0784A]">{t(etiqueta)}</span>
-      <div aria-label={t(etiqueta)} className="flex rounded-full border border-[#D6D3D1]/70 bg-white p-0.5" role="radiogroup">
+      {/* En móvil las opciones se deslizan en vez de ensanchar la página. */}
+      <div aria-label={t(etiqueta)} className="flex min-w-0 overflow-x-auto rounded-full border border-[#D6D3D1]/70 bg-white p-0.5" role="radiogroup">
         {opciones.map(([id, texto]) => (
           <button
             aria-checked={valor === id}
@@ -276,219 +270,3 @@ export function FotoCinematografica({ fotos, nombre, ajustes, latitud, longitud,
     </div>
   );
 }
-
-// =====================================================================================
-// Comparador cara a cara
-// =====================================================================================
-
-interface PropsComparador {
-  columnas: Localizacion[];
-  candidatas: Localizacion[];
-  gestion: Record<string, Partial<GestionLocalizacion>>;
-  ajustes: AjustesMesa;
-  puedeGestionar: boolean;
-  etiquetaEstado: (estado: string) => string;
-  relleno: (localizacion: Localizacion) => ReactNode;
-  onCambiarColumna: (indice: number, id: string) => void;
-  onEstado: (localizacion: Localizacion, estado: "APROBADA" | "DESCARTADA") => void;
-  onAbrirFicha: (id: string) => void;
-  onAmpliar: (id: string, indice: number) => void;
-}
-
-const CENTRO_MADRID = { latitud: 40.4168, longitud: -3.7038 } as const;
-const RANGO_RESTRICCION: Record<NivelRestriccion, number> = { "ESTÁNDAR": 0, "MEDIA (SER / M-30)": 1, "ALTA (ZBEDEP)": 2 };
-
-interface FilaComparada {
-  id: string;
-  etiqueta: string;
-  /** Texto y puntuación por columna; una puntuación null no compite. */
-  celdas: Array<{ texto: string; puntos: number | null }>;
-  /** Qué puntuación gana. Sin valor: la fila es informativa. */
-  mejor?: "max" | "min";
-}
-
-/** Índices con la mejor puntuación; ninguno si no hay dos valores comparables o todos empatan. */
-function ganadoras(fila: FilaComparada): Set<number> {
-  if (!fila.mejor) return new Set();
-  const valores = fila.celdas.map((celda, i) => ({ i, p: celda.puntos })).filter((v): v is { i: number; p: number } => v.p !== null);
-  if (valores.length < 2) return new Set();
-  const mejor = fila.mejor === "max" ? Math.max(...valores.map((v) => v.p)) : Math.min(...valores.map((v) => v.p));
-  const empatadas = valores.filter((v) => v.p === mejor);
-  return empatadas.length === valores.length ? new Set() : new Set(empatadas.map((v) => v.i));
-}
-
-export function ComparadorCaraACara({ columnas, candidatas, gestion, ajustes, puedeGestionar, etiquetaEstado, relleno, onCambiarColumna, onEstado, onAbrirFicha, onAmpliar }: PropsComparador) {
-  const { t } = useIdioma();
-  const si = (valor: boolean) => (valor ? t("Sí") : t("No"));
-
-  if (columnas.length < 2) {
-    return (
-      <div className="grid min-h-48 place-items-center rounded-2xl border border-dashed border-[#D8D5CE] bg-white p-8 text-center text-sm text-[#6B6962]">
-        {t("Necesitas al menos 2 localizaciones para comparar: marca 2 o 3 en el listado.")}
-      </div>
-    );
-  }
-
-  const filas: FilaComparada[] = [
-    {
-      id: "galibo",
-      etiqueta: "Gálibo",
-      mejor: "max",
-      celdas: columnas.map((l) => ({ texto: l.galiboCamionesM !== null ? `${l.galiboCamionesM} m` : "—", puntos: l.galiboCamionesM })),
-    },
-    {
-      id: "potencia",
-      etiqueta: "Potencia eléctrica",
-      mejor: "max",
-      celdas: columnas.map((l) => ({ texto: l.potenciaElectricaKw !== null ? `${l.potenciaElectricaKw} kW` : "—", puntos: l.potenciaElectricaKw })),
-    },
-    {
-      id: "basecamp",
-      etiqueta: "Base de producción",
-      mejor: "max",
-      celdas: columnas.map((l) => ({ texto: si(l.espacioBaseProd), puntos: l.espacioBaseProd ? 1 : 0 })),
-    },
-    {
-      id: "agua",
-      etiqueta: "Toma de agua",
-      mejor: "max",
-      celdas: columnas.map((l) => ({ texto: si(l.tomaAgua), puntos: l.tomaAgua ? 1 : 0 })),
-    },
-    {
-      id: "permisos",
-      etiqueta: "ZBEDEP / Permisos",
-      mejor: "min",
-      celdas: columnas.map((l) => {
-        const evaluacion = evaluarLocalizacion(l);
-        const plazo = evaluacion.antelacionDiasHabiles !== null ? ` · ${evaluacion.antelacionDiasHabiles} ${t("días háb.")}` : "";
-        return { texto: `${t(evaluacion.nivelRestriccion)}${plazo}`, puntos: RANGO_RESTRICCION[evaluacion.nivelRestriccion] };
-      }),
-    },
-    {
-      id: "centro",
-      etiqueta: "Distancia al centro",
-      mejor: "min",
-      celdas: columnas.map((l) => {
-        const km = distanciaMetros(l.latitud, l.longitud, CENTRO_MADRID.latitud, CENTRO_MADRID.longitud) / 1000;
-        return { texto: `${km.toFixed(1)} km`, puntos: km };
-      }),
-    },
-    {
-      id: "verificacion",
-      etiqueta: "Verificación",
-      celdas: columnas.map((l) => {
-        const nivel = NIVELES_VERIFICACION.find((n) => n.id === nivelVerificacion(gestion[l.id]?.verificacion)) ?? NIVELES_VERIFICACION[0];
-        return { texto: t(nivel.corta), puntos: null };
-      }),
-    },
-  ];
-
-  const plantilla = { gridTemplateColumns: `minmax(7.5rem,9rem) repeat(${columnas.length}, minmax(15rem, 1fr))` };
-
-  return (
-    <div className="overflow-x-auto pb-24">
-      <div className="grid min-w-max gap-x-3 gap-y-2.5 md:min-w-0" style={plantilla}>
-        {/* Cabeceras: selector de localización, foto y estado */}
-        <div />
-        {columnas.map((localizacion, indice) => {
-          const fotos = fotosReales(localizacion);
-          return (
-            <div className="rounded-2xl border border-[#D6D3D1]/70 bg-white p-2" key={`${localizacion.id}-${indice}`}>
-              <select
-                aria-label={`${t("Localización")} ${indice + 1}`}
-                className="mb-2 h-8 w-full rounded-lg border border-[#D6D3D1]/70 bg-white px-2 text-xs font-semibold text-[#14362B] outline-none focus:border-[#14362B]"
-                onChange={(evento) => onCambiarColumna(indice, evento.target.value)}
-                value={localizacion.id}
-              >
-                {candidatas.map((candidata) => (
-                  <option disabled={columnas.some((c, i) => i !== indice && c.id === candidata.id)} key={candidata.id} value={candidata.id}>
-                    {candidata.nombre}
-                  </option>
-                ))}
-              </select>
-              <FotoCinematografica
-                ajustes={ajustes}
-                fotos={fotos}
-                latitud={localizacion.latitud}
-                longitud={localizacion.longitud}
-                nombre={localizacion.nombre}
-                onAmpliar={(indice) => onAmpliar(localizacion.id, indice)}
-                relleno={relleno(localizacion)}
-              />
-              <div className="mt-2 flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="truncate font-serif text-[15px] italic leading-tight text-[#111111]">{localizacion.nombre}</p>
-                  <p className="truncate text-[11px] text-[#8C8A82]">
-                    {localizacion.tipoEspacio}
-                    {localizacion.distritoBarrio ? ` · ${localizacion.distritoBarrio}` : ""}
-                  </p>
-                </div>
-                <span className="shrink-0 rounded-full bg-[#F1F0EC] px-2.5 py-0.5 text-[10px] font-bold text-[#4A4842]">{etiquetaEstado(localizacion.estado)}</span>
-              </div>
-            </div>
-          );
-        })}
-
-        {/* Filas comparadas: el verde marca la mejor opción */}
-        {filas.map((fila) => {
-          const mejores = ganadoras(fila);
-          return (
-            <div className="contents" key={fila.id}>
-              <div className="flex items-center text-[10px] font-bold uppercase tracking-[0.1em] text-[#A0784A]">{t(fila.etiqueta)}</div>
-              {fila.celdas.map((celda, i) => {
-                const gana = mejores.has(i);
-                return (
-                  <div
-                    className={`flex min-h-11 items-center justify-between gap-2 rounded-xl border px-3 py-2 text-sm font-semibold transition-colors duration-200 ${
-                      gana ? "border-[#B8D2BF] bg-[#E1F0E5] text-[#2C6B44]" : "border-[#D6D3D1]/70 bg-white text-[#111111]"
-                    }`}
-                    data-mejor={gana}
-                    key={i}
-                  >
-                    <span>{celda.texto}</span>
-                    {gana && <Check aria-label={t("Mejor opción")} className="shrink-0" size={15} />}
-                  </div>
-                );
-              })}
-            </div>
-          );
-        })}
-
-        {/* Acciones rápidas */}
-        <div />
-        {columnas.map((localizacion) => (
-          <div className="flex flex-col gap-1.5" key={`acciones-${localizacion.id}`}>
-            {puedeGestionar && (
-              <>
-                <button
-                  className="flex h-10 items-center justify-center gap-1.5 rounded-full bg-[#14362B] px-3 text-xs font-semibold text-white shadow-sm transition-all duration-200 hover:bg-[#0E271F] disabled:opacity-50"
-                  disabled={localizacion.estado === "APROBADA"}
-                  onClick={() => onEstado(localizacion, "APROBADA")}
-                  type="button"
-                >
-                  <Trophy size={14} /> {t("Marcar como Ganadora / Aprobada")}
-                </button>
-                <button
-                  className="flex h-9 items-center justify-center gap-1.5 rounded-full border border-[#EBC2B9] bg-[#FBEDEA] px-3 text-xs font-semibold text-[#9A3B2C] transition-all duration-200 hover:bg-[#F6E1DC] disabled:opacity-50"
-                  disabled={localizacion.estado === "DESCARTADA"}
-                  onClick={() => onEstado(localizacion, "DESCARTADA")}
-                  type="button"
-                >
-                  <X size={14} /> {t("Descartar")}
-                </button>
-              </>
-            )}
-            <button
-              className="flex h-9 items-center justify-center gap-1.5 rounded-full border border-[#D6D3D1]/70 bg-white px-3 text-xs font-semibold text-[#14362B] transition-all duration-200 hover:bg-[#F4F1EA]"
-              onClick={() => onAbrirFicha(localizacion.id)}
-              type="button"
-            >
-              <ExternalLink size={13} /> {t("Ver ficha")}
-            </button>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-

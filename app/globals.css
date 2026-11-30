@@ -1135,6 +1135,36 @@ body {
   color: #8f3226;
 }
 
+@media screen {
+  :root[data-theme="dark"] .insignia-permiso {
+    background: #161614;
+    color: #b0ab9f;
+  }
+
+  :root[data-theme="dark"] .insignia-permiso[data-estado="APROBADO"] {
+    background: #1f4a3a;
+    color: #f4f1ea;
+  }
+
+  :root[data-theme="dark"] .insignia-permiso[data-estado="EN_TRAMITE"] {
+    color: #7fddb3;
+  }
+
+  :root[data-theme="dark"] .insignia-permiso[data-estado="PENDIENTE"] {
+    color: #d9b98c;
+  }
+
+  :root[data-theme="dark"] .insignia-permiso[data-estado="CONDICIONADO"] {
+    background: #332a14;
+    color: #e5c97f;
+  }
+
+  :root[data-theme="dark"] .insignia-permiso[data-estado="DENEGADO"] {
+    background: #33201c;
+    color: #f0a294;
+  }
+}
+
 /* ---------- Visor fotográfico a pantalla completa (igual en claro y en Sala Oscura) ---------- */
 .visor-fotos {
   position: fixed;
@@ -1385,4 +1415,56 @@ body {
 
 :root[data-theme="dark"] .tarjeta-resaltada {
   outline-color: #6fa284;
+}
+
+/* ---------- Comparador cara a cara ---------- */
+.comparador-marco {
+  overflow-x: auto;
+}
+
+.comparador-rejilla {
+  display: grid;
+  grid-template-columns: 6.5rem repeat(var(--columnas), minmax(13rem, 1fr));
+  gap: 8px;
+  /* La caja abarca todas las columnas: así las etiquetas siguen fijas hasta el final. */
+  min-width: calc(6.5rem + var(--columnas) * (13rem + 8px));
+}
+
+/* En móvil, las etiquetas quedan a la vista al desplazar las columnas. */
+.comparador-etiqueta {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+}
+
+.comparador-bloque {
+  grid-column: 1 / -1;
+}
+
+.comparador-bloque span {
+  position: sticky;
+  left: 0;
+}
+
+.comparador-fijo {
+  display: none;
+}
+
+@media (min-width: 768px) {
+  /* Sin desplazamiento propio, para que la fila de nombres pueda fijarse al recorrer el listado. */
+  .comparador-marco {
+    overflow-x: visible;
+  }
+
+  .comparador-rejilla {
+    grid-template-columns: 9rem repeat(var(--columnas), minmax(0, 34rem));
+    min-width: 0;
+  }
+
+  .comparador-fijo {
+    display: block;
+    position: sticky;
+    top: 0;
+    z-index: 3;
+  }
 }

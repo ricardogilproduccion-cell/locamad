@@ -15,7 +15,7 @@ import Image from "next/image";
 import { createPortal } from "react-dom";
 import { signOut } from "next-auth/react";
 import * as SunCalc from "suncalc";
-import { URL_VISOR_CATASTRO, distanciaUrbanaKm, formatearKm, urlGoogleMaps, urlStreetView } from "@/lib/direccion";
+import { URL_VISOR_CATASTRO, distanciaUrbanaKm, formatearKm, trasladoUrbano, urlGoogleMaps, urlStreetView } from "@/lib/direccion";
 import { PRESETS_TIPOLOGIA, DISTRITOS_MADRID, MUNICIPIOS_CAM, ZONA_CAM } from "@/lib/zonas-madrid";
 import { ETIQUETA_ESTIMADO, estimarDatosTecnicos } from "@/lib/estimacion-tecnica";
 import { buscarDuplicados, resumenDuplicados } from "@/lib/duplicados";
@@ -46,7 +46,8 @@ import { limpiarPaginasOffline } from "./RegistroServiceWorker";
 import CapturaRapida from "./CapturaRapida";
 import DossierEditorial, { type AlcanceDossier, type TemaDossier } from "./DossierEditorial";
 import TarjetaNormativaMadrid, { evaluarLocalizacion } from "./TarjetaNormativaMadrid";
-import { AJUSTES_MESA_INICIALES, BarraControlesMesa, ComparadorCaraACara, FotoCinematografica, SelectorVista, type AjustesMesa } from "./MesaDeLuz";
+import { AJUSTES_MESA_INICIALES, BarraControlesMesa, FotoCinematografica, SelectorVista, type AjustesMesa } from "./MesaDeLuz";
+import ComparadorCaraACara, { MAX_COMPARADAS } from "./ComparadorCaraACara";
 import { CLAVE_FIRMAS_SUPABASE, useSupabaseSync, type RegistroSync } from "./useSupabaseSync";
 import { leerCatalogoPublico, subirFotoDataUrl, supabaseConfigurado } from "@/lib/supabase";
 import { useSyncRemota } from "./useSyncRemota";
@@ -63,6 +64,7 @@ import { CLASE_ESTADO_PLAZO, ETIQUETA_ESTADO_PLAZO, calcularPlazo, fechaMadridIs
 import type { EntradaPresupuesto } from "@/lib/presupuesto-proyecto";
 import { leerPlanta } from "@/lib/set-plotter";
 import {
+  Link2,
   ArrowUpRight,
   Building2,
   Camera,
@@ -139,7 +141,7 @@ import FotosDesdeInternet, { usePegarImagen } from "./FotosDesdeInternet";
 import ImagenSegura from "./ImagenSegura";
 import { MAX_FOTOS_LOCALIZACION, verificarUrlImagen } from "@/lib/fotos-url";
 import { ModalInvitaciones, ResumenInvitacion } from "./InvitacionesProyecto";
-import { leerInvitados, type MiembroInvitado } from "@/lib/invitaciones";
+import { enlaceRevision, leerInvitados, type MiembroInvitado } from "@/lib/invitaciones";
 import PlanificadorRuta from "./PlanificadorRuta";
 import ModalFormularioLocalizacion, {
   comprimirImagen,
@@ -302,6 +304,8 @@ const estadoLabel: Record<string, string> = {
 };
 
 const CLAVE_ALMACEN = "locamad-explorador-v1";
+// Máximo de localizaciones filtradas que viajan en el enlace de presentación.
+const MAX_EN_ENLACE = 60;
 // Clave antigua del presupuesto previsto (guardado aparte); se migra al almacén principal al cargar.
 const CLAVE_PRESUPUESTO_ANTIGUA = "locamad-presupuesto-objetivo-v1";
 
@@ -656,7 +660,7 @@ function ExploradorInterno({
   const inputFotoRapidaRef = useRef<HTMLInputElement | null>(null);
   const fotoRapidaDestinoRef = useRef<string | null>(null);
   const [subiendoFotoId, setSubiendoFotoId] = useState<string | null>(null);
-  const [modalComparar, setModalComparar] = useState(false);
+  const [comparacion, setComparacion] = useState<{ seleccion: string; ids: string[] } | null>(null);
   const [localizacionEditando, setLocalizacionEditando] = useState<Localizacion | null>(null);
   const [modalRuta, setModalRuta] = useState(false);
   // Orden de la ruta de scouting elegido en el planificador (el mapa lo dibuja numerado).
@@ -994,12 +998,6 @@ function ExploradorInterno({
       return validas.length === actuales.length ? actuales : validas;
     });
   }, [almacenCargado, localizacionesCatalogo]);
-
-  useEffect(() => {
-    if (modalComparar && (localizacionesSeleccionadas.length < 2 || localizacionesSeleccionadas.length > 3)) {
-      setModalComparar(false);
-    }
-  }, [modalComparar, localizacionesSeleccionadas.length]);
 
   const actualizarGestion = (id: string, cambios: Partial<GestionLocalizacion>) =>
     setGestionLocal((actual) => ({ ...actual, [id]: { ...actual[id], ...cambios } }));
@@ -1945,7 +1943,7 @@ function ExploradorInterno({
   }, [dossierLocalizaciones]);
 
   // Escape cierra la capa superior: menú de herramientas, calculadora o, si no hay modales encima, la ficha lateral.
-  // Los modales con su propio manejador (ruta, comparador, dossier, presupuesto, formularios) se cierran solos.
+  // Los modales con su propio manejador (ruta, dossier, presupuesto, formularios) se cierran solos.
   useEffect(() => {
     const alPulsar = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
@@ -1959,7 +1957,6 @@ function ExploradorInterno({
       }
       const hayModalEncima =
         modalRuta ||
-        modalComparar ||
         modalPanelProyecto ||
         capturaRapida ||
         modalNuevaLocalizacion ||
@@ -1993,7 +1990,6 @@ function ExploradorInterno({
     localizacionEditando,
     menuBackup,
     modalCalculadora,
-    modalComparar,
     modalNuevaLocalizacion,
     modalNuevoProyecto,
     modalPanelProyecto,
@@ -2223,20 +2219,75 @@ function ExploradorInterno({
     }
   };
 
-  // Columnas del comparador: 2-3 localizaciones marcadas o, sin selección, las 2 primeras del listado filtrado.
+  // Comparador: lo elegido en la propia vista; si no, las marcadas; y sin marcadas, las 2 primeras del listado.
+  const claveSeleccion = localizacionesSeleccionadas.join(",");
   const columnasComparador = (() => {
     const porId = new Map(localizacionesCatalogo.map((localizacion) => [localizacion.id, localizacion]));
-    const marcadas = localizacionesSeleccionadas
-      .map((id) => porId.get(id))
-      .filter((localizacion): localizacion is Localizacion => Boolean(localizacion));
-    const origen = marcadas.length >= 2 ? marcadas.slice(0, 3) : filtradas.slice(0, 2);
-    return origen.map((localizacion) => ({ ...localizacion, estado: estadoActual(localizacion) }));
+    const buscar = (ids: string[]) => ids.map((id) => porId.get(id)).filter((localizacion): localizacion is Localizacion => Boolean(localizacion));
+    const marcadas = buscar(localizacionesSeleccionadas);
+    const origen =
+      comparacion?.seleccion === claveSeleccion ? buscar(comparacion.ids) : marcadas.length > 0 ? marcadas : filtradas.slice(0, 2);
+    return origen.slice(0, MAX_COMPARADAS).map((localizacion) => ({ ...localizacion, estado: estadoActual(localizacion) }));
   })();
 
-  const cambiarColumnaComparador = (indice: number, id: string) => {
-    const ids = columnasComparador.map((localizacion) => localizacion.id);
-    ids[indice] = id;
-    setLocalizacionesSeleccionadas(ids);
+  const abrirComparador = () => {
+    setComparacion(null);
+    setLocalizacionActivaId(null);
+    setVistaMovil("lista");
+    fijarVista("comparador");
+  };
+
+  const datosComparador = (localizacion: Localizacion) => {
+    const punto = referencias[proyectoActivoId] ?? referencias.todos ?? baseMasCercana(localizacion, localizacionesCatalogo);
+    return {
+      orientacion: orientacionDe(localizacion),
+      distancia: punto ? { ...trasladoUrbano(punto, localizacion), origen: punto.nombre } : null,
+      kmBaseCercana: basesCercanas.get(localizacion.id)?.km ?? null,
+      diasTramite: calcularTramitacionMunicipal(localizacion).antelacionDias,
+      notasProduccion: [
+        ...new Set(
+          [
+            notasJefatura[localizacion.id],
+            ...localizacion.asignaciones
+              .filter((asignacion) => proyectoActivoId === "todos" || asignacion.proyectoId === proyectoActivoId)
+              .map((asignacion) => asignacion.notasProduccion),
+          ]
+            .map((nota) => nota?.trim())
+            .filter((nota): nota is string => Boolean(nota)),
+        ),
+      ],
+    };
+  };
+
+  // Enlace de la presentación del proyecto activo. Con filtros puestos, se limita a lo que queda a la vista.
+  const copiarEnlaceCliente = async () => {
+    if (proyectoActivoId === "todos") return;
+    const presentable = (localizacion: Localizacion) => estadoActual(localizacion) !== "DESCARTADA";
+    const delProyecto = localizacionesCatalogo
+      .filter((localizacion) => localizacion.asignaciones.some((asignacion) => asignacion.proyectoId === proyectoActivoId))
+      .filter(presentable);
+    const aLaVista = ambitoBusqueda === "internet" ? delProyecto : filtradas.filter(presentable);
+    const recortado = aLaVista.length < delProyecto.length;
+    if (recortado && aLaVista.length === 0) {
+      setNotificacion(t("No hay localizaciones con los filtros actuales: no se ha copiado el enlace."));
+      return;
+    }
+    // Un enlace con demasiados identificadores deja de ser manejable.
+    const conFiltro = recortado && aLaVista.length <= MAX_EN_ENLACE;
+    const enlace = enlaceRevision(window.location.origin, proyectoActivoId) + (conFiltro ? `&loc=${aLaVista.map((localizacion) => localizacion.id).join(".")}` : "");
+    try {
+      await navigator.clipboard.writeText(enlace);
+    } catch {
+      // Sin permiso de portapapeles: se muestra para copiarlo a mano.
+      window.prompt(t("Copia el enlace de presentación:"), enlace);
+      return;
+    }
+    const detalle = conFiltro
+      ? ` · ${aLaVista.length} ${t(aLaVista.length === 1 ? "localización filtrada" : "localizaciones filtradas")}`
+      : recortado
+        ? ` · ${t("completo: hay demasiadas localizaciones filtradas")}`
+        : "";
+    avisar(`${t("Enlace de presentación copiado")}${detalle}`, "exito");
   };
 
   const marcarDesdeComparador = (localizacion: Localizacion, estado: "APROBADA" | "DESCARTADA") => {
@@ -2695,6 +2746,17 @@ function ExploradorInterno({
           })()}
           {puedeGestionar && !vistaCliente && proyectoActivoId !== "todos" && (
             <button
+              aria-label={t("Copiar enlace cliente")}
+              className="hidden h-10 min-w-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-[#D6D3D1]/70 bg-white px-2.5 text-xs font-semibold text-[#14362B] transition-colors hover:bg-[#F4F1EA] lg:flex"
+              onClick={() => void copiarEnlaceCliente()}
+              title={t("Copiar enlace cliente")}
+              type="button"
+            >
+              <Link2 aria-hidden="true" size={16} /> <span className="hidden min-[1700px]:inline">{t("Enlace cliente")}</span>
+            </button>
+          )}
+          {puedeGestionar && !vistaCliente && proyectoActivoId !== "todos" && (
+            <button
               aria-label={t("Invitar equipo al proyecto")}
               className="hidden size-10 shrink-0 place-items-center rounded-md border border-[#D6D3D1]/70 bg-white text-[#14362B] transition-colors hover:bg-[#F4F1EA] sm:grid"
               onClick={() => setInvitacionAbierta({ id: proyectoActivoId, vista: "gestion" })}
@@ -2773,6 +2835,19 @@ function ExploradorInterno({
                       </button>
                     )}
                   </div>
+                  {puedeGestionar && !vistaCliente && proyectoActivoId !== "todos" && (
+                    <button
+                      className="flex w-full items-center gap-2.5 border-b border-[#D6D3D1]/50 px-3 py-2.5 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F4F1EA] lg:hidden"
+                      onClick={() => {
+                        setMenuBackup(false);
+                        void copiarEnlaceCliente();
+                      }}
+                      role="menuitem"
+                      type="button"
+                    >
+                      <Link2 size={15} className="text-[#14362B]" /> {t("Copiar enlace cliente")}
+                    </button>
+                  )}
                   <p className="px-3 pb-1 pt-2 text-[9px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">{t("Producción")}</p>
                   {!vistaCliente && (
                     <>
@@ -3043,7 +3118,7 @@ function ExploradorInterno({
           {localizacionesSeleccionadas.length >= 2 && localizacionesSeleccionadas.length <= 3 && (
             <button
               className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#14362B]/25 bg-white px-3.5 text-xs font-semibold text-[#14362B] transition-colors hover:bg-[#F1F4F1]"
-              onClick={() => setModalComparar(true)}
+              onClick={abrirComparador}
               type="button"
             >
               <SlidersHorizontal size={14} /> {t("Comparar")} ({localizacionesSeleccionadas.length})
@@ -3064,10 +3139,10 @@ function ExploradorInterno({
       <main className={`grid min-h-[calc(100vh-64px-4rem-env(safe-area-inset-bottom,0px))] w-full grid-cols-1 md:h-auto md:min-h-0 md:flex-1 md:grid-rows-[minmax(0,1fr)] ${vista === "dividida" ? "md:grid-cols-[45%_55%]" : "md:grid-cols-1"}`}>
         {/* Sección de Catálogo / Filtros: Visible en desktop o si en móvil se pulsa 'Lista' */}
         <section className={`${vistaMovil === "lista" ? "flex" : "hidden"} ${vista === "mapa" ? "md:hidden" : "md:flex"} min-h-[500px] flex-col ${vista === "dividida" ? "border-r border-[#D6D3D1]/70" : ""} bg-[#F4F1EA] md:h-full md:min-h-0 md:overflow-y-auto md:overscroll-contain`}>
-          <div className={`${vista === "tablero" ? "md:sticky md:max-h-[70vh] md:overflow-y-auto" : "sticky max-h-[70vh] overflow-y-auto"} top-0 z-10 shrink-0 border-b border-[#D6D3D1]/70 bg-[#F4F1EA] px-4 pb-3 pt-4 sm:px-6`}>
+          <div className={`${vista === "comparador" ? "" : vista === "tablero" ? "md:sticky md:max-h-[70vh] md:overflow-y-auto" : "sticky max-h-[70vh] overflow-y-auto"} top-0 z-10 shrink-0 border-b border-[#D6D3D1]/70 bg-[#F4F1EA] px-4 pb-3 pt-4 sm:px-6`}>
             {/* Título + barra de métricas compacta en una sola línea */}
             <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-              <div className="flex items-baseline gap-2">
+              <div className="flex min-w-0 flex-wrap items-baseline gap-2">
                 <h1 className="text-xl font-semibold tracking-tight text-[#14362B]">{t("Localizaciones")}</h1>
                 <span className="font-mono text-xs text-[#8C8A82]">
                   {ambitoBusqueda === "internet"
@@ -3082,11 +3157,12 @@ function ExploradorInterno({
                       [
                         ["dividida", "Lista"],
                         ["tablero", "Tablero"],
+                        ["comparador", "Comparar"],
                       ] as const
                     ).map(([id, etiqueta]) => (
                       <button
-                        aria-pressed={(vista === "tablero") === (id === "tablero")}
-                        className={`h-8 rounded-full px-3 text-[11px] font-semibold ${(vista === "tablero") === (id === "tablero") ? "bg-[#14362B] text-white" : "text-[#6B6962]"}`}
+                        aria-pressed={vista === id || (id === "dividida" && vista !== "tablero" && vista !== "comparador")}
+                        className={`h-8 rounded-full px-3 text-[11px] font-semibold ${vista === id || (id === "dividida" && vista !== "tablero" && vista !== "comparador") ? "bg-[#14362B] text-white" : "text-[#6B6962]"}`}
                         key={id}
                         onClick={() => fijarVista(id)}
                         type="button"
@@ -3107,18 +3183,19 @@ function ExploradorInterno({
                 </button>
               )}
               {(() => {
-                // En Mesa de Luz y Comparador, si hay marcadas se exportan solo esas.
-                const soloMarcadas = (vista === "galeria" || vista === "comparador") && localizacionesSeleccionadas.length > 0;
+                // En Mesa de Luz se exportan las marcadas; en el Comparador, las comparadas.
+                const propias = vista === "comparador" ? columnasComparador.map((localizacion) => localizacion.id) : vista === "galeria" ? localizacionesSeleccionadas : [];
+                const soloMarcadas = propias.length > 0;
                 return (
                   <button
                     className="flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#14362B] px-3.5 text-[11px] font-semibold text-white shadow-sm transition-colors hover:bg-[#0E271F] disabled:opacity-50"
                     disabled={!soloMarcadas && filtradas.length === 0}
-                    onClick={() => (soloMarcadas ? abrirDossierDe(localizacionesSeleccionadas) : abrirDossier())}
+                    onClick={() => (soloMarcadas ? abrirDossierDe(propias) : abrirDossier())}
                     type="button"
                   >
                     <Printer aria-hidden="true" size={13} />
                     {soloMarcadas
-                      ? `${t("Dossier PDF")} · ${localizacionesSeleccionadas.length} ${t("marcadas")}`
+                      ? `${t("Dossier PDF")} · ${propias.length} ${t(vista === "comparador" ? "comparadas" : "marcadas")}`
                       : `${t("Exportar Dossier PDF")} (${filtradas.length})`}
                   </button>
                 );
@@ -3456,14 +3533,19 @@ function ExploradorInterno({
             <div className="min-h-[240px] flex-1 overflow-y-auto px-4 py-4 sm:px-5 md:flex-none md:overflow-visible">
               <ComparadorCaraACara
                 ajustes={ajustesMesa}
-                candidatas={[...columnasComparador, ...filtradas.filter((candidata) => !columnasComparador.some((columna) => columna.id === candidata.id))]}
+                candidatas={filtradas}
+                colorEstado={colorEstadoLocalizacion}
                 columnas={columnasComparador}
+                datosDe={datosComparador}
                 etiquetaEstado={(estado) => t(estadoLabel[estado] ?? estado)}
                 gestion={gestionLocal}
                 onAbrirFicha={seleccionarLocalizacion}
                 onAmpliar={(id, indice) => setVisor({ id, indice })}
-                onCambiarColumna={cambiarColumnaComparador}
+                onCambiar={(ids) => setComparacion({ seleccion: claveSeleccion, ids })}
                 onEstado={marcarDesdeComparador}
+                onUsarSeleccion={
+                  comparacion?.seleccion === claveSeleccion && localizacionesSeleccionadas.length > 0 ? () => setComparacion(null) : null
+                }
                 puedeGestionar={puedeGestionarReal}
                 relleno={(localizacion) => <PortadaSinFoto categoria={localizacion.tipoEspacio} />}
               />
@@ -5138,6 +5220,7 @@ function ExploradorInterno({
               !vistaCliente && { id: "tablero", etiqueta: t("Abrir Tablero"), claves: "kanban estados columnas produccion", icono: <SquareKanban size={16} />, ejecutar: () => fijarVista("tablero") },
               { id: "mesa", etiqueta: t("Abrir Mesa de Luz"), claves: "galeria grid fotos", icono: <Film size={16} />, ejecutar: () => fijarVista("galeria") },
               { id: "comparador", etiqueta: t("Abrir Comparador"), claves: "comparar cara a cara", icono: <SlidersHorizontal size={16} />, ejecutar: () => fijarVista("comparador") },
+              puedeGestionar && !vistaCliente && proyectoActivoId !== "todos" && { id: "enlace-cliente", etiqueta: t("Copiar enlace cliente"), claves: "presentacion compartir direccion arte url", icono: <Link2 size={16} />, ejecutar: () => void copiarEnlaceCliente() },
               { id: "jornada", etiqueta: t("Abrir Hoja de Jornada"), claves: "franjas horarias scouting dia parte", icono: <CalendarClock size={16} />, ejecutar: () => fijarVista("jornada") },
               { id: "dividida", etiqueta: t("Vista dividida"), claves: "listado mapa split", icono: <MapPin size={16} />, ejecutar: () => fijarVista("dividida") },
               { id: "dossier", etiqueta: t("Exportar Dossier PDF"), claves: "imprimir pdf", icono: <Printer size={16} />, ejecutar: () => abrirDossier() },
@@ -5280,20 +5363,6 @@ function ExploradorInterno({
           proyectoId={proyectoActivoId}
         />
       )}
-
-      {modalComparar &&
-        createPortal(
-          <ComparadorLocalizaciones
-            basesCercanas={basesCercanas}
-            gestion={gestionLocal}
-            localizaciones={localizacionesSeleccionadas
-              .map((id) => localizacionesCatalogo.find((localizacion) => localizacion.id === id))
-              .filter((localizacion): localizacion is Localizacion => Boolean(localizacion))
-              .map((localizacion) => ({ ...localizacion, estado: estadoActual(localizacion) }))}
-            onClose={() => setModalComparar(false)}
-          />,
-          document.body,
-        )}
 
       {dossierLocalizaciones &&
         createPortal(
@@ -5832,222 +5901,6 @@ function EnlacesMapa({
         {compacto ? <><Landmark aria-hidden="true" size={15} /><span className="sr-only">{t("Sede del Catastro")}</span></> : "Sede del Catastro"}
       </a>
     </>
-  );
-}
-
-function ComparadorLocalizaciones({
-  localizaciones,
-  basesCercanas,
-  gestion,
-  onClose,
-}: {
-  localizaciones: Localizacion[];
-  gestion: Record<string, Partial<GestionLocalizacion>>;
-  basesCercanas: Map<string, { nombre: string; km: number } | null>;
-  onClose: () => void;
-}) {
-  const { t } = useIdioma();
-  useEffect(() => {
-    const cerrar = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", cerrar);
-    return () => window.removeEventListener("keydown", cerrar);
-  }, [onClose]);
-
-  const datos = localizaciones.map((localizacion) => {
-    const base = localizacion.espacioBaseProd ? null : basesCercanas.get(localizacion.id) ?? null;
-    const galibo = localizacion.galiboCamionesM;
-    const puntosLogistica =
-      (localizacion.espacioBaseProd ? 3 : 0) +
-      (galibo != null ? (galibo >= 4 ? 2 : galibo >= 3.5 ? 1 : 0) : 0) +
-      (localizacion.tomaAgua ? 0.5 : 0) -
-      (localizacion.espacioBaseProd ? 0 : Math.min(base?.km ?? 10, 10) / 20);
-    return {
-      localizacion,
-      base,
-      puntosLogistica,
-      dias: calcularTramitacionMunicipal(localizacion).antelacionDias,
-    };
-  });
-  const mejorLogistica = Math.max(...datos.map((dato) => dato.puntosLogistica));
-  const menosDias = Math.min(...datos.map((dato) => dato.dias));
-  const mejorGalibo = Math.max(...datos.map((dato) => dato.localizacion.galiboCamionesM ?? -1));
-  const mejorPotencia = Math.max(...datos.map((dato) => dato.localizacion.potenciaElectricaKw ?? -1));
-  const hayEmpateLogistica = datos.every((dato) => dato.puntosLogistica === mejorLogistica);
-  const hayEmpateDias = datos.every((dato) => dato.dias === menosDias);
-
-  const bueno = "bg-[#e1f0e5] font-semibold text-[#2c6b44]";
-  const filas: Array<{ etiqueta: string; celda: (dato: (typeof datos)[number]) => { texto: React.ReactNode; mejor?: boolean } }> = [
-    {
-      etiqueta: "Distrito / ZBEDEP",
-      celda: ({ localizacion }) => ({
-        texto: (
-          <>
-            {localizacion.distritoBarrio || localizacion.municipio}
-            <span className={`ml-1.5 px-1.5 py-0.5 text-[10px] font-bold ${localizacion.esZbedepCentro ? "bg-[#f9e9df] text-[#a24e32]" : "bg-[#f0f2ed] text-[#5d675b]"}`}>
-              {localizacion.esZbedepCentro ? "ZBEDEP Centro" : "Sin ZBEDEP"}
-            </span>
-          </>
-        ),
-      }),
-    },
-    {
-      etiqueta: "Potencia (kW)",
-      celda: ({ localizacion }) => ({
-        texto: localizacion.potenciaElectricaKw != null ? `${localizacion.potenciaElectricaKw} kW` : "—",
-        mejor: localizacion.potenciaElectricaKw != null && localizacion.potenciaElectricaKw === mejorPotencia,
-      }),
-    },
-    {
-      etiqueta: "Gálibo máximo",
-      celda: ({ localizacion }) => ({
-        texto: localizacion.galiboCamionesM != null ? `${localizacion.galiboCamionesM} m` : "—",
-        mejor: localizacion.galiboCamionesM != null && localizacion.galiboCamionesM === mejorGalibo,
-      }),
-    },
-    {
-      etiqueta: "Base de producción",
-      celda: ({ localizacion, base }) => ({
-        texto: localizacion.espacioBaseProd
-          ? "Base propia"
-          : base
-            ? `Más cercana: ${base.nombre} (~${formatearKm(base.km)})`
-            : "Sin base en catálogo",
-        mejor: localizacion.espacioBaseProd,
-      }),
-    },
-    {
-      etiqueta: "Toma de agua",
-      celda: ({ localizacion }) => ({ texto: localizacion.tomaAgua ? t("Sí") : "No", mejor: localizacion.tomaAgua }),
-    },
-    {
-      etiqueta: "Plazo de permisos municipales",
-      celda: ({ dias }) => ({
-        texto: dias > 0 ? `${dias} días hábiles` : "Sin plazo obligatorio",
-        mejor: !hayEmpateDias && dias === menosDias,
-      }),
-    },
-    {
-      etiqueta: "Sonido directo",
-      celda: ({ localizacion }) => {
-        const opcion = OPCIONES_SONIDO.find((item) => item.id === gestion[localizacion.id]?.sonido);
-        return {
-          texto: opcion ? <span className={`px-2 py-0.5 text-[11px] font-semibold ${clasesTonoSemaforo[opcion.tono]}`}>{t(opcion.corta)}</span> : "—",
-          mejor: opcion?.tono === "verde",
-        };
-      },
-    },
-    {
-      etiqueta: "Ambientación de época",
-      celda: ({ localizacion }) => {
-        const opcion = OPCIONES_EPOCA.find((item) => item.id === gestion[localizacion.id]?.epoca);
-        return {
-          texto: opcion ? <span className={`px-2 py-0.5 text-[11px] font-semibold ${clasesTonoSemaforo[opcion.tono]}`}>{t(opcion.corta)}</span> : "—",
-          mejor: opcion?.tono === "verde",
-        };
-      },
-    },
-    {
-      etiqueta: "Estado",
-      celda: ({ localizacion }) => ({
-        texto: (
-          <span className={`px-2 py-0.5 text-[11px] font-semibold ${colorEstadoLocalizacion(localizacion.estado)}`}>
-            {t(estadoLabel[localizacion.estado] ?? localizacion.estado)}
-          </span>
-        ),
-      }),
-    },
-    {
-      etiqueta: "Veredicto",
-      celda: ({ puntosLogistica, dias }) => {
-        const etiquetas = [
-          !hayEmpateLogistica && puntosLogistica === mejorLogistica ? "Mejor logística" : null,
-          !hayEmpateDias && dias === menosDias ? "Menos trámites" : null,
-        ].filter(Boolean);
-        return {
-          texto: etiquetas.length > 0 ? etiquetas.join(" · ") : "—",
-          mejor: etiquetas.length > 0,
-        };
-      },
-    },
-  ];
-
-  return (
-    <div
-      aria-label={t("Comparador técnico de localizaciones")}
-      aria-modal="true"
-      className="fixed inset-0 z-[3000] flex items-center justify-center bg-[#0E1A15]/45 p-2 backdrop-blur-[2px] sm:p-4 print:hidden"
-      onClick={onClose}
-      role="dialog"
-    >
-      <div
-        className="flex max-h-[95dvh] w-full max-w-[1000px] flex-col overflow-hidden rounded-2xl border border-[#D6D3D1]/70 bg-white shadow-xl"
-        onClick={(event) => event.stopPropagation()}
-      >
-        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#D6D3D1]/50 px-4 py-3 sm:px-5">
-          <div className="min-w-0">
-            <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-[#A0784A]">{t("Comparador cara a cara")}</p>
-            <p className="truncate text-sm font-semibold tracking-tight text-[#14362B] sm:text-base">{t("Matriz técnica de viabilidad")}</p>
-          </div>
-          <button
-            aria-label={t("Cerrar comparador")}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#D6D3D1]/70 text-[#465344] hover:bg-[#F4F1EA]"
-            onClick={onClose}
-            type="button"
-          >
-            <X size={16} />
-          </button>
-        </div>
-        <div className="min-h-0 flex-1 overflow-auto">
-          <table className="w-full min-w-[560px] border-collapse text-left text-xs">
-            <thead>
-              <tr className="border-b border-[#dfe3db] align-bottom">
-                <th className="w-36 p-2 text-[10px] font-bold uppercase tracking-wider text-[#788276]">{t("Localización")}</th>
-                {datos.map(({ localizacion }) => (
-                  <th className="p-2 align-top" key={localizacion.id}>
-                    <div className="relative mb-2 aspect-[4/3] w-full overflow-hidden rounded-xl bg-[#EDECE8]">
-                      {localizacion.fotos.some((foto) => !esPlaceholder(foto)) ? (
-                        <Image
-                          alt={`Foto de ${localizacion.nombre}`}
-                          className="object-cover"
-                          fill
-                          sizes="300px"
-                          src={localizacion.fotos.find((foto) => !esPlaceholder(foto)) ?? ""}
-                          unoptimized
-                        />
-                      ) : (
-                        <PortadaSinFoto categoria={localizacion.tipoEspacio} />
-                      )}
-                    </div>
-                    <p className="text-sm font-semibold text-[#111111]">{localizacion.nombre}</p>
-                    <p className="text-[11px] font-normal text-[#747b72]">{localizacion.direccion}</p>
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {filas.map((fila) => (
-                <tr className="border-b border-[#edf0e9]" key={fila.etiqueta}>
-                  <th className="p-2 text-[11px] font-semibold text-[#596158]">{t(fila.etiqueta)}</th>
-                  {datos.map((dato) => {
-                    const { texto, mejor } = fila.celda(dato);
-                    return (
-                      <td className={`p-2 ${mejor ? bueno : "text-[#31382f]"}`} key={dato.localizacion.id}>
-                        {texto}
-                      </td>
-                    );
-                  })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <p className="shrink-0 border-t border-[#dfe3db] px-3 py-2 text-[10px] text-[#747b72]">
-          En verde: mejor valor entre las localizaciones comparadas. Veredicto orientativo (base de producción, gálibo, agua y plazo de permisos).
-        </p>
-      </div>
-    </div>
   );
 }
 
