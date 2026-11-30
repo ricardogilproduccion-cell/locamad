@@ -28,6 +28,7 @@ async function leerBase(proyectoId: string) {
         potenciaElectricaKw: true,
         orientacionLuz: true,
         esZbedepCentro: true,
+        aparcamientoSer: true,
         estado: true,
         fotos: true,
         asignaciones: { where: { proyectoId }, select: { proyectoId: true, estadoScouting: true } },

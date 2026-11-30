@@ -125,6 +125,9 @@ import PaletaComandos, { type AccionPaleta } from "./PaletaComandos";
 import RadarLuz, { type PuntoRadar } from "./RadarLuz";
 import CapsulaLuzSolar from "./CapsulaLuzSolar";
 import PlanJornada from "./PlanJornada";
+import Lookbook, { type Diapositiva } from "./Lookbook";
+import { construirPresentacion } from "@/lib/presentacion-cliente";
+import { PERMISO_ESTADOS } from "@/lib/propiedad-permisos";
 import BarraPresupuesto from "./BarraPresupuesto";
 import { detectarZbedep } from "@/lib/zbedep";
 import ImportarListado, { type FilaLista } from "./ImportarListado";
@@ -681,6 +684,7 @@ function ExploradorInterno({
   const [modalCalculadora, setModalCalculadora] = useState(false);
   const [modalPanelProyecto, setModalPanelProyecto] = useState(false);
   const [importandoListado, setImportandoListado] = useState(false);
+  const [lookbookAbierto, setLookbookAbierto] = useState(false);
   const [exportando, setExportando] = useState(false);
   const [capturaRapida, setCapturaRapida] = useState(false);
   const { vista: vistaElegida, fijarVista } = useVistaPantalla();
@@ -2000,6 +2004,7 @@ function ExploradorInterno({
         modalRuta ||
         modalPanelProyecto ||
         importandoListado ||
+        lookbookAbierto ||
         capturaRapida ||
         modalNuevaLocalizacion ||
         modalNuevoProyecto ||
@@ -2036,6 +2041,7 @@ function ExploradorInterno({
     modalNuevoProyecto,
     modalPanelProyecto,
     importandoListado,
+    lookbookAbierto,
     modalRuta,
     paletaAbierta,
     radarAbierto,
@@ -2306,6 +2312,28 @@ function ExploradorInterno({
       if (valor === null) delete siguientes[proyectoActivoId];
       else siguientes[proyectoActivoId] = valor;
       return siguientes;
+    });
+
+  const elegirVista = (elegida: Parameters<typeof fijarVista>[0] | "lookbook") => {
+    if (elegida !== "lookbook") return fijarVista(elegida);
+    if (diapositivas().length === 0) {
+      setNotificacion("No hay localizaciones para presentar con los filtros actuales.");
+      return;
+    }
+    setLocalizacionActivaId(null);
+    setLookbookAbierto(true);
+  };
+
+  /**
+   * Diapositivas del Lookbook: lo que muestra el listado, pasado por la misma lista blanca que la vista de cliente,
+   * porque se proyecta delante de otras personas. Lo único interno que se añade es el estado del permiso.
+   */
+  const diapositivas = (): Diapositiva[] =>
+    filtradas.flatMap((localizacion) => {
+      const gestion = gestionLocal[localizacion.id];
+      const estado = estadoActual(localizacion);
+      const [ficha] = construirPresentacion([{ ...localizacion, estado }], [localizacionAFila(localizacion, gestion, estado, undefined)], proyectoActivoId);
+      return ficha ? [{ ...ficha, permiso: PERMISO_ESTADOS.find(([id]) => id === gestion?.permisoEstado)?.[1] ?? "Sin registrar" }] : [];
     });
 
   const cambiarEstado = async (localizacion: Localizacion, nuevoEstado: string) => {
@@ -3206,22 +3234,23 @@ function ExploradorInterno({
                     : String(filtradas.length).padStart(2, "0")}
                   /{String(ambitoBusqueda === "internet" ? resultadosInternet.length : localizacionesCatalogo.length).padStart(2, "0")}
                 </span>
-                <SelectorVista className="ml-2 hidden self-center md:flex" ocultas={vistaCliente ? ["tablero"] : []} onChange={fijarVista} vista={vista} />
+                <SelectorVista className="ml-2 hidden self-center md:flex" ocultas={vistaCliente ? ["tablero"] : []} onChange={elegirVista} vista={vista} />
                 {!vistaCliente && (
-                  <div aria-label={t("Vista")} className="ml-1 flex self-center rounded-full border border-[#D6D3D1]/70 bg-white p-0.5 md:hidden" role="group">
+                  <div aria-label={t("Vista")} className="ml-1 flex flex-wrap self-center rounded-3xl border border-[#D6D3D1]/70 bg-white p-0.5 md:hidden" role="group">
                     {(
                       [
                         ["dividida", "Lista"],
                         ["tablero", "Tablero"],
                         ["comparador", "Comparar"],
                         ["jornada", "Jornada"],
+                        ["lookbook", "Lookbook"],
                       ] as const
                     ).map(([id, etiqueta]) => (
                       <button
                         aria-pressed={vista === id || (id === "dividida" && vista !== "tablero" && vista !== "comparador" && vista !== "jornada")}
                         className={`h-8 rounded-full px-3 text-[11px] font-semibold ${vista === id || (id === "dividida" && vista !== "tablero" && vista !== "comparador" && vista !== "jornada") ? "bg-[#14362B] text-white" : "text-[#6B6962]"}`}
                         key={id}
-                        onClick={() => fijarVista(id)}
+                        onClick={() => elegirVista(id)}
                         type="button"
                       >
                         {t(etiqueta)}
@@ -4179,7 +4208,7 @@ function ExploradorInterno({
           </div>
           {vista === "mapa" && (
             <div className="absolute left-[14rem] top-4 z-[400] hidden md:block sm:left-[16rem] sm:top-6">
-              <SelectorVista className="flex shadow-sm" ocultas={vistaCliente ? ["tablero"] : []} onChange={fijarVista} vista={vista} />
+              <SelectorVista className="flex shadow-sm" ocultas={vistaCliente ? ["tablero"] : []} onChange={elegirVista} vista={vista} />
             </div>
           )}
 
@@ -5299,6 +5328,7 @@ function ExploradorInterno({
               { id: "mesa", etiqueta: t("Abrir Mesa de Luz"), claves: "galeria grid fotos", icono: <Film size={16} />, ejecutar: () => fijarVista("galeria") },
               { id: "comparador", etiqueta: t("Abrir Comparador"), claves: "comparar cara a cara", icono: <SlidersHorizontal size={16} />, ejecutar: () => fijarVista("comparador") },
               puedeGestionar && !vistaCliente && proyectoActivoId !== "todos" && { id: "enlace-cliente", etiqueta: t("Copiar enlace cliente"), claves: "presentacion compartir direccion arte url", icono: <Link2 size={16} />, ejecutar: () => void copiarEnlaceCliente() },
+              { id: "lookbook", etiqueta: t("Abrir Lookbook"), claves: "presentacion sala proyeccion reunion libro", icono: <Film size={16} />, ejecutar: () => elegirVista("lookbook") },
               { id: "jornada", etiqueta: t("Abrir Hoja de Jornada"), claves: "franjas horarias scouting dia parte", icono: <CalendarClock size={16} />, ejecutar: () => fijarVista("jornada") },
               { id: "dividida", etiqueta: t("Vista dividida"), claves: "listado mapa split", icono: <MapPin size={16} />, ejecutar: () => fijarVista("dividida") },
               { id: "dossier", etiqueta: t("Exportar Dossier PDF"), claves: "imprimir pdf", icono: <Printer size={16} />, ejecutar: () => abrirDossier() },
@@ -5414,6 +5444,15 @@ function ExploradorInterno({
             />
           </div>
         </div>
+      )}
+
+      {lookbookAbierto && (
+        <Lookbook
+          claveFavoritas={proyectoActivoId}
+          diapositivas={diapositivas()}
+          onCerrar={() => setLookbookAbierto(false)}
+          titulo={proyectos.find((proyecto) => proyecto.id === proyectoActivoId)?.nombre ?? t("Todos los proyectos")}
+        />
       )}
 
       {importandoListado && puedeGestionar && proyectoActivoId !== "todos" && (

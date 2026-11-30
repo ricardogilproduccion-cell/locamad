@@ -889,6 +889,25 @@ export const DICCIONARIO_EN: Record<string, string> = {
   "Las localizaciones marcadas": "Marked locations",
   "Las localizaciones que muestra el listado": "Locations shown in the list",
 
+  // Lookbook
+  "Limpia": "Clean",
+  "Técnica": "Technical",
+  "Aparcamiento regulado": "Regulated parking",
+  "Favorita de la reunión": "Meeting favourite",
+  "Preseleccionar": "Shortlist",
+  "Solo favoritas": "Favourites only",
+  "Localización anterior": "Previous location",
+  "Localización siguiente": "Next location",
+  "Proyectar": "Present",
+  "Cerrar Lookbook": "Close Lookbook",
+  "Favorita": "Favourite",
+  "Información en pantalla": "On-screen information",
+  "Salir de la proyección": "Exit presentation",
+  "Miniaturas": "Filmstrip",
+  "← → o Espacio para pasar · F proyectar · P preseleccionar · T ficha técnica · Esc salir": "← → or Space to turn · F present · P shortlist · T technical sheet · Esc exit",
+  "Abrir Lookbook": "Open Lookbook",
+  "Ver Lookbook": "View Lookbook",
+
   // Sun Track
   "Orientación y Luz Solar": "Orientation & Sunlight",
   "Sun Track · Madrid, hoy": "Sun Track · Madrid, today",

@@ -29,6 +29,8 @@ export interface LocalizacionPresentacion {
   /** Parque o jardín en el que cae el punto, o marca manual de parque / patrimonio. */
   parque: string | null;
   zbedep: "Distrito Centro" | "Plaza Elíptica" | null;
+  /** Aparcamiento regulado (interior de la M-30 o plazas SER anotadas). */
+  ser: boolean;
   /** Nota escrita expresamente para dirección y arte. */
   nota: string | null;
 }
@@ -47,6 +49,7 @@ export interface LocalizacionBase {
   potenciaElectricaKw: number | null;
   orientacionLuz: string | null;
   esZbedepCentro: boolean;
+  aparcamientoSer?: string | null;
   estado: string;
   fotos: string[];
   asignaciones: { proyectoId: string; estadoScouting: string }[];
@@ -137,6 +140,7 @@ function construirUna(base: LocalizacionBase | undefined, fila: FilaLocation | u
     // Las sospechas automáticas ("posible patrimonio") son trabajo interno y no se presentan.
     parque: entorno.parque ?? (entorno.patrimonioManual ? "Parque / patrimonio histórico" : null),
     zbedep: entorno.zbedep,
+    ser: entorno.interiorM30 || /^SER_/.test(String(ficha.aparcamientoSer ?? base?.aparcamientoSer ?? "")),
     nota: textoPublico(gestion.notaArte, MAX_NOTA_ARTE),
   };
 }

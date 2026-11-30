@@ -5,6 +5,7 @@ import "./tema-oscuro.css";
 import "./dossier-editorial.css";
 import "./presentacion.css";
 import "./jornada.css";
+import "./lookbook.css";
 import RegistroServiceWorker from "./components/RegistroServiceWorker";
 
 const geistSans = Geist({

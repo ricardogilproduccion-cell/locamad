@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Download, Images, Map as MapaIcono, Moon, Search, Sun, X, Zap } from "lucide-react";
+import { BookOpen, Download, Images, Map as MapaIcono, Moon, Search, Sun, X, Zap } from "lucide-react";
 import type { DatosPresentacion, LocalizacionPresentacion } from "@/lib/presentacion-cliente";
 import { IdiomaProvider, useIdioma } from "./IdiomaContexto";
 import { useTemaOscuro } from "./TemaContexto";
@@ -10,6 +10,7 @@ import MapaLocalizacionesCliente from "./MapaLocalizacionesCliente";
 import VisorFotos from "./VisorFotos";
 import FichaPresentacion, { zonaCompleta } from "./FichaPresentacion";
 import DossierPresentacion from "./DossierPresentacion";
+import Lookbook from "./Lookbook";
 
 type Vista = "galeria" | "mapa";
 
@@ -77,6 +78,7 @@ function Presentacion({ datos }: { datos: DatosPresentacion | null }) {
   const [fichaId, setFichaId] = useState<string | null>(null);
   const [visor, setVisor] = useState<{ id: string; indice: number } | null>(null);
   const [dossierAbierto, setDossierAbierto] = useState(false);
+  const [lookbook, setLookbook] = useState(false);
 
   const todas = useMemo(() => datos?.localizaciones ?? [], [datos]);
   const titulo = datos?.titulo ?? "";
@@ -171,6 +173,9 @@ function Presentacion({ datos }: { datos: DatosPresentacion | null }) {
             {t(todas.length === 1 ? "localización seleccionada" : "localizaciones seleccionadas")}
           </p>
           <div className="pr-acciones">
+            <button className="pr-boton-principal pr-boton-lookbook" disabled={visibles.length === 0} onClick={() => setLookbook(true)} type="button">
+              <BookOpen aria-hidden="true" size={16} /> {t("Ver Lookbook")}
+            </button>
             <div aria-label={t("Vista")} className="pr-segmento" role="group">
               <button aria-pressed={vista === "galeria"} onClick={() => setVista("galeria")} type="button">
                 <Images aria-hidden="true" size={15} /> {t("Galería")}
@@ -179,7 +184,7 @@ function Presentacion({ datos }: { datos: DatosPresentacion | null }) {
                 <MapaIcono aria-hidden="true" size={15} /> {t("Mapa")}
               </button>
             </div>
-            <button className="pr-boton-principal" disabled={visibles.length === 0} onClick={() => setDossierAbierto(true)} type="button">
+            <button className="pr-boton-secundario" disabled={visibles.length === 0} onClick={() => setDossierAbierto(true)} type="button">
               <Download aria-hidden="true" size={15} /> {t("Descargar Dossier PDF")}
               <small>{visibles.length}</small>
             </button>
@@ -302,6 +307,8 @@ function Presentacion({ datos }: { datos: DatosPresentacion | null }) {
       {enVisor && enVisor.fotos.length > 0 && (
         <VisorFotos fotos={enVisor.fotos} inicio={visor?.indice ?? 0} key={`${visor?.id}-${visor?.indice}`} onCerrar={() => setVisor(null)} pies={enVisor.pies} titulo={enVisor.nombre} />
       )}
+
+      {lookbook && visibles.length > 0 && <Lookbook claveFavoritas={`cliente:${titulo}`} diapositivas={visibles} onCerrar={() => setLookbook(false)} titulo={titulo} />}
 
       {dossierAbierto && <DossierPresentacion localizaciones={visibles} onCerrar={() => setDossierAbierto(false)} titulo={titulo} />}
     </div>

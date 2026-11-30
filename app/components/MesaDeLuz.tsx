@@ -3,7 +3,7 @@
 import { useMemo, useState, type PointerEvent, type ReactNode } from "react";
 import ImagenSegura from "./ImagenSegura";
 import * as SunCalc from "suncalc";
-import { Columns2, Columns3, Film, Map as MapIcon, Sun, CalendarClock, SquareKanban } from "lucide-react";
+import { BookOpen, Columns2, Columns3, Film, Map as MapIcon, Sun, CalendarClock, SquareKanban } from "lucide-react";
 import { useIdioma } from "./IdiomaContexto";
 import type { VistaPantalla } from "./useVistaPantalla";
 
@@ -42,13 +42,14 @@ export function horaDoradaTarde(latitud: number, longitud: number) {
 // Selector de vista (junto al contador de localizaciones)
 // =====================================================================================
 
-const OPCIONES_VISTA: ReadonlyArray<{ id: VistaPantalla; etiqueta: string; corta: string; icono: typeof Film }> = [
+const OPCIONES_VISTA: ReadonlyArray<{ id: VistaPantalla | "lookbook"; etiqueta: string; corta: string; icono: typeof Film }> = [
   { id: "dividida", etiqueta: "Split (Mapa + Lista)", corta: "Split", icono: Columns2 },
   { id: "tablero", etiqueta: "Tablero (por estado de producción)", corta: "Tablero", icono: SquareKanban },
   { id: "galeria", etiqueta: "Mesa de Luz (Grid 16:9)", corta: "Mesa de Luz", icono: Film },
   { id: "comparador", etiqueta: "Comparador (Cara a Cara)", corta: "Comparador", icono: Columns3 },
   { id: "jornada", etiqueta: "Hoja de Jornada (Franjas horarias)", corta: "Jornada", icono: CalendarClock },
   { id: "mapa", etiqueta: "Mapa", corta: "Mapa", icono: MapIcon },
+  { id: "lookbook", etiqueta: "Lookbook / Presentación en sala", corta: "Lookbook", icono: BookOpen },
 ];
 
 export function SelectorVista({
@@ -58,10 +59,11 @@ export function SelectorVista({
   ocultas = [],
 }: {
   vista: VistaPantalla;
-  onChange: (vista: VistaPantalla) => void;
+  /** "lookbook" no es una vista guardada: abre la presentación. */
+  onChange: (vista: VistaPantalla | "lookbook") => void;
   className?: string;
   /** Vistas que no se ofrecen (p. ej. el tablero en la vista de cliente). */
-  ocultas?: readonly VistaPantalla[];
+  ocultas?: readonly (VistaPantalla | "lookbook")[];
 }) {
   const { t } = useIdioma();
   return (
