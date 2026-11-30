@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import type { IdCapa } from "./MapaLocalizaciones";
 
 interface LocalizacionMapItem {
   id: string;
@@ -36,6 +37,8 @@ interface MapaLocalizacionesClienteProps {
   onHover: (id: string | null) => void;
   onPinSelect: (id: string) => void;
   rutaIds?: string[];
+  soloCapas?: readonly IdCapa[];
+  etiquetaFicha?: string;
 }
 
 const MapaLocalizaciones = dynamic(() => import("./MapaLocalizaciones"), {
@@ -58,6 +61,8 @@ export default function MapaLocalizacionesCliente({
   onPinSelect,
   rutaIds,
   solarCone,
+  soloCapas,
+  etiquetaFicha,
 }: MapaLocalizacionesClienteProps) {
   return (
     <MapaLocalizaciones
@@ -71,6 +76,8 @@ export default function MapaLocalizacionesCliente({
       onPinSelect={onPinSelect}
       rutaIds={rutaIds}
       solarCone={solarCone}
+      soloCapas={soloCapas}
+      etiquetaFicha={etiquetaFicha}
     />
   );
 }

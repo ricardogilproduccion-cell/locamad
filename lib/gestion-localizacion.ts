@@ -58,6 +58,8 @@ export interface GestionLocalizacion {
   parkingBase?: string;
   /** Pie de foto o descripción de tiro por imagen (ver lib/pies-foto.ts). */
   piesFoto?: Record<string, string>;
+  /** Nota escrita para dirección y arte: SÍ se muestra en el enlace de cliente. */
+  notaArte?: string;
 }
 
 export const DEPARTAMENTOS_SCOUTING = ["Dirección", "Fotografía", "Arte", "Sonido", "Producción"] as const;

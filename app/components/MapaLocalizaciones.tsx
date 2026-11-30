@@ -13,7 +13,7 @@ import {
   ZONAS_VERDES,
 } from '@/lib/capas-madrid';
 
-type IdCapa = 'zbedep' | 'm30' | 'parques' | 'ruta';
+export type IdCapa = 'zbedep' | 'm30' | 'parques' | 'ruta';
 
 const CAPAS: ReadonlyArray<{ id: IdCapa; etiqueta: string; color: string }> = [
   { id: 'zbedep', etiqueta: 'Perímetro ZBEDEP Distrito Centro', color: '#c0392b' },
@@ -101,7 +101,12 @@ export default function MapaLocalizaciones({
   onPinSelect,
   rutaIds = [],
   solarCone = null,
+  soloCapas,
+  etiquetaFicha = 'Ver ficha técnica',
 }: {
+  /** Limita el panel a estas capas, todas activas de inicio. */
+  soloCapas?: readonly IdCapa[];
+  etiquetaFicha?: string;
   rutaIds?: string[];
   /** Cono de luz solar sobre la localización indicada (azimut desde el Norte y elevación en grados). */
   solarCone?: { id: string; azimut: number; elevacion: number; hora: string } | null;
@@ -123,12 +128,11 @@ export default function MapaLocalizaciones({
   const markersRef = useRef(new Map<string, L.Marker>());
   const capasRef = useRef<Partial<Record<IdCapa, L.LayerGroup>>>({});
   const conoSolarRef = useRef<L.Polygon | null>(null);
-  const [capasActivas, setCapasActivas] = useState<Record<IdCapa, boolean>>({
-    zbedep: true,
-    m30: false,
-    parques: false,
-    ruta: true,
-  });
+  const [capasActivas, setCapasActivas] = useState<Record<IdCapa, boolean>>(() =>
+    soloCapas
+      ? { zbedep: soloCapas.includes('zbedep'), m30: soloCapas.includes('m30'), parques: soloCapas.includes('parques'), ruta: soloCapas.includes('ruta') }
+      : { zbedep: true, m30: false, parques: false, ruta: true },
+  );
   const [panelAbierto, setPanelAbierto] = useState(() => typeof window === 'undefined' || window.innerWidth >= 1024);
 
   useEffect(() => {
@@ -291,7 +295,7 @@ export default function MapaLocalizaciones({
       popup.append(title, detail);
       const detailsButton = document.createElement('button');
       detailsButton.type = 'button';
-      detailsButton.textContent = 'Ver ficha técnica';
+      detailsButton.textContent = etiquetaFicha;
       detailsButton.style.cssText = 'display:block;margin-top:8px;padding:5px 8px;border:0;background:#14362B;color:white;font-size:11px;font-weight:600;cursor:pointer';
       detailsButton.addEventListener('click', (event) => {
         event.stopPropagation();
@@ -380,7 +384,7 @@ export default function MapaLocalizaciones({
       }
       marcadorActivo.openPopup();
     }
-  }, [activeId, focusedId, focusRequest, items, onHover, onPinSelect, onSelect]);
+  }, [activeId, etiquetaFicha, focusedId, focusRequest, items, onHover, onPinSelect, onSelect]);
 
   // Resalte del pin bajo el cursor sin reconstruir los marcadores. Va después del efecto que los crea.
   useEffect(() => {
@@ -466,7 +470,7 @@ export default function MapaLocalizaciones({
         </button>
         {panelAbierto && (
           <ul className="space-y-0.5 border-t border-[#edf0e9] px-3 py-2">
-            {CAPAS.map((capa) => (
+            {CAPAS.filter((capa) => !soloCapas || soloCapas.includes(capa.id)).map((capa) => (
               <li key={capa.id}>
                 <label className="flex cursor-pointer items-center gap-2 py-1 text-[11px] text-[#31382f]">
                   <input

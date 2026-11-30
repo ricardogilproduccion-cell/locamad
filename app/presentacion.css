@@ -1,0 +1,662 @@
+/* Presentación de cliente (?vista=cliente): editorial, crema y verde bosque; Sala Oscura solo en pantalla. */
+
+.presentacion,
+.pr-modal {
+  --pr-fondo: #f5f3ee;
+  --pr-tarjeta: #ffffff;
+  --pr-tinta: #1f2420;
+  --pr-suave: #6b6962;
+  --pr-linea: #ddd9cf;
+  --pr-verde: #1b3b2b;
+  --pr-verde-texto: #1b3b2b;
+  --pr-sobre-verde: #f5f3ee;
+  --pr-ambar: #8a6437;
+  --pr-hueco: #e7e4dc;
+  --pr-serif: Georgia, "Times New Roman", serif;
+}
+
+@media screen {
+  :root[data-theme="dark"] .presentacion,
+  :root[data-theme="dark"] .pr-modal {
+    --pr-fondo: #0d0d0c;
+    --pr-tarjeta: #161614;
+    --pr-tinta: #f4f1ea;
+    --pr-suave: #b0ab9f;
+    --pr-linea: #2c2926;
+    --pr-verde: #2a8f68;
+    --pr-verde-texto: #7fddb3;
+    --pr-sobre-verde: #ffffff;
+    --pr-ambar: #d9b98c;
+    --pr-hueco: #20201e;
+  }
+}
+
+.presentacion {
+  min-height: 100vh;
+  background: var(--pr-fondo);
+  color: var(--pr-tinta);
+}
+
+.presentacion h1,
+.presentacion h2,
+.pr-modal h2 {
+  font-family: var(--pr-serif);
+  font-weight: 400;
+}
+
+.pr-kicker {
+  color: var(--pr-ambar);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+/* ---------- Cabecera ---------- */
+.pr-cabecera,
+.pr-filtros,
+.pr-contenido {
+  width: 100%;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding-inline: 16px;
+}
+
+.pr-cabecera {
+  padding-block: calc(18px + env(safe-area-inset-top, 0px)) 18px;
+  border-bottom: 1px solid var(--pr-linea);
+}
+
+.pr-cabecera-marca {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.pr-cabecera h1 {
+  margin: 20px 0 16px;
+  color: var(--pr-verde-texto);
+  font-size: clamp(36px, 7vw, 76px);
+  font-style: italic;
+  line-height: 1.02;
+  overflow-wrap: anywhere;
+}
+
+.pr-cabecera-pie {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.pr-total {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  color: var(--pr-suave);
+  font-size: 13px;
+}
+
+.pr-total strong {
+  color: var(--pr-tinta);
+  font-family: var(--pr-serif);
+  font-size: 34px;
+  font-weight: 400;
+}
+
+.pr-controles,
+.pr-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.pr-segmento {
+  display: flex;
+  padding: 3px;
+  border: 1px solid var(--pr-linea);
+  border-radius: 999px;
+  background: var(--pr-tarjeta);
+}
+
+.pr-segmento button {
+  display: flex;
+  height: 36px;
+  align-items: center;
+  gap: 6px;
+  border-radius: 999px;
+  padding-inline: 16px;
+  color: var(--pr-suave);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.pr-segmento-menudo button {
+  height: 30px;
+  padding-inline: 10px;
+  font-size: 11px;
+}
+
+.pr-segmento button[aria-pressed="true"],
+.pr-pildora[aria-pressed="true"] {
+  background: var(--pr-verde);
+  color: var(--pr-sobre-verde);
+}
+
+.pr-boton-principal {
+  display: flex;
+  height: 44px;
+  align-items: center;
+  gap: 8px;
+  border-radius: 999px;
+  padding-inline: 20px;
+  background: var(--pr-verde);
+  color: var(--pr-sobre-verde);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.pr-boton-principal small {
+  border-radius: 999px;
+  padding: 1px 7px;
+  background: rgb(255 255 255 / 0.18);
+  font-size: 11px;
+}
+
+.pr-boton-principal:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.pr-boton-redondo {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  place-items: center;
+  border: 1px solid var(--pr-linea);
+  border-radius: 999px;
+  background: var(--pr-tarjeta);
+  color: var(--pr-verde-texto);
+  cursor: pointer;
+}
+
+.pr-incompleta {
+  margin-top: 12px;
+  color: var(--pr-ambar);
+  font-size: 12px;
+}
+
+/* ---------- Filtros ---------- */
+.pr-filtros {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding-block: 12px;
+  border-bottom: 1px solid var(--pr-linea);
+  background: var(--pr-fondo);
+}
+
+/* En pantallas táctiles las píldoras se deslizan sin barra, que las taparía. */
+@media (pointer: coarse) {
+  .pr-pildoras {
+    scrollbar-width: none;
+  }
+}
+
+/* En móvil no se fija: taparía media pantalla. */
+@media (min-width: 768px) {
+  .pr-filtros {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+  }
+}
+
+.pr-filtros-fila {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.pr-buscador {
+  display: flex;
+  width: min(360px, 100%);
+  height: 40px;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--pr-linea);
+  border-radius: 999px;
+  padding-inline: 14px;
+  background: var(--pr-tarjeta);
+  color: var(--pr-suave);
+}
+
+.pr-buscador:focus-within {
+  border-color: var(--pr-verde);
+}
+
+.pr-buscador input {
+  width: 100%;
+  min-width: 0;
+  background: transparent;
+  color: var(--pr-tinta);
+  font-size: 14px;
+  outline: none;
+}
+
+.pr-cuenta {
+  color: var(--pr-suave);
+  font-size: 12px;
+}
+
+.pr-cuenta strong {
+  color: var(--pr-tinta);
+}
+
+.pr-pildoras {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  padding-block: 2px;
+  scrollbar-width: thin;
+}
+
+.pr-pildoras-etiqueta {
+  width: 72px;
+  flex-shrink: 0;
+  color: var(--pr-ambar);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.pr-pildora {
+  height: 32px;
+  flex-shrink: 0;
+  border: 1px solid var(--pr-linea);
+  border-radius: 999px;
+  padding-inline: 12px;
+  background: var(--pr-tarjeta);
+  color: var(--pr-tinta);
+  cursor: pointer;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.pr-pildora small {
+  margin-left: 4px;
+  font-size: 10px;
+  opacity: 0.7;
+}
+
+.pr-pildora:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.pr-enlace {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--pr-verde-texto);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.pr-enlace:hover {
+  text-decoration: underline;
+}
+
+/* ---------- Galería ---------- */
+.pr-contenido {
+  padding-block: 24px calc(48px + env(safe-area-inset-bottom, 0px));
+}
+
+.pr-galeria {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 520px), 1fr));
+  gap: 40px 28px;
+}
+
+.pr-tarjeta {
+  min-width: 0;
+}
+
+.pr-portada {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  overflow: hidden;
+  background: var(--pr-hueco);
+  cursor: zoom-in;
+}
+
+.pr-portada img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.4s ease;
+}
+
+.pr-portada:hover img {
+  transform: scale(1.02);
+}
+
+.pr-sin-foto {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  place-items: center;
+  color: var(--pr-suave);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+.pr-n-fotos {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  border-radius: 999px;
+  padding: 3px 10px;
+  background: rgb(0 0 0 / 0.65);
+  color: #f5f3ee;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.pr-tarjeta-texto {
+  padding-top: 14px;
+}
+
+.pr-tarjeta h2 {
+  margin: 4px 0 2px;
+  font-size: 28px;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+
+.pr-tarjeta h2 button {
+  cursor: pointer;
+  text-align: left;
+}
+
+.pr-zona {
+  color: var(--pr-suave);
+  font-size: 13px;
+}
+
+.pr-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.pr-chips:empty {
+  display: none;
+}
+
+.pr-chips li {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  border: 1px solid var(--pr-linea);
+  border-radius: 999px;
+  padding: 3px 10px;
+  font-size: 11px;
+}
+
+.pr-chips .pr-chip-capa {
+  border-color: var(--pr-ambar);
+  color: var(--pr-ambar);
+  font-weight: 700;
+}
+
+.pr-nota {
+  display: -webkit-box;
+  margin-top: 10px;
+  overflow: hidden;
+  font-family: var(--pr-serif);
+  font-size: 15px;
+  font-style: italic;
+  line-height: 1.5;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+}
+
+.pr-tarjeta-texto > .pr-enlace {
+  margin-top: 10px;
+}
+
+.pr-mapa {
+  height: min(72vh, 760px);
+  min-height: 420px;
+  isolation: isolate;
+}
+
+.pr-vacio,
+.pr-aviso-pagina {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  color: var(--pr-suave);
+  text-align: center;
+}
+
+.pr-vacio {
+  padding: 64px 16px;
+}
+
+.pr-aviso-pagina {
+  justify-content: center;
+  padding: 24px;
+}
+
+.pr-aviso-pagina h1 {
+  color: var(--pr-verde-texto);
+  font-size: 32px;
+  font-style: italic;
+}
+
+.pr-aviso-pagina .pr-controles {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+}
+
+/* ---------- Ficha creativa ---------- */
+.pr-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  display: flex;
+  justify-content: center;
+  background: rgb(10 14 12 / 0.7);
+  color: var(--pr-tinta);
+}
+
+.pr-ficha {
+  display: flex;
+  width: min(1180px, 100%);
+  height: 100%;
+  flex-direction: column;
+  background: var(--pr-fondo);
+}
+
+.pr-ficha-cabecera {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: calc(16px + env(safe-area-inset-top, 0px)) 20px 14px;
+  border-bottom: 1px solid var(--pr-linea);
+}
+
+.pr-ficha-cabecera h2 {
+  margin: 4px 0 2px;
+  color: var(--pr-verde-texto);
+  font-size: clamp(24px, 4vw, 38px);
+  line-height: 1.1;
+}
+
+.pr-ficha-cuerpo {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: 24px;
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  padding: 20px 20px calc(32px + env(safe-area-inset-bottom, 0px));
+}
+
+@media (min-width: 900px) {
+  .pr-ficha-cuerpo {
+    grid-template-columns: minmax(0, 1fr) 320px;
+  }
+}
+
+.pr-ficha-fotos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  gap: 12px;
+}
+
+/* La portada ocupa todo el ancho. */
+.pr-ficha-fotos li:first-child {
+  grid-column: 1 / -1;
+}
+
+.pr-ficha-fotos button {
+  display: block;
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  overflow: hidden;
+  background: var(--pr-hueco);
+  cursor: zoom-in;
+}
+
+.pr-ficha-fotos img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.pr-ficha-fotos figcaption {
+  margin-top: 6px;
+  color: var(--pr-suave);
+  font-family: var(--pr-serif);
+  font-size: 13px;
+  font-style: italic;
+}
+
+.pr-sin-foto-ficha {
+  min-height: 200px;
+  background: var(--pr-hueco);
+}
+
+.pr-ficha-info {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.pr-ficha-info dl > div {
+  padding-block: 9px;
+  border-bottom: 1px solid var(--pr-linea);
+}
+
+.pr-ficha-info dt,
+.pr-ficha-info h3 {
+  color: var(--pr-ambar);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.pr-ficha-info dd {
+  margin-top: 3px;
+  font-family: var(--pr-serif);
+  font-size: 17px;
+  overflow-wrap: anywhere;
+}
+
+.pr-nota-completa {
+  margin-top: 8px;
+  font-family: var(--pr-serif);
+  font-size: 16px;
+  font-style: italic;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* ---------- Vista previa del dossier (las reglas de impresión están en globals.css y dossier-editorial.css) ---------- */
+.pr-dossier-marco {
+  display: flex;
+  width: min(1200px, 100%);
+  height: 100%;
+  flex-direction: column;
+  background: var(--pr-fondo);
+}
+
+.pr-dossier-barra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 14px 10px;
+  border-bottom: 1px solid var(--pr-linea);
+}
+
+.pr-dossier-barra p {
+  min-width: 0;
+  flex: 1;
+  font-family: var(--pr-serif);
+  font-size: 15px;
+}
+
+.pr-dossier-hojas {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px;
+}
+
+.dsr-raiz .dsr-notas.pr-dsr-nota {
+  white-space: pre-wrap;
+  -webkit-line-clamp: 12;
+}
+
+.pr-dsr-pies {
+  margin: 0;
+  padding: 0;
+  font-size: 7.5pt;
+  line-height: 1.5;
+  list-style: none;
+}
+
+.pr-dsr-pies span {
+  color: var(--dsr-ambar);
+  font-weight: 700;
+}

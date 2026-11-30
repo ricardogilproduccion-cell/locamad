@@ -28,6 +28,7 @@ import { CamposLogisticaRodaje } from "./EntornoRodaje";
 import GestorFotos from "./GestorFotos";
 import VisorFotos from "./VisorFotos";
 import { podarPies, type PiesFoto } from "@/lib/pies-foto";
+import { MAX_NOTA_ARTE } from "@/lib/presentacion-cliente";
 import { CLAVES_PROPIEDAD } from "@/lib/propiedad-permisos";
 import TarjetaNormativaMadrid from "./TarjetaNormativaMadrid";
 import FotosDesdeInternet, { usePegarImagen } from "./FotosDesdeInternet";
@@ -320,6 +321,7 @@ export default function ModalFormularioLocalizacion({
     parkingBase: gestionInicial.parkingBase ?? "",
   });
   const [notas, setNotas] = useState(inicial?.notasJefatura ?? "");
+  const [notaArte, setNotaArte] = useState(gestionInicial.notaArte ?? "");
   const [error, setError] = useState("");
   const inputArchivosRef = useRef<HTMLInputElement>(null);
 
@@ -610,6 +612,7 @@ export default function ModalFormularioLocalizacion({
         ...(ocultarPrivado ? {} : { contacto: "", telefono: "", tarifaRodaje: "", tarifaMontaje: "", horario: "", seguro: SEGUROS_RC[0], ...propiedad }),
         ...logistica,
         piesFoto: podarPies(pies, fotos),
+        notaArte: notaArte.trim(),
         sonido,
         epoca,
         ambito,
@@ -966,6 +969,19 @@ export default function ModalFormularioLocalizacion({
                     </div>
                   </div>
                   <Semaforo etiqueta="Ambientación de época" onChange={setEpoca} opciones={OPCIONES_EPOCA} valor={epoca} />
+                  <label className={etiqueta}>
+                    Nota para dirección y arte
+                    <textarea
+                      className="mt-1.5 min-h-24 w-full resize-y border border-[#dfe3db] bg-white px-2.5 py-2 text-sm font-normal normal-case tracking-normal text-[#111111] outline-none focus:border-[#718a72]"
+                      maxLength={MAX_NOTA_ARTE}
+                      onChange={(event) => setNotaArte(event.target.value)}
+                      placeholder="Atmósfera, materiales, colores, encuadres posibles…"
+                      value={notaArte}
+                    />
+                    <span className="mt-1 block text-[11px] font-normal normal-case tracking-normal text-[#6B6962]">
+                      Visible en el enlace de cliente. No incluyas nombres, contactos, precios ni condiciones.
+                    </span>
+                  </label>
                 </div>
               </div>
             )}
