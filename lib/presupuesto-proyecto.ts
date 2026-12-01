@@ -139,6 +139,8 @@ export interface Compromiso {
   comprometido: number;
   /** Alquileres de propuestas y localizaciones en trámite. */
   negociacion: number;
+  /** Comprometido más en negociación. */
+  total: number;
   aprobadas: number;
   enNegociacion: number;
   /** Sin tarifa por jornada ni de montaje. */
@@ -149,23 +151,24 @@ export interface Compromiso {
 
 /** Suma las tarifas registradas (tarifa × jornadas, igual que el panel; sin tasas municipales). */
 export function resumenCompromiso(entradas: readonly EntradaPresupuesto[], gestion: Record<string, (GestionPresupuesto & { tarifaOtra?: string }) | undefined>): Compromiso {
-  const total: Compromiso = { comprometido: 0, negociacion: 0, aprobadas: 0, enNegociacion: 0, sinTarifa: 0, porHoraOBloque: 0 };
+  const suma: Compromiso = { comprometido: 0, negociacion: 0, total: 0, aprobadas: 0, enNegociacion: 0, sinTarifa: 0, porHoraOBloque: 0 };
   for (const entrada of entradas) {
     const aprobada = entrada.estado === "APROBADA" || entrada.estado === "CONTRATADA";
     if (!aprobada && entrada.estado !== "PENDIENTE" && entrada.estado !== "PROPUESTA") continue;
     const g = gestion[entrada.id];
     const fila = calcularFila(entrada, g);
     if (aprobada) {
-      total.aprobadas += 1;
-      total.comprometido += fila.alquiler;
+      suma.aprobadas += 1;
+      suma.comprometido += fila.alquiler;
     } else {
-      total.enNegociacion += 1;
-      total.negociacion += fila.alquiler;
+      suma.enNegociacion += 1;
+      suma.negociacion += fila.alquiler;
     }
     if (fila.tarifaRodaje === null && fila.tarifaMontaje === null) {
-      if (parseImporte(g?.tarifaOtra) !== null) total.porHoraOBloque += 1;
-      else total.sinTarifa += 1;
+      if (parseImporte(g?.tarifaOtra) !== null) suma.porHoraOBloque += 1;
+      else suma.sinTarifa += 1;
     }
   }
-  return total;
+  suma.total = suma.comprometido + suma.negociacion;
+  return suma;
 }

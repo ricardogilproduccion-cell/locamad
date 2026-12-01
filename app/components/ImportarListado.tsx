@@ -6,7 +6,7 @@ import { Download, LoaderCircle, MapPin, Upload, X } from "lucide-react";
 import { decodificarTexto, descargarArchivo, generarCsv } from "@/lib/csv";
 import { buscarDuplicados, type CandidataDuplicado } from "@/lib/duplicados";
 import { puntoDesdeDireccion } from "@/lib/geocodificacion";
-import { MAX_IMPORTACION, PLANTILLA_IMPORTACION, interpretarListado, type FilaImportada, type Listado } from "@/lib/importacion";
+import { CAMPOS_ASIGNABLES, MAX_IMPORTACION, PLANTILLA_IMPORTACION, analizarColumnas, interpretarListado, type Asignacion, type Campo, type Columnas, type FilaImportada, type Listado } from "@/lib/importacion";
 
 export interface FilaLista extends FilaImportada {
   latitud: number;
@@ -47,6 +47,7 @@ export default function ImportarListado({
 }) {
   const [texto, setTexto] = useState("");
   const [listado, setListado] = useState<Listado | null>(null);
+  const [columnas, setColumnas] = useState<Columnas | null>(null);
   const [filas, setFilas] = useState<FilaPrevia[]>([]);
   const [guardadas, setGuardadas] = useState<number | null>(null);
   const [aviso, setAviso] = useState("");
@@ -124,8 +125,17 @@ export default function ImportarListado({
     };
   }, [claveSiguiente, consulta]);
 
-  const revisar = (contenido: string) => {
-    const leido = interpretarListado(contenido);
+  /** Con varias columnas, primero se eligen sus destinos; una lista simple pasa directa a la vista previa. */
+  const revisar = (contenido: string, esArchivo = false) => {
+    const tabla = analizarColumnas(contenido, esArchivo);
+    if (tabla) {
+      setAviso("");
+      setColumnas(tabla);
+    } else previsualizar(contenido);
+  };
+
+  const previsualizar = (contenido: string, asignacion?: Asignacion) => {
+    const leido = interpretarListado(contenido, asignacion);
     if (leido.filas.length === 0) {
       setAviso("No se ha encontrado ninguna localización en el texto.");
       return;
@@ -159,7 +169,7 @@ export default function ImportarListado({
     }
     const contenido = decodificarTexto(await archivo.arrayBuffer());
     setTexto(contenido);
-    revisar(contenido);
+    revisar(contenido, true);
   };
 
   const editar = (clave: number, cambios: Partial<FilaImportada>) =>
@@ -191,6 +201,11 @@ export default function ImportarListado({
     }
   };
 
+
+  const asignar = (indice: number, campo: Campo | null) =>
+    setColumnas((actual) => actual && { ...actual, campos: actual.campos.map((previo, i) => (i === indice ? campo : previo)) });
+  const utilizable = columnas?.campos.some((campo) => campo === "nombre" || campo === "direccion" || campo === "coordenadas" || campo === "latitud") ?? false;
+
   const etiquetaSituacion: Record<Situacion, string> = {
     pendiente: "En cola",
     buscando: "Buscando…",
@@ -221,7 +236,42 @@ export default function ImportarListado({
             </p>
           )}
 
-          {!listado ? (
+          {!listado && columnas ? (
+            <>
+              <p className="text-sm text-[#2B2F2A]">Indica qué es cada columna. Las que dejes en «No importar» se descartan.</p>
+              <label className="mt-3 flex items-center gap-2 text-xs font-semibold text-[#14362B]">
+                <input checked={columnas.conCabecera} className="size-4 accent-[#14362B]" onChange={(evento) => setColumnas({ ...columnas, conCabecera: evento.target.checked })} type="checkbox" />
+                La primera fila son los nombres de las columnas
+              </label>
+              <ul className="mt-3 space-y-2">
+                {columnas.campos.map((campoElegido, i) => (
+                  <li className="grid items-center gap-2 rounded-xl border border-[#D6D3D1]/70 bg-white p-2.5 sm:grid-cols-[1fr_14rem]" key={i}>
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-semibold text-[#111111]">{columnas.conCabecera ? columnas.primeraFila[i] || `Columna ${i + 1}` : `Columna ${i + 1}`}</p>
+                      <p className="truncate text-[11px] text-[#8C8A82]">Ejemplo: {(columnas.conCabecera ? columnas.segundaFila[i] : columnas.primeraFila[i]) || "(vacío)"}</p>
+                    </div>
+                    <select aria-label={`Destino de la columna ${i + 1}`} className={campo} onChange={(evento) => asignar(i, (evento.target.value || null) as Campo | null)} value={campoElegido ?? ""}>
+                      <option value="">No importar</option>
+                      {CAMPOS_ASIGNABLES.map(([id, etiqueta]) => (
+                        <option key={id} value={id}>
+                          {etiqueta}
+                        </option>
+                      ))}
+                    </select>
+                  </li>
+                ))}
+              </ul>
+              {!utilizable && <p className="mt-2 text-xs text-[#7A4E14]">Asigna al menos el título, la dirección o las coordenadas.</p>}
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button className={principal} disabled={!utilizable} onClick={() => previsualizar(texto, columnas)} type="button">
+                  Ver vista previa
+                </button>
+                <button className={secundario} onClick={() => setColumnas(null)} type="button">
+                  Volver al texto
+                </button>
+              </div>
+            </>
+          ) : !listado ? (
             <>
               <p className="text-sm text-[#2B2F2A]">
                 Pega una lista (una dirección por línea, o «Nombre; Dirección») o un CSV con cabeceras. Hasta {MAX_IMPORTACION} localizaciones por vez. Las direcciones sin coordenadas se buscan en OpenStreetMap.
@@ -262,6 +312,8 @@ export default function ImportarListado({
                   const repetida = punto && !guardando ? buscarDuplicados({ nombre: datos.nombre, direccion: datos.direccion, latitud: punto.latitud, longitud: punto.longitud }, catalogo)[0] : undefined;
                   const extras = [
                     datos.categoria,
+                    [datos.municipio, datos.distrito].filter(Boolean).join(" / "),
+                    datos.notas && `Notas: ${datos.notas.slice(0, 60)}`,
                     datos.contacto,
                     datos.telefono,
                     datos.email,
@@ -316,7 +368,7 @@ export default function ImportarListado({
               }}
               type="button"
             >
-              Volver al texto
+              {columnas ? "Volver a las columnas" : "Volver al texto"}
             </button>
             <button className={principal} disabled={guardando || pendientes > 0 || listas.length === 0} onClick={() => void guardar()} type="button">
               {guardando ? (

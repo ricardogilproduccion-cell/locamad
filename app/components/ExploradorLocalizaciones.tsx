@@ -129,6 +129,8 @@ import Lookbook, { type Diapositiva } from "./Lookbook";
 import { construirPresentacion } from "@/lib/presentacion-cliente";
 import { PERMISO_ESTADOS } from "@/lib/propiedad-permisos";
 import BarraPresupuesto from "./BarraPresupuesto";
+import ResumenEconomico from "./ResumenEconomico";
+import { usePresupuestoRemoto } from "./usePresupuestoRemoto";
 import { detectarZbedep } from "@/lib/zbedep";
 import ImportarListado, { type FilaLista } from "./ImportarListado";
 import { decodificarTexto, descargarArchivo, generarCsv, nombreDeArchivo } from "@/lib/csv";
@@ -685,6 +687,7 @@ function ExploradorInterno({
   const [modalPanelProyecto, setModalPanelProyecto] = useState(false);
   const [importandoListado, setImportandoListado] = useState(false);
   const [lookbookAbierto, setLookbookAbierto] = useState(false);
+  const [resumenAbierto, setResumenAbierto] = useState(false);
   const [exportando, setExportando] = useState(false);
   const [capturaRapida, setCapturaRapida] = useState(false);
   const { vista: vistaElegida, fijarVista } = useVistaPantalla();
@@ -1086,6 +1089,7 @@ function ExploradorInterno({
         return;
       }
       fusionarAlmacen(datos);
+      for (const [id, maximo] of Object.entries(datos.presupuestos ?? {})) presupuestoRemoto.fijar(id, maximo);
       setNotificacion("Respaldo restaurado y fusionado con tus datos.");
     } catch {
       setNotificacion("No se pudo leer el archivo: no es un JSON válido.");
@@ -1791,6 +1795,16 @@ function ExploradorInterno({
     [localizacionesCatalogo, proyectoActivoId],
   );
   const planActual = rutas[proyectoActivoId] ?? planVacio();
+  const idsProyectosServidor = useMemo(() => proyectosServidor.map((proyecto) => proyecto.id), [proyectosServidor]);
+  const avisarPresupuestoLocal = useCallback(() => avisar("No se pudo guardar el presupuesto en el proyecto: queda en este navegador.", "aviso"), [avisar]);
+  const presupuestoRemoto = usePresupuestoRemoto({
+    activo: almacenCargado && Boolean(usuario) && puedeGestionarReal,
+    alFallar: avisarPresupuestoLocal,
+    fijarValores: setPresupuestosPrevistos,
+    proyectoId: proyectoActivoId,
+    proyectosServidor: idsProyectosServidor,
+    valores: presupuestosPrevistos,
+  });
 
   // Al abrir la vista (y al volver a la pestaña) se traen las jornadas preparadas en otros dispositivos.
   useEffect(() => {
@@ -2305,14 +2319,17 @@ function ExploradorInterno({
     };
   };
 
-  /** Presupuesto máximo del proyecto activo (el mismo «previsto» del panel de Permisos y Presupuesto). */
-  const fijarPresupuesto = (valor: number | null) =>
-    setPresupuestosPrevistos((actuales) => {
-      const siguientes = { ...actuales };
-      if (valor === null) delete siguientes[proyectoActivoId];
-      else siguientes[proyectoActivoId] = valor;
-      return siguientes;
-    });
+  // Tarifas del proyecto activo (solo roles de gestión).
+  const compromisoActual =
+    puedeGestionarReal && !vistaCliente && proyectoActivoId !== "todos"
+      ? resumenCompromiso(
+          localizacionesCatalogo.filter((localizacion) => localizacion.asignaciones.some((asignacion) => asignacion.proyectoId === proyectoActivoId)).map(entradaPresupuesto),
+          gestionLocal,
+        )
+      : null;
+
+  /** Presupuesto objetivo del proyecto activo (el mismo «previsto» del panel de Permisos y Presupuesto). */
+  const fijarPresupuesto = (valor: number | null) => presupuestoRemoto.fijar(proyectoActivoId, valor);
 
   const elegirVista = (elegida: Parameters<typeof fijarVista>[0] | "lookbook") => {
     if (elegida !== "lookbook") return fijarVista(elegida);
@@ -2536,14 +2553,16 @@ function ExploradorInterno({
         : "border-[#D6D3D1]/70 bg-white text-[#4A4842] hover:border-[#14362B]/40"
     }`;
 
-  // Tabla operativa: las marcadas o, sin marcas, las que muestra el listado.
+  // Catálogo del proyecto activo (todas, sin importar los filtros) o, si hay marcadas, solo esas.
+  const delCatalogo = () =>
+    localizacionesCatalogo.filter((localizacion) => proyectoActivoId === "todos" || localizacion.asignaciones.some((asignacion) => asignacion.proyectoId === proyectoActivoId));
   const descargarCsv = () => {
     if (!puedeGestionarReal) return;
     const porId = new Map(localizacionesCatalogo.map((localizacion) => [localizacion.id, localizacion]));
     const seleccionadas = localizacionesSeleccionadas
       .map((id) => porId.get(id))
       .filter((localizacion): localizacion is Localizacion => Boolean(localizacion));
-    const origen = seleccionadas.length > 0 ? seleccionadas : filtradas;
+    const origen = seleccionadas.length > 0 ? seleccionadas : delCatalogo();
     if (origen.length === 0) {
       setNotificacion("No hay localizaciones para exportar.");
       return;
@@ -2687,7 +2706,7 @@ function ExploradorInterno({
         type="file"
       />
 
-      <header className={`relative ${menuBackup || radarAbierto || gestionProyectos ? "z-[1100]" : "z-30"} flex h-16 shrink-0 items-center gap-1.5 border-b border-[#D6D3D1]/70 bg-[#FBF9F6] px-3 sm:gap-3 sm:px-4 xl:gap-5 xl:px-6`}>
+      <header className={`relative ${menuBackup || radarAbierto || gestionProyectos || resumenAbierto ? "z-[1100]" : "z-30"} flex h-16 shrink-0 items-center gap-1.5 border-b border-[#D6D3D1]/70 bg-[#FBF9F6] px-3 sm:gap-3 sm:px-4 xl:gap-5 xl:px-6`}>
         {/* Izquierda: marca */}
         <div className="flex shrink-0 items-baseline gap-2.5">
           <p className="font-serif text-lg font-normal uppercase leading-none tracking-tight text-[#111111] sm:text-[22px]">LocaMAD</p>
@@ -2817,6 +2836,18 @@ function ExploradorInterno({
               </div>
             );
           })()}
+          {compromisoActual && (
+            <ResumenEconomico
+              abierto={resumenAbierto}
+              fijarAbierto={setResumenAbierto}
+              compromiso={compromisoActual}
+              guardadoEnProyecto={presupuestoRemoto.guardadoEnProyecto}
+              key={proyectoActivoId}
+              maximo={presupuestosPrevistos[proyectoActivoId] ?? null}
+              onCambiarMaximo={fijarPresupuesto}
+              onDetalle={() => setModalPanelProyecto(true)}
+            />
+          )}
           {puedeGestionar && !vistaCliente && proyectoActivoId !== "todos" && (
             <button
               aria-label={t("Copiar enlace cliente")}
@@ -2995,12 +3026,12 @@ function ExploradorInterno({
                           descargarCsv();
                         }}
                         role="menuitem"
-                        title={t(localizacionesSeleccionadas.length > 0 ? "Las localizaciones marcadas" : "Las localizaciones que muestra el listado")}
+                        title={t(localizacionesSeleccionadas.length > 0 ? "Las localizaciones marcadas" : "Todas las del proyecto activo")}
                         type="button"
                       >
-                        <FileSpreadsheet size={15} className="text-[#14362B]" /> {t("Exportar tabla (CSV)")}
+                        <FileSpreadsheet size={15} className="text-[#14362B]" /> {t("Exportar catálogo (CSV)")}
                         <span className="ml-auto font-mono text-[10px] text-[#8C8A82]">
-                          {localizacionesSeleccionadas.length > 0 ? localizacionesSeleccionadas.length : filtradas.length}
+                          {localizacionesSeleccionadas.length > 0 ? localizacionesSeleccionadas.length : delCatalogo().length}
                         </span>
                       </button>
                       {puedeGestionar && (
@@ -3590,16 +3621,12 @@ function ExploradorInterno({
             )}
           </div>
 
-          {/* Fuera de la cabecera fija: no le quita altura al listado. */}
-          {puedeGestionarReal && !vistaCliente && proyectoActivoId !== "todos" && (
-            <div className="shrink-0 px-4 pt-1 sm:px-5">
+          {/* En pantallas estrechas no cabe en la barra superior: va bajo los filtros, sin quitar altura al listado. */}
+          {compromisoActual && (
+            <div className="shrink-0 px-4 pt-3.5 sm:px-5 xl:hidden">
               <BarraPresupuesto
-                compromiso={resumenCompromiso(
-                  localizacionesCatalogo
-                    .filter((localizacion) => localizacion.asignaciones.some((asignacion) => asignacion.proyectoId === proyectoActivoId))
-                    .map(entradaPresupuesto),
-                  gestionLocal,
-                )}
+                compromiso={compromisoActual}
+                guardadoEnProyecto={presupuestoRemoto.guardadoEnProyecto}
                 key={proyectoActivoId}
                 maximo={presupuestosPrevistos[proyectoActivoId] ?? null}
                 onCambiarMaximo={fijarPresupuesto}
@@ -5055,6 +5082,7 @@ function ExploradorInterno({
                     <section className="scroll-mt-14" id="ficha-bloque-propiedad">
                       <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">{t("Propiedad, tarifas y permisos")}</h3>
                       <BloquePropiedadPermisos
+                        soloConsulta={!puedeGestionarReal}
                         direccion={localizacionActiva.direccion}
                         gestion={gestionLocal[localizacionActiva.id] ?? {}}
                         key={localizacionActiva.id}

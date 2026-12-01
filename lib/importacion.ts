@@ -24,7 +24,43 @@ export interface FilaImportada {
   estado: EstadoImportado;
 }
 
-type Campo = keyof Omit<FilaImportada, "latitud" | "longitud"> | "latitud" | "longitud" | "coordenadas";
+export type Campo = keyof FilaImportada | "coordenadas";
+
+/** Destinos entre los que se puede elegir al asignar columnas. */
+export const CAMPOS_ASIGNABLES: ReadonlyArray<readonly [Campo, string]> = [
+  ["nombre", "Título"],
+  ["categoria", "Categoría"],
+  ["direccion", "Dirección"],
+  ["municipio", "Municipio"],
+  ["distrito", "Distrito"],
+  ["notas", "Notas"],
+  ["latitud", "Latitud"],
+  ["longitud", "Longitud"],
+  ["coordenadas", "Coordenadas (lat, lng)"],
+  ["contacto", "Contacto"],
+  ["telefono", "Teléfono"],
+  ["email", "Correo"],
+  ["tarifaRodaje", "Tarifa de rodaje"],
+  ["tarifaMontaje", "Tarifa de montaje"],
+  ["potenciaKw", "Potencia (kW)"],
+  ["galiboM", "Gálibo (m)"],
+  ["estado", "Estado"],
+];
+
+export type Separador = ";" | "\t" | ",";
+
+/** Cómo leer un texto con varias columnas. */
+export interface Asignacion {
+  separador: Separador;
+  conCabecera: boolean;
+  /** Destino de cada columna; null = no se importa. */
+  campos: (Campo | null)[];
+}
+
+export interface Columnas extends Asignacion {
+  primeraFila: string[];
+  segundaFila: string[];
+}
 
 const ALIAS: Record<string, Campo> = {};
 const alias = (campo: Campo, ...nombres: string[]) => nombres.forEach((nombre) => (ALIAS[nombre] = campo));
@@ -108,40 +144,72 @@ function separadorConCabecera(texto: string) {
   return mejor?.separador ?? null;
 }
 
-export function interpretarListado(texto: string): Listado {
-  const separador = separadorConCabecera(texto);
+/**
+ * Columnas del texto para que se puedan asignar a mano, o null si es una lista de una sola columna. Sin cabeceras
+ * conocidas, en un texto pegado la coma se respeta como parte de la dirección; en un archivo puede separar columnas.
+ */
+export function analizarColumnas(texto: string, esArchivo = false): Columnas | null {
+  const conocidos = separadorConCabecera(texto);
+  if (conocidos) {
+    const [primera = [], segunda = []] = leerCsv(texto, conocidos);
+    if (primera.length < 2) return null;
+    return { separador: conocidos, conCabecera: true, campos: primera.map((celda) => ALIAS[normalizar(celda)] ?? null), primeraFila: primera, segundaFila: segunda };
+  }
+  for (const separador of esArchivo ? SEPARADORES : SEPARADORES.filter((s) => s !== ",")) {
+    const filas = leerCsv(texto, separador);
+    const anchos = filas.slice(0, 8).map((fila) => fila.length);
+    const columnas = Math.max(0, ...anchos);
+    // Una coma suelta en una dirección no convierte el archivo en una tabla: deben coincidir todas las filas.
+    const esTabla = columnas >= 2 && (separador === "," ? anchos.every((ancho) => ancho === columnas) : anchos.filter((ancho) => ancho >= 2).length * 2 >= anchos.length);
+    if (!esTabla) continue;
+    const campos: (Campo | null)[] = Array.from({ length: columnas }, (_, i) => (i === 0 ? "nombre" : i === 1 ? "direccion" : null));
+    return { separador, conCabecera: esArchivo && filas.length > 1, campos, primeraFila: filas[0] ?? [], segundaFila: filas[1] ?? [] };
+  }
+  return null;
+}
+
+function filaDesdeCeldas(celdas: readonly string[], campos: readonly (Campo | null)[]): FilaImportada {
+  const fila = filaVacia();
+  campos.forEach((campo, i) => {
+    const valor = (celdas[i] ?? "").trim();
+    if (!campo || !valor) return;
+    if (campo === "latitud") fila.latitud = coordenada(valor, 90);
+    else if (campo === "longitud") fila.longitud = coordenada(valor, 180);
+    else if (campo === "coordenadas") {
+      const partes = valor.match(/-?\d+(?:\.\d+)?/g);
+      if (partes && partes.length >= 2) [fila.latitud, fila.longitud] = [coordenada(partes[0], 90), coordenada(partes[1], 180)];
+    } else if (campo === "estado") fila.estado = estadoDe(valor);
+    else if (campo === "tarifaRodaje" || campo === "tarifaMontaje") fila[campo] ||= importeTexto(valor);
+    else if (campo === "potenciaKw" || campo === "galiboM") fila[campo] = positivo(valor);
+    else fila[campo] ||= valor.slice(0, campo === "notas" ? 1500 : 200);
+  });
+  return fila;
+}
+
+export function interpretarListado(texto: string, asignacion?: Asignacion): Listado {
+  const detectada = asignacion ?? analizarColumnas(texto);
   const reconocidas: string[] = [];
   const ignoradas: string[] = [];
   let filas: FilaImportada[];
 
-  if (separador) {
-    const [cabecera, ...resto] = leerCsv(texto, separador);
-    const campos = cabecera.map((celda) => {
-      const campo = ALIAS[normalizar(celda)];
-      (campo ? reconocidas : ignoradas).push(celda);
-      return campo;
-    });
-    filas = resto.map((celdas) => {
-      const fila = filaVacia();
-      campos.forEach((campo, i) => {
-        const valor = (celdas[i] ?? "").trim();
-        if (!campo || !valor) return;
-        if (campo === "latitud") fila.latitud = coordenada(valor, 90);
-        else if (campo === "longitud") fila.longitud = coordenada(valor, 180);
-        else if (campo === "coordenadas") {
-          const partes = valor.match(/-?\d+(?:\.\d+)?/g);
-          if (partes && partes.length >= 2) [fila.latitud, fila.longitud] = [coordenada(partes[0], 90), coordenada(partes[1], 180)];
-        } else if (campo === "estado") fila.estado = estadoDe(valor);
-        else if (campo === "tarifaRodaje" || campo === "tarifaMontaje") fila[campo] ||= importeTexto(valor);
-        else if (campo === "potenciaKw" || campo === "galiboM") fila[campo] = positivo(valor);
-        else fila[campo] ||= valor.slice(0, campo === "notas" ? 1500 : 200);
-      });
+  // Con una sola columna conocida («Dirección») no hay nada que asignar, pero la cabecera sigue contando.
+  const unica = detectada ? null : separadorConCabecera(texto);
+
+  if (detectada || unica) {
+    const separador = detectada?.separador ?? (unica as Separador);
+    const todas = leerCsv(texto, separador);
+    const conCabecera = detectada?.conCabecera ?? true;
+    const campos = detectada?.campos ?? (todas[0] ?? []).map((celda) => ALIAS[normalizar(celda)] ?? null);
+    if (conCabecera) todas[0]?.forEach((celda, i) => (campos[i] ? reconocidas : ignoradas).push(celda));
+    filas = todas.slice(conCabecera ? 1 : 0).map((celdas) => {
+      const fila = filaDesdeCeldas(celdas, campos);
+      // En un listado sin cabeceras, una línea con un solo dato sirve de título y de dirección.
+      if (!conCabecera && !fila.direccion && fila.latitud === null) fila.direccion = fila.nombre;
       return fila;
     });
   } else {
-    // Listado simple: «Nombre; Dirección» o una dirección por línea. La coma forma parte de la dirección.
-    const conTabulador = texto.includes("\t");
-    filas = leerCsv(texto, conTabulador ? "\t" : ";").map(([primero, segundo]) => ({ ...filaVacia(), nombre: primero.slice(0, 200), direccion: (segundo || primero).slice(0, 200) }));
+    // Lista de una columna: una dirección o un título por línea.
+    filas = leerCsv(texto, ";").map(([primero]) => ({ ...filaVacia(), nombre: primero.slice(0, 200), direccion: primero.slice(0, 200) }));
   }
 
   const utiles = filas

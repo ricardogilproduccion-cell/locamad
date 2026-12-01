@@ -908,6 +908,17 @@ export const DICCIONARIO_EN: Record<string, string> = {
   "Abrir Lookbook": "Open Lookbook",
   "Ver Lookbook": "View Lookbook",
 
+  // Presupuesto objetivo
+  "Total proyectado": "Projected total",
+  "Fijar presupuesto objetivo": "Set target budget",
+  "Objetivo": "Target",
+  "Presupuesto objetivo de localizaciones (€)": "Location target budget (€)",
+  "El total proyectado supera el objetivo.": "The projected total exceeds the target.",
+  "Objetivo guardado en el proyecto.": "Target saved in the project.",
+  "Objetivo guardado solo en este navegador.": "Target saved in this browser only.",
+  "Exportar catálogo (CSV)": "Export catalogue (CSV)",
+  "Todas las del proyecto activo": "Every location in the active project",
+
   // Sun Track
   "Orientación y Luz Solar": "Orientation & Sunlight",
   "Sun Track · Madrid, hoy": "Sun Track · Madrid, today",

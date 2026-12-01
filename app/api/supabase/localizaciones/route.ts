@@ -4,13 +4,15 @@ import { puedeGestionarLocalizaciones } from "@/lib/roles";
 import { clienteServicio } from "@/lib/supabase-servidor";
 import { TABLA_LOCALIZACIONES } from "@/lib/supabase";
 import { validarFila, type FilaLocation } from "@/lib/supabase-mapeo";
+import { conservarEconomia, sinEconomia } from "@/lib/economia";
 
 const MAX_FILAS = 25;
 const MAX_BYTES = 1_000_000;
 
 /** Lee el catálogo de Supabase para usuarios con sesión (la clave anónima no tiene permiso de lectura). */
 export async function GET() {
-  if (!(await getServerSession(authOptions))) return Response.json({ error: "Inicia sesión para consultar el catálogo." }, { status: 401 });
+  const sesion = await getServerSession(authOptions);
+  if (!sesion) return Response.json({ error: "Inicia sesión para consultar el catálogo." }, { status: 401 });
   const supabase = clienteServicio();
   if (!supabase) return Response.json({ error: "Falta la clave de servicio de Supabase en el servidor." }, { status: 503 });
   const { data, error } = await supabase.from(TABLA_LOCALIZACIONES).select("*").limit(1000);
@@ -18,7 +20,9 @@ export async function GET() {
     console.error("Supabase: no se pudo leer el catálogo.", error.code, error.message);
     return Response.json({ error: `${error.code}: ${error.message}` }, { status: 502 });
   }
-  return Response.json({ filas: data ?? [] }, { headers: { "Cache-Control": "no-store" } });
+  // Tarifas y condiciones solo salen hacia Producción y Localizaciones.
+  const filas = puedeGestionarLocalizaciones(sesion.user.rol) ? (data ?? []) : (data ?? []).map(sinEconomia);
+  return Response.json({ filas }, { headers: { "Cache-Control": "no-store" } });
 }
 
 /** Escribe (upsert) localizaciones en Supabase con la clave de servicio, solo para roles de gestión. */
@@ -52,7 +56,15 @@ export async function POST(request: Request) {
     return Response.json({ error: "Alguna localización no es válida." }, { status: 400 });
   }
 
-  const { error } = await supabase.from(TABLA_LOCALIZACIONES).upsert(filas, { onConflict: "id" });
+  // Sin leer lo guardado no se escribe: podrían perderse tarifas.
+  const { data: guardadas, error: errorLectura } = await supabase.from(TABLA_LOCALIZACIONES).select("id,extra").in("id", filas.map((fila) => fila.id));
+  if (errorLectura) {
+    console.error("Supabase: no se pudo leer antes de guardar.", errorLectura.code, errorLectura.message);
+    return Response.json({ error: "No se pudo guardar en Supabase." }, { status: 502 });
+  }
+  const completas = filas.map((fila) => conservarEconomia(fila, guardadas?.find((guardada) => guardada.id === fila.id)));
+
+  const { error } = await supabase.from(TABLA_LOCALIZACIONES).upsert(completas, { onConflict: "id" });
   if (error) {
     console.error("Supabase: no se pudo guardar el catálogo.", error.code, error.message);
     // 42703 / PGRST204: falta una columna en la tabla (esquema desactualizado). Ver supabase_schema_update.sql.

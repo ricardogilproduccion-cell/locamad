@@ -15,9 +15,11 @@ export default function BarraPresupuesto({
   maximo,
   onCambiarMaximo,
   onDetalle,
+  guardadoEnProyecto,
 }: {
   compromiso: Compromiso;
   maximo: number | null;
+  guardadoEnProyecto: boolean;
   onCambiarMaximo: (valor: number | null) => void;
   onDetalle: () => void;
 }) {
@@ -38,7 +40,7 @@ export default function BarraPresupuesto({
   };
 
   return (
-    <section aria-label={t("Presupuesto de localizaciones")} className="mt-2.5 rounded-xl border border-[#D6D3D1]/70 bg-white px-3.5 py-2.5">
+    <section aria-label={t("Presupuesto de localizaciones")} className="rounded-xl border border-[#D6D3D1]/70 bg-white px-3.5 py-2.5">
       <div className="flex flex-wrap items-end gap-x-5 gap-y-1.5">
         <p data-comprometido>
           <span className={`block ${rotulo}`}>
@@ -52,10 +54,14 @@ export default function BarraPresupuesto({
           </span>
           <span className={`${cifra} text-[#6B6962]`}>{euros(negociacion)}</span>
         </p>
+        <p data-total>
+          <span className={`block ${rotulo}`}>{t("Total proyectado")}</span>
+          <span className={cifra}>{euros(compromiso.total)}</span>
+        </p>
         <div className="ml-auto flex items-center gap-3 text-[11px] font-semibold text-[#14362B]">
           {!editando && (
             <button className="underline underline-offset-2" onClick={() => setEditando(true)} type="button">
-              {maximo === null ? t("Fijar presupuesto máximo") : `${t("Máximo")} ${euros(maximo)}`}
+              {maximo === null ? t("Fijar presupuesto objetivo") : `${t("Objetivo")} ${euros(maximo)}`}
             </button>
           )}
           <button className="underline underline-offset-2" onClick={onDetalle} type="button">
@@ -67,7 +73,7 @@ export default function BarraPresupuesto({
       {editando && (
         <form className="mt-2 flex flex-wrap items-end gap-2" onSubmit={guardar}>
           <label className={`flex flex-col gap-1 ${rotulo}`}>
-            {t("Presupuesto máximo de localizaciones (€)")}
+            {t("Presupuesto objetivo de localizaciones (€)")}
             <input
               autoFocus
               className="h-8 w-44 rounded-md border border-[#D6D3D1]/70 bg-white px-2 text-sm font-normal text-[#111111] outline-none focus:border-[#14362B]"
@@ -102,7 +108,7 @@ export default function BarraPresupuesto({
               {excedido ? `${t("Excedido en")} ${euros(-margen)}` : `${t("Margen disponible")} ${euros(margen)}`}
             </span>
           </p>
-          {!excedido && negociacion > margen && <p className="text-[11px] text-[#7A4E14]">{t("Si se cierra todo lo que está en negociación, se supera el máximo.")}</p>}
+          {!excedido && negociacion > margen && <p className="text-[11px] text-[#7A4E14]">{t("El total proyectado supera el objetivo.")}</p>}
         </div>
       )}
 
@@ -110,6 +116,7 @@ export default function BarraPresupuesto({
         {t("Tarifas por jornadas registradas, sin tasas municipales.")}
         {compromiso.sinTarifa > 0 && ` ${compromiso.sinTarifa} ${t("sin tarifa.")}`}
         {compromiso.porHoraOBloque > 0 && ` ${compromiso.porHoraOBloque} ${t("con tarifa por hora o bloque, sin sumar.")}`}
+        {maximo !== null && ` ${t(guardadoEnProyecto ? "Objetivo guardado en el proyecto." : "Objetivo guardado solo en este navegador.")}`}
       </p>
     </section>
   );
