@@ -71,7 +71,7 @@ import { permisoEstadoValido, emailPrincipal, telefonoPrincipal } from "@/lib/pr
 import BloqueEntorno, { AccesosCampo, AvisosEntorno, useReferenciaCatastral } from "./EntornoRodaje";
 import { diagnosticoEntorno, leerReferencias, type PuntoReferencia } from "@/lib/entorno-rodaje";
 import { datosDesdeFila, esFotoDataUrl, esFotoSincronizable, localizacionAFila, localizacionDesdeFila, type FilaLocation } from "@/lib/supabase-mapeo";
-import SunTrack, { SunTrackImpresion } from "./SunTrack";
+import { SunTrackImpresion } from "./SunTrack";
 import SetPlotter, { SetPlotterImpresion } from "./SetPlotter";
 import VentanaMeteo from "./VentanaMeteo";
 import PanelControlProyecto, { FechaPrevistaRodaje } from "./PanelControlProyecto";
@@ -90,7 +90,6 @@ import {
   Calculator,
   CalendarClock,
   ChevronDown,
-  Compass,
   Crosshair,
   Download,
   FolderOpen,
@@ -135,10 +134,11 @@ import {
   Zap,
 } from "lucide-react";
 import ModalProyectoLocal from "./ModalProyectoLocal";
-import PanelLuzSol, { type ConoSolar } from "./PanelLuzSol";
+import EstudioSolar, { type ConoSolar } from "./EstudioSolar";
+import EstudioFotografico from "./EstudioFotografico";
+import { anotacionesPublicas, conAnotaciones, leerAnotaciones, migrarAnotaciones, podarAnotaciones, type Anotacion } from "@/lib/anotaciones";
 import PaletaComandos, { type AccionPaleta } from "./PaletaComandos";
 import RadarLuz, { type PuntoRadar } from "./RadarLuz";
-import CapsulaLuzSolar from "./CapsulaLuzSolar";
 import PlanJornada from "./PlanJornada";
 import Lookbook, { type Diapositiva } from "./Lookbook";
 import { construirPresentacion } from "@/lib/presentacion-cliente";
@@ -179,7 +179,7 @@ import GaleriaFotosLocalizacion from "./GaleriaFotosLocalizacion";
 import GestorFotos from "./GestorFotos";
 import TableroEstados from "./TableroEstados";
 import VisorFotos from "./VisorFotos";
-import { migrarPies, pieDe, podarPies, type PiesFoto } from "@/lib/pies-foto";
+import { migrarPies, podarPies, type PiesFoto } from "@/lib/pies-foto";
 import MapaLocalizacionesCliente from "./MapaLocalizacionesCliente";
 import CalculadoraLogistica, { categoriaFiscalPorDistrito } from "./CalculadoraLogistica";
 import DocumentacionOperativa, { type PestanaDocumento } from "./DocumentacionOperativa";
@@ -332,13 +332,12 @@ const estadoLabel: Record<string, string> = {
 // Máximo de localizaciones filtradas que viajan en el enlace de presentación.
 const MAX_EN_ENLACE = 60;
 
-type PestanaFicha = "resumen" | "luz" | "logistica" | "galeria";
+type PestanaFicha = "visual" | "logistica" | "equipo";
 
 const PESTANAS_FICHA: ReadonlyArray<readonly [PestanaFicha, string]> = [
-  ["resumen", "Resumen"],
-  ["luz", "Luz y Sol"],
-  ["logistica", "Logística y Permisos"],
-  ["galeria", "Galería"],
+  ["visual", "Visual y Luz"],
+  ["logistica", "Logística y Madrid"],
+  ["equipo", "Permisos y Equipo"],
 ];
 
 interface AlmacenLocal {
@@ -655,7 +654,7 @@ function ExploradorInterno({
   const [estadosLocales, setEstadosLocales] = useState<Record<string, string>>({});
   const [menuEstadoId, setMenuEstadoId] = useState<string | null>(null);
   // Pestaña visible de la ficha lateral (vuelve a "Técnica y Logística" al cambiar de localización).
-  const [pestanaFicha, setPestanaFicha] = useState<{ id: string; pestana: PestanaFicha }>({ id: "", pestana: "resumen" });
+  const [pestanaFicha, setPestanaFicha] = useState<{ id: string; pestana: PestanaFicha }>({ id: "", pestana: "visual" });
   // Subida rápida de foto de portada (se guarda en este navegador, como el resto de ediciones locales).
   const inputFotoRapidaRef = useRef<HTMLInputElement | null>(null);
   const fotoRapidaDestinoRef = useRef<string | null>(null);
@@ -929,11 +928,20 @@ function ExploradorInterno({
   const sustituirFotosSubidas = (id: string, urls: string[]) => {
     const localizacion = localizacionesCatalogo.find((item) => item.id === id);
     if (!localizacion) return;
-    setGestionLocal((actuales) =>
-      actuales[id]?.piesFoto
-        ? { ...actuales, [id]: { ...actuales[id], piesFoto: migrarPies(actuales[id]?.piesFoto, localizacion.fotos.filter(esFotoSincronizable), urls) } }
-        : actuales,
-    );
+    const antes = localizacion.fotos.filter(esFotoSincronizable);
+    // Los pies y las notas sobre plano acompañan a la foto a su nueva dirección.
+    setGestionLocal((actuales) => {
+      const gestion = actuales[id];
+      if (!gestion?.piesFoto && !gestion?.anotaciones) return actuales;
+      return {
+        ...actuales,
+        [id]: {
+          ...gestion,
+          ...(gestion.piesFoto ? { piesFoto: migrarPies(gestion.piesFoto, antes, urls) } : {}),
+          ...(gestion.anotaciones ? { anotaciones: migrarAnotaciones(leerAnotaciones(gestion.anotaciones), antes, urls) } : {}),
+        },
+      };
+    });
     setEdicionesLocales((actuales) => {
       const actuales_fotos = actuales[id]?.fotos ?? localizacion.fotos;
       return { ...actuales, [id]: { ...actuales[id], fotos: [...urls, ...actuales_fotos.filter((foto) => !esFotoSincronizable(foto))] } };
@@ -2718,8 +2726,16 @@ function ExploradorInterno({
     }
   };
 
+  const verSolEnMapa = (cono: ConoSolar) => {
+    setConoSolar(cono);
+    setLocalizacionActivaId(null);
+    setVistaMovil("mapa");
+    if (vista !== "dividida" && vista !== "mapa") fijarVista("dividida");
+    enfocarLocalizacion(cono.id);
+  };
+
   const pestanaFichaActual: PestanaFicha =
-    localizacionActiva && pestanaFicha.id === localizacionActiva.id ? pestanaFicha.pestana : "resumen";
+    localizacionActiva && pestanaFicha.id === localizacionActiva.id ? pestanaFicha.pestana : "visual";
 
   // Fotos de la galería: se guardan en el mismo array de fotos de la ficha (localStorage + Supabase si es https).
   const fotosRealesDe = (id: string) =>
@@ -2730,11 +2746,20 @@ function ExploradorInterno({
     // La tarjeta vuelve a enseñar la portada.
     setMiniaturaCard((actuales) => ({ ...actuales, [id]: 0 }));
   };
+  const anotacionesDeFicha = (id: string) => {
+    const todas = leerAnotaciones(gestionLocal[id]?.anotaciones);
+    // El servidor ya no envía las internas a quien solo consulta; aquí se vuelven a filtrar.
+    return ocultarInterno ? anotacionesPublicas(todas) : todas;
+  };
+  const guardarAnotaciones = (id: string, foto: string, lista: Anotacion[]) =>
+    setGestionLocal((actual) => ({ ...actual, [id]: { ...actual[id], anotaciones: conAnotaciones(leerAnotaciones(actual[id]?.anotaciones), foto, lista) } }));
+  const fotosDeFicha = localizacionActiva ? localizacionActiva.fotos.filter((foto) => !esPlaceholder(foto)) : [];
   const guardarGaleria = (id: string, fotos: string[], pies: PiesFoto) => {
     const antes = fotosRealesDe(id);
     // Escribir un pie no cambia las fotos: no se reescribe la lista en cada pulsación.
     if (fotos.join("\n") !== antes.join("\n")) fijarFotosLocalizacion(id, fotos);
-    actualizarGestion(id, { piesFoto: podarPies(pies, fotos) });
+    const notasFoto = gestionLocal[id]?.anotaciones;
+    actualizarGestion(id, { piesFoto: podarPies(pies, fotos), ...(notasFoto ? { anotaciones: podarAnotaciones(leerAnotaciones(notasFoto), fotos) } : {}) });
   };
   const incorporarFoto = (id: string, foto: string, aviso: string) => {
     const reales = fotosRealesDe(id);
@@ -2758,7 +2783,7 @@ function ExploradorInterno({
       setNotificacion("No se pudo procesar la imagen pegada.");
     }
   };
-  usePegarImagen(Boolean(localizacionActiva) && pestanaFichaActual === "galeria" && puedeGestionar, {
+  usePegarImagen(Boolean(localizacionActiva) && pestanaFichaActual === "visual" && puedeGestionar, {
     onArchivo: (archivo) => {
       if (localizacionActiva) void añadirFotoPegada(localizacionActiva.id, archivo);
     },
@@ -4329,6 +4354,11 @@ function ExploradorInterno({
             <span className="text-xs font-semibold">{filtradas.length} localizaciones</span>
             <span className="mx-1 h-3 border-l border-[#dfe2db]" />
             <span className="text-[10px] text-[#747b72]">Madrid</span>
+            {conoSolar && !localizacionActivaId && (
+              <button className="ml-1 border-l border-[#dfe2db] pl-2 text-[11px] font-semibold text-[#8a6410]" onClick={() => setConoSolar(null)} type="button">
+                {t("Sol")} {conoSolar.hora} · {t("Quitar")}
+              </button>
+            )}
           </div>
           {vista === "mapa" && (
             <div className="absolute left-[14rem] top-4 z-[400] hidden md:block sm:left-[16rem] sm:top-6">
@@ -4374,17 +4404,17 @@ function ExploradorInterno({
               onSelect={seleccionarLocalizacion}
               onPinSelect={seleccionarPinMapa}
               rutaIds={rutaMapa}
-              solarCone={conoSolar && conoSolar.id === localizacionActivaId ? conoSolar : null}
+              solarCone={conoSolar && (!localizacionActivaId || conoSolar.id === localizacionActivaId) ? conoSolar : null}
             />
           </div>
         </section>
       </main>
 
-      {/* Ficha técnica: panel lateral deslizable (slide-over) en escritorio / bottom sheet en móvil */}
+      {/* Ficha de localización: estudio fotográfico a la izquierda y pestañas técnico-artísticas a la derecha. */}
       {localizacionActiva && (
-        <div className="locamad-detail-overlay fixed inset-x-0 top-0 bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] z-[1000] flex items-end justify-center bg-[#0E1A15]/35 backdrop-blur-[2px] transition-all duration-200 md:pointer-events-none md:inset-y-0 md:left-auto md:right-0 md:items-stretch md:justify-end md:bg-transparent md:backdrop-blur-none" role="presentation">
+        <div className="locamad-detail-overlay fixed inset-x-0 top-0 bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] z-[1000] flex bg-[#0E1A15]/55 backdrop-blur-[2px] md:inset-0 md:p-3" role="presentation">
           <button
-            className="locamad-no-print absolute inset-0 size-full cursor-default md:hidden"
+            className="locamad-no-print absolute inset-0 hidden size-full cursor-default md:block"
             aria-label={t("Cerrar ficha")}
             onClick={() => setLocalizacionActivaId(null)}
             tabIndex={-1}
@@ -4393,18 +4423,47 @@ function ExploradorInterno({
           <aside
             aria-labelledby="ficha-titulo"
             aria-modal="true"
-            className="locamad-detail-panel relative z-10 md:pointer-events-auto flex h-[90%] max-h-full w-full flex-col overflow-y-auto overscroll-contain rounded-t-3xl bg-white transition-all duration-200 ease-out shadow-[0_0_32px_-16px_rgba(17,17,17,0.35)] md:h-full md:max-w-2xl md:rounded-l-3xl md:rounded-tr-none"
+            className="locamad-detail-panel es-ficha relative z-10 flex size-full min-h-0 flex-col overflow-y-auto overscroll-contain bg-white shadow-xl md:rounded-2xl lg:grid lg:grid-cols-[minmax(0,1.35fr)_minmax(420px,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden"
             role="dialog"
           >
             <button
               aria-label={t("Cerrar ficha")}
-              className="locamad-no-print flex w-full shrink-0 items-center justify-center pb-1 pt-2.5 md:hidden"
+              className="locamad-no-print fixed right-3 top-3 z-30 grid size-9 place-items-center rounded-full bg-[#0E1A15]/70 text-white md:right-6 md:top-6 lg:hidden"
               onClick={() => setLocalizacionActivaId(null)}
               type="button"
             >
-              <span className="h-1.5 w-12 rounded-full bg-[#DAD7CF]" />
+              <X size={18} />
             </button>
-
+            <div className="es-columna-foto shrink-0">
+              <EstudioFotografico
+                acciones={
+                  puedeGestionar && fotosDeFicha.length > 0 ? (
+                    <button disabled={subiendoFotoId === localizacionActiva.id} onClick={() => abrirSubidaFoto(localizacionActiva.id)} type="button">
+                      {subiendoFotoId === localizacionActiva.id ? <LoaderCircle className="animate-spin" size={13} /> : <ImagePlus size={13} />}
+                      {t("Cambiar portada")}
+                    </button>
+                  ) : null
+                }
+                anotaciones={anotacionesDeFicha(localizacionActiva.id)}
+                fotos={fotosDeFicha}
+                key={localizacionActiva.id}
+                onAmpliar={(indice) => setVisor({ id: localizacionActiva.id, indice })}
+                onAnotar={puedeGestionar ? (foto, lista) => guardarAnotaciones(localizacionActiva.id, foto, lista) : undefined}
+                pies={piesDe(localizacionActiva.id)}
+                titulo={localizacionActiva.nombre}
+                vacio={
+                  <>
+                    <p>{localizacionActiva.tipoEspacio} · {t("Pendiente de foto")}</p>
+                    {puedeGestionar && (
+                      <button className="es-boton-principal" onClick={() => abrirSubidaFoto(localizacionActiva.id)} type="button">
+                        <ImagePlus size={14} /> {t("Añadir fotografía")}
+                      </button>
+                    )}
+                  </>
+                }
+              />
+            </div>
+            <div className="es-columna-info min-w-0 shrink-0 bg-white lg:min-h-0 lg:shrink lg:overflow-y-auto lg:overscroll-contain">
             {/* Página de monografía: número de archivo, título grande y panorámica */}
             <div className="shrink-0 bg-white px-5 pb-6 pt-3 sm:px-9 sm:pt-6 print:bg-white">
               <div className="flex items-start justify-between gap-3">
@@ -4442,7 +4501,7 @@ function ExploradorInterno({
                 </div>
               </div>
 
-              <h2 className="mt-6 font-serif text-4xl font-normal leading-[1.04] tracking-tight text-[#111111] sm:text-5xl" id="ficha-titulo">
+              <h2 className="mt-6 font-serif text-3xl font-normal leading-[1.06] tracking-tight text-[#111111] sm:text-4xl" id="ficha-titulo">
                 {localizacionActiva.nombre}
               </h2>
               <button
@@ -4472,25 +4531,6 @@ function ExploradorInterno({
                 <AccesosCampo lugar={localizacionActiva} onCopiado={setNotificacion} parcela={catastro.parcela} />
               )}
 
-              {(() => {
-                const heroFoto = localizacionActiva.fotos.find((foto) => !esPlaceholder(foto));
-                return heroFoto ? (
-                  <figure className="mt-6">
-                    <button
-                      aria-label={t("Ampliar fotografía de portada")}
-                      className="block aspect-[21/9] w-full cursor-zoom-in overflow-hidden rounded-sm bg-[#EDECE8]"
-                      onClick={() => setVisor({ id: localizacionActiva.id, indice: 0 })}
-                      type="button"
-                    >
-                      <ImagenSegura alt={`${localizacionActiva.nombre}`} className="size-full object-cover" src={heroFoto} />
-                    </button>
-                    {piesDe(localizacionActiva.id) && pieDe(piesDe(localizacionActiva.id), heroFoto) && (
-                      <figcaption className="mt-1.5 font-serif text-xs italic text-[#6B6962]">{pieDe(piesDe(localizacionActiva.id), heroFoto)}</figcaption>
-                    )}
-                  </figure>
-                ) : null;
-              })()}
-
               <div className={ocultarInterno ? "hidden" : "locamad-no-print mt-5 flex flex-wrap items-center gap-2"}>
                 {ocultarInterno ? null : puedeGestionarReal ? (
                   <label className="relative inline-flex">
@@ -4518,7 +4558,7 @@ function ExploradorInterno({
             </div>
 
             {/* Acciones principales */}
-            <div className="locamad-no-print flex shrink-0 gap-1.5 overflow-x-auto border-b border-[#D6D3D1]/50 bg-white px-5 py-3 sm:px-7">
+            <div className="locamad-no-print flex shrink-0 flex-wrap gap-1.5 border-b border-[#D6D3D1]/50 bg-white px-5 py-3 sm:px-7">
               {puedeGestionar && (
                 <button
                   className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[#14362B] px-4 text-xs font-semibold text-white shadow-sm transition-all duration-200 hover:bg-[#0E271F]"
@@ -4541,7 +4581,7 @@ function ExploradorInterno({
                 <button
                   className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#14362B]/20 bg-white px-3.5 text-xs font-semibold text-[#14362B] transition-all duration-200 hover:bg-[#F4F1EA]"
                   onClick={() => {
-                    setPestanaFicha({ id: localizacionActiva.id, pestana: "resumen" });
+                    setPestanaFicha({ id: localizacionActiva.id, pestana: "equipo" });
                     window.setTimeout(() => document.getElementById("ficha-bloque-propiedad")?.scrollIntoView({ block: "start" }), 80);
                   }}
                   type="button"
@@ -4570,14 +4610,9 @@ function ExploradorInterno({
               ))}
             </div>
 
-            {/* Estado y avisos de la localización (la galería vive en su pestaña) */}
+            {/* Estado y avisos de la localización (la galería es la columna izquierda) */}
             <div className="shrink-0 px-5 pt-5 sm:px-7">
               <div className="flex flex-wrap gap-1.5">
-                {!ocultarInterno && (
-                  <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${colorEstadoLocalizacion(estadoActual(localizacionActiva))}`}>
-                    {t(estadoLabel[estadoActual(localizacionActiva)] ?? estadoActual(localizacionActiva))}
-                  </span>
-                )}
                 <AvisosEntorno diagnostico={diagnosticoEntorno(localizacionActiva, gestionLocal[localizacionActiva.id]?.parquePatrimonio)} soloAlertas />
                 {localizacionActiva.esZbe && <span className="rounded-full border border-[#E8DDB5] bg-[#FAF6E6] px-2.5 py-1 text-[10px] font-bold text-[#826A2C]">{t("ZBE Madrid")}</span>}
                 {!ocultarInterno && permisoEstadoValido(gestionLocal[localizacionActiva.id]?.permisoEstado) && (
@@ -4592,7 +4627,7 @@ function ExploradorInterno({
                   <button
                     aria-controls={`ficha-panel-${id}`}
                     aria-selected={pestanaFichaActual === id}
-                    className={`relative h-11 shrink-0 whitespace-nowrap px-3 font-mono text-[10px] uppercase tracking-[0.12em] transition-colors duration-200 ${
+                    className={`relative h-11 shrink-0 grow whitespace-nowrap px-1 font-mono text-[10px] uppercase tracking-[0.03em] transition-colors duration-200 sm:grow-0 sm:px-3 sm:tracking-[0.12em] ${
                       pestanaFichaActual === id ? "text-[#111111]" : "text-stone-500 hover:text-[#111111]"
                     }`}
                     id={`ficha-tab-${id}`}
@@ -4611,37 +4646,124 @@ function ExploradorInterno({
               </div>
 
               <div
-                aria-labelledby="ficha-tab-galeria"
-                className={`${pestanaFichaActual === "galeria" ? "block locamad-tab-panel" : "hidden"} space-y-4 pt-5 print:block`}
-                id="ficha-panel-galeria"
+                aria-labelledby="ficha-tab-visual"
+                className={`${pestanaFichaActual === "visual" ? "block locamad-tab-panel" : "hidden"} space-y-5 pt-5 print:block`}
+                id="ficha-panel-visual"
                 role="tabpanel"
               >
-              {(() => {
-                const fotosReales = localizacionActiva.fotos.filter((foto) => !esPlaceholder(foto));
-                return (
-                  <div className="relative">
-                    <CarruselFotos
-                      categoria={localizacionActiva.tipoEspacio}
-                      fotos={fotosReales}
-                      key={`${localizacionActiva.id}-${fotosReales.length}`}
-                      nombre={localizacionActiva.nombre}
-                      onAmpliar={(indice) => setVisor({ id: localizacionActiva.id, indice })}
-                      onAñadirFoto={puedeGestionar ? () => abrirSubidaFoto(localizacionActiva.id) : undefined}
+                {gestionLocal[localizacionActiva.id]?.notaArte?.trim() && (
+                  <section className="border-l-2 border-[#A0784A] pl-4">
+                    <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">{t("Dirección y arte")}</h3>
+                    <p className="mt-1.5 whitespace-pre-wrap font-serif text-base italic leading-7 text-[#111111]">{gestionLocal[localizacionActiva.id]?.notaArte}</p>
+                  </section>
+                )}
+
+                <EstudioSolar
+                  estimada={orientacionDe(localizacionActiva).estimada}
+                  fechaPrevista={gestionLocal[localizacionActiva.id]?.fechaRodaje}
+                  horaPrevista={gestionLocal[localizacionActiva.id]?.horaLuz}
+                  key={localizacionActiva.id}
+                  latitud={localizacionActiva.latitud}
+                  longitud={localizacionActiva.longitud}
+                  nombre={localizacionActiva.nombre}
+                  onAnadirANotas={
+                    ocultarInterno
+                      ? undefined
+                      : (texto) => {
+                          setAnexoNota({ id: localizacionActiva.id, n: Date.now(), texto });
+                          setNotificacion("Datos de luz añadidos a las notas de scouting.");
+                        }
+                  }
+                  onGuardarPrevision={
+                    puedeGestionar
+                      ? (fecha, hora) => {
+                          actualizarGestion(localizacionActiva.id, { fechaRodaje: fecha, horaLuz: hora });
+                          setNotificacion("Previsión de rodaje guardada.");
+                        }
+                      : undefined
+                  }
+                  onOrientacion={puedeGestionar ? (orientacionFachada) => actualizarGestion(localizacionActiva.id, { orientacionFachada }) : undefined}
+                  onVerEnMapa={(azimut, elevacion, hora) => verSolEnMapa({ id: localizacionActiva.id, azimut, elevacion, hora })}
+                  orientacion={orientacionDe(localizacionActiva).id}
+                />
+
+                <section className="border-t border-[#D6D3D1]/50 pt-5">
+                  <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">{t("Luz y sonido")}</h3>
+                  <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3">
+                    <Detail icon={<Sun size={14} />} label={t("Orientación solar")} value={localizacionActiva.orientacionLuz} />
+                    <Detail icon={<Volume2 size={14} />} label={t("Nivel de ruido")} value={localizacionActiva.nivelRuidoDb != null ? `${localizacionActiva.nivelRuidoDb} dB` : null} />
+                  </dl>
+                  <div className="locamad-no-print mt-3 flex flex-wrap gap-2">
+                    <a
+                      className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#D6D3D1]/70 bg-white px-3 text-[11px] font-semibold text-[#14362B] hover:bg-[#f5f6f3]"
+                      href={`https://www.sunsurveyor.com/?latitude=${localizacionActiva.latitud}&longitude=${localizacionActiva.longitud}`}
+                      rel="noreferrer"
+                      target="_blank"
+                    >
+                      <ExternalLink size={12} /> Sun Surveyor
+                    </a>
+                    <a
+                      className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#D6D3D1]/70 bg-white px-3 text-[11px] font-semibold text-[#14362B] hover:bg-[#f5f6f3]"
+                      href={`https://app.photoephemeris.com/?ll=${localizacionActiva.latitud},${localizacionActiva.longitud}`}
+                      rel="noreferrer"
+                      target="_blank"
+                    >
+                      <ExternalLink size={12} /> Calcular luz solar
+                    </a>
+                    <a
+                      className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#D6D3D1]/70 bg-white px-3 text-[11px] font-semibold text-[#14362B] hover:bg-[#f5f6f3]"
+                      href={`https://www.google.com/maps/@?api=1&map_action=map&center=${localizacionActiva.latitud},${localizacionActiva.longitud}&zoom=19&basemap=satellite&tilt=45`}
+                      rel="noreferrer"
+                      target="_blank"
+                    >
+                      <ExternalLink size={12} /> Google Maps 3D
+                    </a>
+                    <EnlacesMapa
+                      claseCatastro="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#D6D3D1]/70 bg-white px-3 text-[11px] font-semibold text-[#747b72] hover:bg-[#f5f6f3]"
+                      claseEnlace="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#D6D3D1]/70 bg-white px-3 text-[11px] font-semibold text-[#14362B] hover:bg-[#f5f6f3]"
+                      lugar={localizacionActiva}
+                      onCatastro={() => setNotificacion("Coordenadas copiadas: pégalas en el buscador del visor del Catastro.")}
                     />
-                    {puedeGestionar && fotosReales.length > 0 && (
-                      <button
-                        className="locamad-no-print absolute right-3 top-3 flex h-8 items-center gap-1.5 rounded-full bg-white/95 px-3 text-[11px] font-semibold text-[#14362B] shadow-md backdrop-blur-sm transition-transform hover:scale-[1.03] disabled:cursor-wait"
-                        disabled={subiendoFotoId === localizacionActiva.id}
-                        onClick={() => abrirSubidaFoto(localizacionActiva.id)}
-                        type="button"
-                      >
-                        {subiendoFotoId === localizacionActiva.id ? <LoaderCircle className="animate-spin" size={13} /> : <ImagePlus size={13} />}
-                        {t("Cambiar portada")}
-                      </button>
-                    )}
                   </div>
-                );
-              })()}
+                </section>
+
+                <section className="border-t border-[#D6D3D1]/50 pt-5">
+                  <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">
+                    {t("Evaluación rápida de rodaje")}
+                  </h3>
+                  <div className="mt-3 space-y-3">
+                    <SemaforoSelector
+                      etiqueta="Sonido directo"
+                      onChange={(valor) => actualizarGestion(localizacionActiva.id, { sonido: valor })}
+                      opciones={OPCIONES_SONIDO}
+                      valor={gestionLocal[localizacionActiva.id]?.sonido ?? ""}
+                    />
+                    <SemaforoSelector
+                      etiqueta="Ambientación de época"
+                      onChange={(valor) => actualizarGestion(localizacionActiva.id, { epoca: valor })}
+                      opciones={OPCIONES_EPOCA}
+                      valor={gestionLocal[localizacionActiva.id]?.epoca ?? ""}
+                    />
+                  </div>
+                </section>
+
+                {pestanaFichaActual === "visual" && (
+                  <section className="border-t border-[#D6D3D1]/50 pt-5">
+                    <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">
+                      {t("Ventana Meteorológica (5 días)")}
+                    </h3>
+                    <VentanaMeteo
+                      key={localizacionActiva.id}
+                      latitud={localizacionActiva.latitud}
+                      longitud={localizacionActiva.longitud}
+                    />
+                  </section>
+                )}
+
+                {puedeGestionar && (
+                  <details className="locamad-no-print group border-t border-[#D6D3D1]/50 pt-4">
+                    <summary className="cursor-pointer text-sm font-semibold text-[#14362B]">{t("Gestionar fotografías: orden, pies y nuevas")}</summary>
+                    <div className="mt-3 space-y-4">
                 {(() => {
                   const id = localizacionActiva.id;
                   const fotosGaleria = localizacionActiva.fotos.filter((foto) => !esPlaceholder(foto));
@@ -4663,150 +4785,17 @@ function ExploradorInterno({
                     </>
                   );
                 })()}
-              </div>
-
-              <div
-                aria-labelledby="ficha-tab-resumen"
-                className={`${pestanaFichaActual === "resumen" ? "block" : "hidden"} space-y-6 pt-5 print:block`}
-                id="ficha-panel-resumen-notas"
-              >
-                {!ocultarInterno && (
-                  <>
-                    <h3 className="border-b border-[#D6D3D1]/50 pb-2 text-sm font-semibold tracking-tight text-[#14362B]">
-                      {t("Notas de Scouting y Validación por Departamento")}
-                    </h3>
-                    <section>
-                      <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">{t("Notas de Scouting")}</h3>
-                      <NotaScouting
-                        anexo={anexoNota?.id === localizacionActiva.id ? anexoNota : null}
-                        key={localizacionActiva.id}
-                        onGuardar={(texto, manual) => guardarNotaScouting(localizacionActiva.id, texto, manual)}
-                        sincronizada={supabaseConfigurado}
-                        valor={notasJefatura[localizacionActiva.id] ?? ""}
-                      />
-                    </section>
-                  </>
-                )}
-                {/* La nota escrita para dirección y arte sí la ve quien solo consulta. */}
-                {ocultarInterno && gestionLocal[localizacionActiva.id]?.notaArte?.trim() && (
-                  <section>
-                    <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">{t("Dirección y arte")}</h3>
-                    <p className="mt-2 whitespace-pre-wrap font-serif text-sm italic leading-6 text-[#111111]">{gestionLocal[localizacionActiva.id]?.notaArte}</p>
-                  </section>
-                )}
-
-                <section className="locamad-no-print">
-                  <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">{t("Departamentos")}</h3>
-                  <p className="mt-1 text-[11px] text-[#737a71]">{t("Quién solicita o valida esta localización")}</p>
-                  <div className="mt-2.5 flex flex-wrap gap-1.5" role="group" aria-label={t("Departamentos")}>
-                    {DEPARTAMENTOS_SCOUTING.map((departamento) => {
-                      const marcados = gestionLocal[localizacionActiva.id]?.departamentos ?? [];
-                      const activo = marcados.includes(departamento);
-                      return (
-                        <button
-                          aria-pressed={activo}
-                          className={`h-8 rounded-full border px-3.5 text-xs font-semibold transition-colors ${
-                            activo
-                              ? "border-[#14362B] bg-[#14362B] text-white"
-                              : "border-[#D6D3D1]/70 bg-white text-[#14362B] hover:bg-[#F4F1EA]"
-                          }`}
-                          disabled={!puedeGestionar}
-                          key={departamento}
-                          onClick={() =>
-                            actualizarGestion(localizacionActiva.id, {
-                              departamentos: activo ? marcados.filter((d) => d !== departamento) : [...marcados, departamento],
-                            })
-                          }
-                          type="button"
-                        >
-                          {t(departamento)}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </section>
-
-                <section className="locamad-no-print">
-                  <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">{t("Campo")}</h3>
-                  <div className="mt-2.5 space-y-1.5">
-                    {INTERRUPTORES_CAMPO.map(([clave, etiqueta]) => {
-                      const activo = Boolean(gestionLocal[localizacionActiva.id]?.[clave]);
-                      return (
-                        <button
-                          aria-checked={activo}
-                          className="flex w-full items-center justify-between gap-3 rounded-xl border border-[#D6D3D1]/70 bg-white px-3.5 py-2.5 text-left text-xs font-semibold text-[#111111] transition-colors hover:bg-[#F4F1EA] disabled:opacity-60"
-                          disabled={!puedeGestionar}
-                          key={clave}
-                          onClick={() => actualizarGestion(localizacionActiva.id, { [clave]: !activo })}
-                          role="switch"
-                          type="button"
-                        >
-                          <span>{t(etiqueta)}</span>
-                          <span className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${activo ? "bg-[#14362B]" : "bg-[#DAD7CF]"}`}>
-                            <span className={`absolute top-0.5 size-4 rounded-full bg-white shadow transition-all ${activo ? "left-[1.1rem]" : "left-0.5"}`} />
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </section>
-              </div>
-
-              <div
-                aria-labelledby="ficha-tab-luz"
-                className={`${pestanaFichaActual === "luz" ? "block locamad-tab-panel" : "hidden"} space-y-5 pt-5 print:block`}
-                id="ficha-panel-luz"
-                role="tabpanel"
-              >
-                <CapsulaLuzSolar
-                  key={`capsula-${localizacionActiva.id}`}
-                  latitud={localizacionActiva.latitud}
-                  longitud={localizacionActiva.longitud}
-                  orientacion={orientacionDe(localizacionActiva).id}
-                />
-
-                <PanelLuzSol
-                  abierto
-                  coneActivo={conoSolar?.id === localizacionActiva.id}
-                  fechaRodaje={gestionLocal[localizacionActiva.id]?.fechaRodaje}
-                  key={localizacionActiva.id}
-                  latitud={localizacionActiva.latitud}
-                  localizacionId={localizacionActiva.id}
-                  longitud={localizacionActiva.longitud}
-                  nombre={localizacionActiva.nombre}
-                  onAñadirANotas={
-                    ocultarInterno
-                      ? undefined
-                      : (texto) => {
-                          setAnexoNota({ id: localizacionActiva.id, n: Date.now(), texto });
-                          setNotificacion("Datos de luz añadidos a las notas de scouting.");
-                        }
-                  }
-                  onCono={setConoSolar}
-                  onGuardarFecha={puedeGestionar ? (fecha) => actualizarGestion(localizacionActiva.id, { fechaRodaje: fecha }) : undefined}
-                />
-
-                <section className="border-t border-[#D6D3D1]/50 pt-5">
-                  <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">
-                    {t("Orientación y Luz Solar")}
-                  </h3>
-                  <SunTrack
-                    horaGuardada={gestionLocal[localizacionActiva.id]?.horaLuz}
-                    key={localizacionActiva.id}
-                    latitud={localizacionActiva.latitud}
-                    longitud={localizacionActiva.longitud}
-                    onCambiar={(cambios) => actualizarGestion(localizacionActiva.id, cambios)}
-                    orientacionGuardada={gestionLocal[localizacionActiva.id]?.orientacionFachada}
-                    orientacionRegistrada={localizacionActiva.orientacionLuz}
+                {puedeGestionar && (
+                  <GaleriaFotosLocalizacion
+                    fotosIniciales={localizacionActiva.fotos}
+                    key={`${localizacionActiva.id}-${localizacionActiva.fotos.map((foto) => foto.slice(-12)).join("")}`}
+                    localizacionId={localizacionActiva.id}
+                    onGuardado={(fotos) => fijarFotosLocalizacion(localizacionActiva.id, fotos)}
                   />
-                </section>
-
-                <section className="border-t border-[#D6D3D1]/50 pt-5">
-                  <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">
-                    {t("Luz Solar en Madrid (Fecha actual)")}
-                  </h3>
-                  <LuzSolarMadrid tipoEspacio={localizacionActiva.tipoEspacio} />
-                </section>
+                )}
+                    </div>
+                  </details>
+                )}
               </div>
 
               <div
@@ -4929,14 +4918,7 @@ function ExploradorInterno({
                     planta={leerPlanta(gestionLocal[localizacionActiva.id]?.planta)}
                   />
                 </section>
-              </div>
 
-              <div
-                aria-labelledby={`ficha-tab-permisos`}
-                className={`${pestanaFichaActual === "logistica" ? "block locamad-tab-panel" : "hidden"} space-y-5 pt-5 print:block`}
-                id="ficha-panel-permisos"
-                role="tabpanel"
-              >
                 <section>
                   {(() => {
                     const claveReferencia = referencias[proyectoActivoId] ? proyectoActivoId : "todos";
@@ -4992,7 +4974,14 @@ function ExploradorInterno({
                     />
                   )}
                 </section>
+              </div>
 
+              <div
+                aria-labelledby="ficha-tab-equipo"
+                className={`${pestanaFichaActual === "equipo" ? "block locamad-tab-panel" : "hidden"} space-y-5 pt-5 print:block`}
+                id="ficha-panel-equipo"
+                role="tabpanel"
+              >
                 {!ocultarInterno && (
                 <section className="border-t border-[#D6D3D1]/50 pt-5">
                   <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">
@@ -5043,62 +5032,125 @@ function ExploradorInterno({
                 </section>
                 )}
 
-                {pestanaFichaActual === "logistica" && (
-                  <section className="border-t border-[#D6D3D1]/50 pt-5">
-                    <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">
-                      {t("Ventana Meteorológica (5 días)")}
-                    </h3>
-                    <VentanaMeteo
-                      key={localizacionActiva.id}
-                      latitud={localizacionActiva.latitud}
-                      longitud={localizacionActiva.longitud}
-                    />
-                  </section>
+                {!ocultarInterno && (
+                  <>
+                    <section className="scroll-mt-14" id="ficha-bloque-propiedad">
+                      <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">{t("Propiedad, tarifas y permisos")}</h3>
+                      <BloquePropiedadPermisos
+                        direccion={localizacionActiva.direccion}
+                        gestion={gestionLocal[localizacionActiva.id] ?? {}}
+                        key={localizacionActiva.id}
+                        onChange={(cambios) => actualizarGestion(localizacionActiva.id, cambios)}
+                        onCopiado={setNotificacion}
+                        titulo={localizacionActiva.nombre}
+                      />
+                    </section>
+
+                    {localizacionActiva.contactos.length > 0 && (
+                      <section className="border-t border-[#D6D3D1]/50 pt-5">
+                        <div className="flex items-center justify-between">
+                          <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">{t("Contactos responsables")}</h3>
+                          <span className="font-mono text-[11px] text-[#798176]">{localizacionActiva.contactos.length}</span>
+                        </div>
+                        <div className="mt-3 space-y-2">
+                          {localizacionActiva.contactos.map((contacto) => (
+                            <article className="rounded-xl border border-[#D6D3D1]/70 bg-white p-3.5" key={contacto.id}>
+                              <p className="text-sm font-semibold">{contacto.nombre}</p>
+                              <p className="mt-0.5 text-xs text-[#737a71]">{[contacto.rolCargo, contacto.telefono, contacto.email].filter(Boolean).join(" · ")}</p>
+                              <AccionesContacto
+                                direccion={localizacionActiva.direccion}
+                                email={contacto.email ?? ""}
+                                nombre={contacto.nombre}
+                                onCopiado={setNotificacion}
+                                rol={contacto.rolCargo}
+                                telefono={contacto.telefono ?? ""}
+                                titulo={localizacionActiva.nombre}
+                              />
+                              {contacto.notasTrato && (
+                                <div className="mt-3 border-l-2 border-[#b88b43] bg-[#faf8f0] px-3 py-2">
+                                  <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#84724b]">{t("Notas de acceso / acometida")}</p>
+                                  <p className="mt-1 text-xs leading-5 text-[#5f6258]">{contacto.notasTrato}</p>
+                                </div>
+                              )}
+                            </article>
+                          ))}
+                        </div>
+                      </section>
+                    )}
+                  </>
                 )}
 
+                {!ocultarInterno && (
+                  <>
+                    <h3 className="border-b border-[#D6D3D1]/50 pb-2 text-sm font-semibold tracking-tight text-[#14362B]">
+                      {t("Notas de Scouting y Validación por Departamento")}
+                    </h3>
+                    <section>
+                      <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">{t("Notas de Scouting")}</h3>
+                      <NotaScouting
+                        anexo={anexoNota?.id === localizacionActiva.id ? anexoNota : null}
+                        key={localizacionActiva.id}
+                        onGuardar={(texto, manual) => guardarNotaScouting(localizacionActiva.id, texto, manual)}
+                        sincronizada={supabaseConfigurado}
+                        valor={notasJefatura[localizacionActiva.id] ?? ""}
+                      />
+                    </section>
+                  </>
+                )}
 
-                <section className="border-t border-[#D6D3D1]/50 pt-5">
-                  <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">{t("Luz y sonido")}</h3>
-                  <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3">
-                    <Detail icon={<Sun size={14} />} label={t("Orientación solar")} value={localizacionActiva.orientacionLuz} />
-                    <Detail
-                      icon={<Compass size={14} />}
-                      label={t("Azimut solar aprox. ahora")}
-                      value={obtenerAzimutSolar(localizacionActiva.latitud, localizacionActiva.longitud)}
-                    />
-                    <Detail icon={<Volume2 size={14} />} label={t("Nivel de ruido")} value={localizacionActiva.nivelRuidoDb != null ? `${localizacionActiva.nivelRuidoDb} dB` : null} />
-                  </dl>
-                  <div className="locamad-no-print mt-3 flex flex-wrap gap-2">
-                    <a
-                      className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#D6D3D1]/70 bg-white px-3 text-[11px] font-semibold text-[#14362B] hover:bg-[#f5f6f3]"
-                      href={`https://www.sunsurveyor.com/?latitude=${localizacionActiva.latitud}&longitude=${localizacionActiva.longitud}`}
-                      rel="noreferrer"
-                      target="_blank"
-                    >
-                      <ExternalLink size={12} /> Sun Surveyor
-                    </a>
-                    <a
-                      className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#D6D3D1]/70 bg-white px-3 text-[11px] font-semibold text-[#14362B] hover:bg-[#f5f6f3]"
-                      href={`https://app.photoephemeris.com/?ll=${localizacionActiva.latitud},${localizacionActiva.longitud}`}
-                      rel="noreferrer"
-                      target="_blank"
-                    >
-                      <ExternalLink size={12} /> Calcular luz solar
-                    </a>
-                    <a
-                      className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#D6D3D1]/70 bg-white px-3 text-[11px] font-semibold text-[#14362B] hover:bg-[#f5f6f3]"
-                      href={`https://www.google.com/maps/@?api=1&map_action=map&center=${localizacionActiva.latitud},${localizacionActiva.longitud}&zoom=19&basemap=satellite&tilt=45`}
-                      rel="noreferrer"
-                      target="_blank"
-                    >
-                      <ExternalLink size={12} /> Google Maps 3D
-                    </a>
-                    <EnlacesMapa
-                      claseCatastro="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#D6D3D1]/70 bg-white px-3 text-[11px] font-semibold text-[#747b72] hover:bg-[#f5f6f3]"
-                      claseEnlace="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#D6D3D1]/70 bg-white px-3 text-[11px] font-semibold text-[#14362B] hover:bg-[#f5f6f3]"
-                      lugar={localizacionActiva}
-                      onCatastro={() => setNotificacion("Coordenadas copiadas: pégalas en el buscador del visor del Catastro.")}
-                    />
+                <section className="locamad-no-print">
+                  <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">{t("Departamentos")}</h3>
+                  <p className="mt-1 text-[11px] text-[#737a71]">{t("Quién solicita o valida esta localización")}</p>
+                  <div className="mt-2.5 flex flex-wrap gap-1.5" role="group" aria-label={t("Departamentos")}>
+                    {DEPARTAMENTOS_SCOUTING.map((departamento) => {
+                      const marcados = gestionLocal[localizacionActiva.id]?.departamentos ?? [];
+                      const activo = marcados.includes(departamento);
+                      return (
+                        <button
+                          aria-pressed={activo}
+                          className={`h-8 rounded-full border px-3.5 text-xs font-semibold transition-colors ${
+                            activo
+                              ? "border-[#14362B] bg-[#14362B] text-white"
+                              : "border-[#D6D3D1]/70 bg-white text-[#14362B] hover:bg-[#F4F1EA]"
+                          }`}
+                          disabled={!puedeGestionar}
+                          key={departamento}
+                          onClick={() =>
+                            actualizarGestion(localizacionActiva.id, {
+                              departamentos: activo ? marcados.filter((d) => d !== departamento) : [...marcados, departamento],
+                            })
+                          }
+                          type="button"
+                        >
+                          {t(departamento)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+
+                <section className="locamad-no-print">
+                  <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">{t("Campo")}</h3>
+                  <div className="mt-2.5 space-y-1.5">
+                    {INTERRUPTORES_CAMPO.map(([clave, etiqueta]) => {
+                      const activo = Boolean(gestionLocal[localizacionActiva.id]?.[clave]);
+                      return (
+                        <button
+                          aria-checked={activo}
+                          className="flex w-full items-center justify-between gap-3 rounded-xl border border-[#D6D3D1]/70 bg-white px-3.5 py-2.5 text-left text-xs font-semibold text-[#111111] transition-colors hover:bg-[#F4F1EA] disabled:opacity-60"
+                          disabled={!puedeGestionar}
+                          key={clave}
+                          onClick={() => actualizarGestion(localizacionActiva.id, { [clave]: !activo })}
+                          role="switch"
+                          type="button"
+                        >
+                          <span>{t(etiqueta)}</span>
+                          <span className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${activo ? "bg-[#14362B]" : "bg-[#DAD7CF]"}`}>
+                            <span className={`absolute top-0.5 size-4 rounded-full bg-white shadow transition-all ${activo ? "left-[1.1rem]" : "left-0.5"}`} />
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </section>
 
@@ -5165,81 +5217,6 @@ function ExploradorInterno({
                 </section>
 
                 <section className="border-t border-[#D6D3D1]/50 pt-5">
-                  <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">
-                    {t("Evaluación rápida de rodaje")}
-                  </h3>
-                  <div className="mt-3 space-y-3">
-                    <SemaforoSelector
-                      etiqueta="Sonido directo"
-                      onChange={(valor) => actualizarGestion(localizacionActiva.id, { sonido: valor })}
-                      opciones={OPCIONES_SONIDO}
-                      valor={gestionLocal[localizacionActiva.id]?.sonido ?? ""}
-                    />
-                    <SemaforoSelector
-                      etiqueta="Ambientación de época"
-                      onChange={(valor) => actualizarGestion(localizacionActiva.id, { epoca: valor })}
-                      opciones={OPCIONES_EPOCA}
-                      valor={gestionLocal[localizacionActiva.id]?.epoca ?? ""}
-                    />
-                  </div>
-                </section>
-              </div>
-
-              <div
-                aria-labelledby={`ficha-tab-propiedad`}
-                className={`${pestanaFichaActual === "resumen" ? "block locamad-tab-panel" : "hidden"} space-y-5 pt-5 print:block`}
-                id="ficha-panel-propiedad"
-                role="tabpanel"
-              >
-                {!ocultarInterno && (
-                  <>
-                    <section className="scroll-mt-14" id="ficha-bloque-propiedad">
-                      <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">{t("Propiedad, tarifas y permisos")}</h3>
-                      <BloquePropiedadPermisos
-                        direccion={localizacionActiva.direccion}
-                        gestion={gestionLocal[localizacionActiva.id] ?? {}}
-                        key={localizacionActiva.id}
-                        onChange={(cambios) => actualizarGestion(localizacionActiva.id, cambios)}
-                        onCopiado={setNotificacion}
-                        titulo={localizacionActiva.nombre}
-                      />
-                    </section>
-
-                    {localizacionActiva.contactos.length > 0 && (
-                      <section className="border-t border-[#D6D3D1]/50 pt-5">
-                        <div className="flex items-center justify-between">
-                          <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">{t("Contactos responsables")}</h3>
-                          <span className="font-mono text-[11px] text-[#798176]">{localizacionActiva.contactos.length}</span>
-                        </div>
-                        <div className="mt-3 space-y-2">
-                          {localizacionActiva.contactos.map((contacto) => (
-                            <article className="rounded-xl border border-[#D6D3D1]/70 bg-white p-3.5" key={contacto.id}>
-                              <p className="text-sm font-semibold">{contacto.nombre}</p>
-                              <p className="mt-0.5 text-xs text-[#737a71]">{[contacto.rolCargo, contacto.telefono, contacto.email].filter(Boolean).join(" · ")}</p>
-                              <AccionesContacto
-                                direccion={localizacionActiva.direccion}
-                                email={contacto.email ?? ""}
-                                nombre={contacto.nombre}
-                                onCopiado={setNotificacion}
-                                rol={contacto.rolCargo}
-                                telefono={contacto.telefono ?? ""}
-                                titulo={localizacionActiva.nombre}
-                              />
-                              {contacto.notasTrato && (
-                                <div className="mt-3 border-l-2 border-[#b88b43] bg-[#faf8f0] px-3 py-2">
-                                  <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#84724b]">{t("Notas de acceso / acometida")}</p>
-                                  <p className="mt-1 text-xs leading-5 text-[#5f6258]">{contacto.notasTrato}</p>
-                                </div>
-                              )}
-                            </article>
-                          ))}
-                        </div>
-                      </section>
-                    )}
-                  </>
-                )}
-
-                <section className="border-t border-[#D6D3D1]/50 pt-5">
                   <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">{t("Proyectos")}</h3>
                   {proyectos.length === 0 ? (
                     <p className="mt-3 text-xs text-[#747b72]">Crea un proyecto con «+ Nuevo proyecto» para asignarle localizaciones.</p>
@@ -5287,16 +5264,8 @@ function ExploradorInterno({
                     </ul>
                   )}
                 </section>
-
-                {puedeGestionar && (
-                  <GaleriaFotosLocalizacion
-                    fotosIniciales={localizacionActiva.fotos}
-                    key={`${localizacionActiva.id}-${localizacionActiva.fotos.map((foto) => foto.slice(-12)).join("")}`}
-                    localizacionId={localizacionActiva.id}
-                    onGuardado={(fotos) => fijarFotosLocalizacion(localizacionActiva.id, fotos)}
-                  />
-                )}
               </div>
+            </div>
             </div>
           </aside>
         </div>
@@ -5895,87 +5864,6 @@ function PortadaSinFoto({ categoria, grande = false }: { categoria: string; gran
         </span>
       </span>
     </span>
-  );
-}
-
-function CarruselFotos({
-  fotos,
-  nombre,
-  categoria,
-  onAmpliar,
-  onAñadirFoto,
-}: {
-  fotos: string[];
-  nombre: string;
-  categoria: string;
-  onAmpliar: (indice: number) => void;
-  onAñadirFoto?: () => void;
-}) {
-  const { t } = useIdioma();
-  const [indice, setIndice] = useState(0);
-
-  if (fotos.length === 0) {
-    return (
-      <div className="relative aspect-[16/8] overflow-hidden rounded-2xl">
-        <PortadaSinFoto categoria={categoria} grande />
-        <span className="sr-only">{t("No hay fotografías registradas")}</span>
-        {onAñadirFoto && (
-          <button
-            className="locamad-no-print absolute bottom-4 right-4 flex h-9 items-center gap-1.5 rounded-full bg-white px-4 text-xs font-semibold text-[#14362B] shadow-lg transition-transform hover:scale-[1.03]"
-            onClick={onAñadirFoto}
-            type="button"
-          >
-            <ImagePlus size={14} /> {t("Subir foto de portada")}
-          </button>
-        )}
-      </div>
-    );
-  }
-
-  const indiceVisible = indice % fotos.length;
-
-  return (
-    <figure className="relative overflow-hidden rounded-2xl bg-[#EDECE8]">
-      <button
-        aria-label={`Ampliar fotografía ${indiceVisible + 1} de ${nombre}`}
-        className="block w-full cursor-zoom-in"
-        onClick={() => onAmpliar(indiceVisible)}
-        type="button"
-      >
-        <Image
-          alt={`${nombre}, fotografía ${indiceVisible + 1}`}
-          className="aspect-[16/8] w-full object-cover"
-          height={800}
-          loading="eager"
-          unoptimized
-          src={fotos[indiceVisible]}
-          width={1600}
-        />
-      </button>
-      {fotos.length > 1 && (
-        <>
-          <button
-            aria-label={t("Fotografía anterior")}
-            className="absolute left-2 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-full bg-white/90 text-[#14362B] shadow"
-            onClick={() => setIndice((actual) => (actual - 1 + fotos.length) % fotos.length)}
-            type="button"
-          >
-            ‹
-          </button>
-          <button
-            aria-label={t("Fotografía siguiente")}
-            className="absolute right-2 top-1/2 grid size-8 -translate-y-1/2 place-items-center rounded-full bg-white/90 text-[#14362B] shadow"
-            onClick={() => setIndice((actual) => (actual + 1) % fotos.length)}
-            type="button"
-          >
-            ›
-          </button>
-          <figcaption className="absolute bottom-3 left-3 rounded-full bg-[#0E1A15]/70 px-2.5 py-1 text-[10px] font-semibold text-white backdrop-blur-sm">
-            {indiceVisible + 1} / {fotos.length}
-          </figcaption>
-        </>
-      )}
-    </figure>
   );
 }
 

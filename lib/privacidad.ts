@@ -1,5 +1,6 @@
 // Qué puede salir hacia quien no gestiona: la vista de cliente, los invitados y cualquier rol de solo consulta.
 // Lógica pura: se aplica en el servidor para que lo privado no llegue al navegador.
+import { anotacionesPublicas, leerAnotaciones } from "./anotaciones";
 import { esDireccionDeCoordenadas } from "./direccion";
 import type { PlanProyecto } from "./jornada";
 
@@ -84,6 +85,9 @@ export function filaDeConsulta(fila: Registro): Registro {
   const gestion = recortar(gestionCompleta, GESTION_VISIBLE, GESTION_TEXTO, nombres);
   const pies = Object.entries(objeto(gestionCompleta.piesFoto)).flatMap(([clave, pie]) => (typeof pie === "string" ? [[clave, depurarProsa(pie, nombres)]] : []));
   if (pies.length > 0) gestion.piesFoto = Object.fromEntries(pies);
+  // Notas sobre plano: solo las marcadas como visibles, y filtradas.
+  const anotaciones = anotacionesPublicas(leerAnotaciones(gestionCompleta.anotaciones), (texto) => depurarProsa(texto, nombres));
+  if (Object.keys(anotaciones).length > 0) gestion.anotaciones = anotaciones;
   return {
     ...fila,
     title: corto(fila.title),

@@ -523,7 +523,7 @@
 
 .pr-ficha {
   display: flex;
-  width: min(1180px, 100%);
+  width: min(1500px, 100%);
   height: 100%;
   flex-direction: column;
   background: var(--pr-fondo);
@@ -546,60 +546,27 @@
 }
 
 .pr-ficha-cuerpo {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: start;
-  gap: 24px;
+  display: block;
   min-height: 0;
   flex: 1;
   overflow-y: auto;
+}
+
+.pr-ficha-cuerpo .pr-ficha-info {
   padding: 20px 20px calc(32px + env(safe-area-inset-bottom, 0px));
 }
 
-@media (min-width: 900px) {
+/* Doble columna: la fotografía manda a la izquierda y cada lado se desplaza por su cuenta. */
+@media (min-width: 1024px) {
   .pr-ficha-cuerpo {
-    grid-template-columns: minmax(0, 1fr) 320px;
+    display: grid;
+    grid-template-columns: minmax(0, 1.35fr) minmax(380px, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    overflow: hidden;
   }
-}
-
-.pr-ficha-fotos {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-content: start;
-  gap: 12px;
-}
-
-/* La portada ocupa todo el ancho. */
-.pr-ficha-fotos li:first-child {
-  grid-column: 1 / -1;
-}
-
-.pr-ficha-fotos button {
-  display: block;
-  width: 100%;
-  aspect-ratio: 3 / 2;
-  overflow: hidden;
-  background: var(--pr-hueco);
-  cursor: zoom-in;
-}
-
-.pr-ficha-fotos img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.pr-ficha-fotos figcaption {
-  margin-top: 6px;
-  color: var(--pr-suave);
-  font-family: var(--pr-serif);
-  font-size: 13px;
-  font-style: italic;
-}
-
-.pr-sin-foto-ficha {
-  min-height: 200px;
-  background: var(--pr-hueco);
+  .pr-ficha-cuerpo .pr-ficha-info {
+    overflow-y: auto;
+  }
 }
 
 .pr-ficha-info {
@@ -608,13 +575,13 @@
   gap: 22px;
 }
 
-.pr-ficha-info dl > div {
+.pr-ficha-info > dl > div {
   padding-block: 9px;
   border-bottom: 1px solid var(--pr-linea);
 }
 
-.pr-ficha-info dt,
-.pr-ficha-info h3 {
+.pr-ficha-info > dl dt,
+.pr-ficha-info > section:not(.es-sol) h3 {
   color: var(--pr-ambar);
   font-size: 10px;
   font-weight: 700;
@@ -622,7 +589,7 @@
   text-transform: uppercase;
 }
 
-.pr-ficha-info dd {
+.pr-ficha-info > dl dd {
   margin-top: 3px;
   font-family: var(--pr-serif);
   font-size: 17px;

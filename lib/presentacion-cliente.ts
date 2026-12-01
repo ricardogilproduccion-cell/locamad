@@ -1,6 +1,7 @@
 // Datos de la Presentación de cliente (?vista=cliente). Es una LISTA BLANCA: cada campo se copia a mano desde las
 // fuentes, de modo que contactos, propietarios, tarifas, permisos, direcciones y notas internas no llegan al navegador.
 // Lógica pura (sin acceso a datos) que usa el servidor.
+import { anotacionesPublicas, leerAnotaciones, podarAnotaciones, type Anotaciones } from "./anotaciones";
 import { diagnosticoEntorno } from "./entorno-rodaje";
 import { ORIENTACIONES } from "./luz-solar";
 import { pieDe, claveFoto, type PiesFoto } from "./pies-foto";
@@ -19,6 +20,8 @@ export interface LocalizacionPresentacion {
   longitud: number;
   fotos: string[];
   pies: PiesFoto;
+  /** Notas sobre plano marcadas como visibles (las internas no viajan). */
+  anotaciones: Anotaciones;
   estilo: string | null;
   /** Orientación de la fachada anotada en la ficha (etiqueta: "Sur", "Noreste"…). */
   orientacion: string | null;
@@ -132,6 +135,7 @@ function construirUna(base: LocalizacionBase | undefined, fila: FilaLocation | u
     longitud,
     fotos,
     pies,
+    anotaciones: anotacionesPublicas(podarAnotaciones(leerAnotaciones(gestion.anotaciones), fotos), (texto) => depurarProsa(texto, nombres)),
     estilo: prosa(ficha.estilo ?? base?.estilo),
     orientacion: ORIENTACIONES.find((o) => o.id === gestion.orientacionFachada)?.etiqueta ?? null,
     luz: prosa(ficha.orientacionLuz ?? base?.orientacionLuz),

@@ -3,10 +3,11 @@
 import { useEffect, useRef } from "react";
 import * as SunCalc from "suncalc";
 import { X } from "lucide-react";
-import ImagenSegura from "./ImagenSegura";
+import EstudioFotografico from "./EstudioFotografico";
+import EstudioSolar from "./EstudioSolar";
 import { useIdioma } from "./IdiomaContexto";
 import { OPCIONES_EPOCA } from "@/lib/gestion-localizacion";
-import { pieDe } from "@/lib/pies-foto";
+import { ORIENTACIONES, orientacionEstimada } from "@/lib/luz-solar";
 import type { LocalizacionPresentacion } from "@/lib/presentacion-cliente";
 
 export const zonaCompleta = (l: LocalizacionPresentacion) => [...new Set([l.distrito, l.municipio].filter(Boolean))].join(" · ");
@@ -22,7 +23,7 @@ export function horaDorada(latitud: number, longitud: number) {
   return `${hora(horas.sunrise)}–${hora(horas.goldenHourEnd)} · ${hora(horas.goldenHour)}–${hora(horas.sunset)}`;
 }
 
-/** Ficha creativa: solo fotografía, identificación, luz, potencia, capas del entorno y notas de arte. */
+/** Ficha creativa: estudio fotográfico, identificación, estudio solar, potencia, capas del entorno y notas de arte. */
 export default function FichaPresentacion({
   localizacion: l,
   onAmpliar,
@@ -50,7 +51,7 @@ export default function FichaPresentacion({
     const tecla = (evento: KeyboardEvent) => {
       if (evento.key === "Escape") alCerrarRef.current();
       if (evento.key !== "Tab") return;
-      const controles = Array.from(panelRef.current?.querySelectorAll<HTMLElement>("button") ?? []);
+      const controles = Array.from(panelRef.current?.querySelectorAll<HTMLElement>("button:not(:disabled), input") ?? []).filter((control) => control.getClientRects().length > 0);
       const posicion = controles.indexOf(document.activeElement as HTMLElement);
       controles[(posicion + (evento.shiftKey ? -1 : 1) + controles.length) % controles.length]?.focus();
       evento.preventDefault();
@@ -64,6 +65,8 @@ export default function FichaPresentacion({
   }, []);
 
   const epoca = etiquetaEpoca(l);
+  const registrada = ORIENTACIONES.find((o) => o.etiqueta === l.orientacion)?.id;
+  const orientacion = registrada ? { id: registrada, estimada: false } : orientacionEstimada(l.latitud, l.luz);
   const datos: [string, string | null][] = [
     ["Fachada", l.orientacion ? t(l.orientacion) : null],
     ["Luz", l.luz],
@@ -76,7 +79,7 @@ export default function FichaPresentacion({
 
   return (
     <div className="pr-modal locamad-no-print" onClick={onCerrar}>
-      <div aria-label={l.nombre} aria-modal="true" className="pr-ficha" onClick={(evento) => evento.stopPropagation()} ref={panelRef} role="dialog">
+      <div aria-label={l.nombre} aria-modal="true" className="pr-ficha es-ficha" onClick={(evento) => evento.stopPropagation()} ref={panelRef} role="dialog">
         <header className="pr-ficha-cabecera">
           <div>
             <p className="pr-kicker">{l.categoria}</p>
@@ -89,24 +92,17 @@ export default function FichaPresentacion({
         </header>
 
         <div className="pr-ficha-cuerpo">
-          {l.fotos.length > 0 ? (
-            <ul className="pr-ficha-fotos">
-              {l.fotos.map((foto, indice) => (
-                <li key={`${indice}-${foto.slice(-40)}`}>
-                  <figure>
-                    <button aria-label={`${t("Ver fotografías de")} ${l.nombre}: ${indice + 1}`} onClick={() => onAmpliar(indice)} type="button">
-                      <ImagenSegura alt={pieDe(l.pies, foto) || `${l.nombre} ${indice + 1}`} loading="lazy" src={foto} />
-                    </button>
-                    {pieDe(l.pies, foto) && <figcaption>{pieDe(l.pies, foto)}</figcaption>}
-                  </figure>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="pr-sin-foto pr-sin-foto-ficha">{t("Pendiente de foto")}</p>
-          )}
+          <div className="es-columna-foto">
+            <EstudioFotografico anotaciones={l.anotaciones} fotos={l.fotos} onAmpliar={onAmpliar} pies={l.pies} titulo={l.nombre} />
+          </div>
 
           <div className="pr-ficha-info">
+            {l.nota && (
+              <section>
+                <h3>{t("Notas de dirección y arte")}</h3>
+                <p className="pr-nota-completa">{l.nota}</p>
+              </section>
+            )}
             <dl>
               {datos
                 .filter(([, valor]) => valor)
@@ -126,12 +122,7 @@ export default function FichaPresentacion({
                 </ul>
               </section>
             )}
-            {l.nota && (
-              <section>
-                <h3>{t("Notas de dirección y arte")}</h3>
-                <p className="pr-nota-completa">{l.nota}</p>
-              </section>
-            )}
+            <EstudioSolar estimada={orientacion.estimada} latitud={l.latitud} longitud={l.longitud} nombre={l.nombre} orientacion={orientacion.id} />
           </div>
         </div>
       </div>

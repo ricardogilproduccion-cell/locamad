@@ -1,4 +1,5 @@
 import type { PlantaSet } from "./set-plotter";
+import type { Anotaciones } from "./anotaciones";
 import type { PermisoEstado, PermisoTipo, TarifaEstado, TarifaUnidad } from "./propiedad-permisos";
 // Datos de gestión de una localización que solo viven en el navegador (localStorage).
 
@@ -58,6 +59,8 @@ export interface GestionLocalizacion {
   parkingBase?: string;
   /** Pie de foto o descripción de tiro por imagen (ver lib/pies-foto.ts). */
   piesFoto?: Record<string, string>;
+  /** Notas sobre plano por fotografía (ver lib/anotaciones.ts); las internas no salen del equipo de gestión. */
+  anotaciones?: Anotaciones;
   /** Nota escrita para dirección y arte: SÍ se muestra en el enlace de cliente. */
   notaArte?: string;
 }
