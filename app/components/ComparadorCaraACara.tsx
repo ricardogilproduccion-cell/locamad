@@ -34,6 +34,8 @@ interface Props {
   gestion: Record<string, Partial<GestionLocalizacion>>;
   ajustes: AjustesMesa;
   puedeGestionar: boolean;
+  /** Sin estados, permisos ni notas internas. */
+  ocultarInterno: boolean;
   etiquetaEstado: (estado: string) => string;
   colorEstado: (estado: string) => string;
   relleno: (localizacion: Localizacion) => ReactNode;
@@ -76,6 +78,7 @@ export default function ComparadorCaraACara({
   gestion,
   ajustes,
   puedeGestionar,
+  ocultarInterno,
   etiquetaEstado,
   colorEstado,
   relleno,
@@ -120,7 +123,7 @@ export default function ComparadorCaraACara({
       .join(" · ");
   });
 
-  const bloques: Array<{ titulo: string; filas: Fila[] }> = [
+  const bloques: Array<{ titulo: string; filas: Fila[]; oculto?: boolean }> = [
     {
       titulo: "Ubicación",
       filas: [
@@ -168,6 +171,7 @@ export default function ComparadorCaraACara({
     },
     {
       titulo: "Estado",
+      oculto: ocultarInterno,
       filas: [
         fila("produccion", "Estado de producción", (l) => <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${colorEstado(l.estado)}`}>{etiquetaEstado(l.estado)}</span>),
         fila("permiso", "Estado del permiso", (l) => {
@@ -246,9 +250,13 @@ export default function ComparadorCaraACara({
     {
       titulo: "Notas clave",
       filas: [
-        fila("produccion-notas", "Producción", (_, i) =>
-          datos[i].notasProduccion.length > 0 ? <span className="whitespace-pre-wrap text-xs font-normal leading-5">{datos[i].notasProduccion.join("\n")}</span> : nada,
-        ),
+        ...(ocultarInterno
+          ? []
+          : [
+              fila("produccion-notas", "Producción", (_, i) =>
+                datos[i].notasProduccion.length > 0 ? <span className="whitespace-pre-wrap text-xs font-normal leading-5">{datos[i].notasProduccion.join("\n")}</span> : nada,
+              ),
+            ]),
         fila("arte", "Dirección y arte", (l) => {
           const nota = gestion[l.id]?.notaArte?.trim();
           return nota ? <span className="whitespace-pre-wrap font-serif text-[13px] font-normal italic leading-5">{nota}</span> : nada;
@@ -373,7 +381,7 @@ export default function ComparadorCaraACara({
             </div>
           ))}
 
-          {bloques.map((bloque) => (
+          {bloques.filter((bloque) => !bloque.oculto).map((bloque) => (
             <Fragment key={bloque.titulo}>
               <h3 className="comparador-bloque border-b border-[#D6D3D1]/70 pb-1 pt-3 font-serif text-base text-[#14362B]">
                 <span>{t(bloque.titulo)}</span>

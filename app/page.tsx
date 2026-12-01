@@ -5,6 +5,8 @@ import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { cargarPresentacion } from "@/lib/presentacion-servidor";
+import { localizacionDeConsulta } from "@/lib/privacidad";
+import { puedeGestionarLocalizaciones } from "@/lib/roles";
 import ExploradorLocalizaciones from "./components/ExploradorLocalizaciones";
 import PresentacionCliente from "./components/PresentacionCliente";
 
@@ -41,7 +43,9 @@ async function CatalogoLocalizaciones({ searchParams }: { searchParams: Parametr
   if ([parametros.vista].flat().includes("cliente")) {
     // `loc` (enlace copiado con filtros) solo puede recortar lo que el proyecto ya publica.
     const soloIds = typeof parametros.loc === "string" ? parametros.loc.slice(0, 4000).split(".") : null;
-    return <PresentacionCliente datos={await cargarPresentacion(proyectoPedido, soloIds)} />;
+    // La sesión no cambia lo que se muestra; solo decide cuánto se limpia de este navegador.
+    const revisor = await getServerSession(authOptions);
+    return <PresentacionCliente datos={await cargarPresentacion(proyectoPedido, soloIds)} sesionDeGestion={puedeGestionarLocalizaciones(revisor?.user?.rol)} />;
   }
   const session = await getServerSession(authOptions);
   if (!session) {
@@ -119,10 +123,13 @@ async function CatalogoLocalizaciones({ searchParams }: { searchParams: Parametr
     select: { id: true, nombre: true, tipo: true, productora: true, estado: true, notas: true },
   });
 
+  // Quien no gestiona recibe las fichas sin contactos, permisos ni notas internas: no basta con ocultarlos en pantalla.
+  const gestiona = puedeGestionarLocalizaciones(session.user?.rol);
+
   return (
     <ExploradorLocalizaciones
-      localizaciones={localizaciones}
-      proyectos={proyectos}
+      localizaciones={gestiona ? localizaciones : localizaciones.map(localizacionDeConsulta)}
+      proyectos={gestiona ? proyectos : proyectos.map((proyecto) => ({ ...proyecto, notas: null }))}
       usuario={session.user ? {
         nombre: session.user.name || session.user.email || "Usuario",
         rol: session.user.rol,

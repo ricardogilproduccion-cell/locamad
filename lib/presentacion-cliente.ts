@@ -4,6 +4,7 @@
 import { diagnosticoEntorno } from "./entorno-rodaje";
 import { ORIENTACIONES } from "./luz-solar";
 import { pieDe, claveFoto, type PiesFoto } from "./pies-foto";
+import { depurarProsa, depurarTexto } from "./privacidad";
 import { esFotoSincronizable, type FilaLocation } from "./supabase-mapeo";
 
 export const MAX_NOTA_ARTE = 600;
@@ -57,18 +58,15 @@ export interface LocalizacionBase {
 
 // ---------- Textos libres ----------
 
-// Segunda barrera para lo que alguien haya escrito a mano en un texto visible.
-const CORREO = /[^\s@<>()[\]",;:]+@[^\s@<>()[\]",;:]+\.[a-z]{2,}/giu;
-const IMPORTE = /€\s*\d[\d.,]*|\d[\d.,]*\s*(?:€|euros?(?![a-z])|eur(?![a-z]))/giu;
-const TELEFONO = /\+?\d(?:[\s.\-()]{0,2}\d){8,}/g;
+// Segunda barrera para lo que alguien haya escrito a mano en un texto visible (ver lib/privacidad.ts).
+export { depurarTexto };
 
-export const depurarTexto = (texto: string) => texto.replace(CORREO, "[…]").replace(IMPORTE, "[…]").replace(TELEFONO, "[…]");
-
-const textoPublico = (valor: unknown, max = 200): string | null => {
+const limpiar = (valor: unknown, depurar: (texto: string) => string, max: number): string | null => {
   if (typeof valor !== "string") return null;
-  const limpio = depurarTexto(valor).trim().slice(0, max);
-  return limpio || null;
+  return depurar(valor).trim().slice(0, max) || null;
 };
+/** Nombres, categorías y zonas. */
+const textoPublico = (valor: unknown, max = 200) => limpiar(valor, depurarTexto, max);
 
 // ---------- Construcción ----------
 
@@ -85,6 +83,9 @@ function construirUna(base: LocalizacionBase | undefined, fila: FilaLocation | u
   const extra = objeto(fila?.extra);
   const ficha = objeto(extra.ficha);
   const gestion = objeto(extra.gestion);
+  // Descripciones, pies y nota: fuera las frases de dinero, propiedad o contacto.
+  const nombres = typeof gestion.contacto === "string" ? [gestion.contacto] : [];
+  const prosa = (valor: unknown, max = 200) => limpiar(valor, (texto) => depurarProsa(texto, nombres), max);
 
   // La fila sincronizada recoge las ediciones más recientes y manda sobre la base principal.
   const nombre = textoPublico(fila?.title ?? base?.nombre) ?? "Localización";
@@ -101,7 +102,7 @@ function construirUna(base: LocalizacionBase | undefined, fila: FilaLocation | u
 
   const pies: PiesFoto = {};
   for (const foto of fotos) {
-    const pie = textoPublico(pieDe(objeto(gestion.piesFoto) as PiesFoto, foto), 80);
+    const pie = prosa(pieDe(objeto(gestion.piesFoto) as PiesFoto, foto), 80);
     if (pie) pies[claveFoto(foto)] = pie;
   }
 
@@ -131,9 +132,9 @@ function construirUna(base: LocalizacionBase | undefined, fila: FilaLocation | u
     longitud,
     fotos,
     pies,
-    estilo: textoPublico(ficha.estilo ?? base?.estilo),
+    estilo: prosa(ficha.estilo ?? base?.estilo),
     orientacion: ORIENTACIONES.find((o) => o.id === gestion.orientacionFachada)?.etiqueta ?? null,
-    luz: textoPublico(ficha.orientacionLuz ?? base?.orientacionLuz),
+    luz: prosa(ficha.orientacionLuz ?? base?.orientacionLuz),
     potenciaKw: typeof potencia === "number" && Number.isFinite(potencia) ? potencia : null,
     ambito: unoDe(gestion.ambito, ["Interior", "Exterior", "Mixto"] as const),
     epoca: unoDe(gestion.epoca, ["limpio", "leve", "dificil"] as const),
@@ -141,7 +142,7 @@ function construirUna(base: LocalizacionBase | undefined, fila: FilaLocation | u
     parque: entorno.parque ?? (entorno.patrimonioManual ? "Parque / patrimonio histórico" : null),
     zbedep: entorno.zbedep,
     ser: entorno.interiorM30 || /^SER_/.test(String(ficha.aparcamientoSer ?? base?.aparcamientoSer ?? "")),
-    nota: textoPublico(gestion.notaArte, MAX_NOTA_ARTE),
+    nota: prosa(gestion.notaArte, MAX_NOTA_ARTE),
   };
 }
 

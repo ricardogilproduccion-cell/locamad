@@ -27,6 +27,8 @@ interface Props {
   localizaciones: Localizacion[];
   gestion: Record<string, Partial<GestionLocalizacion>>;
   notasJefatura: Record<string, string>;
+  /** Sin estados de producción ni notas internas. */
+  ocultarInterno?: boolean;
   titulo: string;
   cliente: string;
   tema: TemaDossier;
@@ -98,7 +100,7 @@ function Placeholder({ localizacion, categoria }: { localizacion: Localizacion; 
 }
 
 /** Dossier editorial apaisado (A4): portada + una ficha lookbook por localización. */
-export default function DossierEditorial({ localizaciones, gestion, notasJefatura, titulo, cliente, tema, proyecto, alcance }: Props) {
+export default function DossierEditorial({ localizaciones, gestion, notasJefatura, titulo, cliente, tema, proyecto, alcance, ocultarInterno = false }: Props) {
   const { t, locale } = useIdioma();
   const contenedor = useRef<HTMLDivElement | null>(null);
   const [escala, setEscala] = useState(1);
@@ -165,7 +167,7 @@ export default function DossierEditorial({ localizaciones, gestion, notasJefatur
             </dl>
           </div>
           <dl className="dsr-meta">
-            {proyecto?.estado && (
+            {!ocultarInterno && proyecto?.estado && (
               <div>
                 <dt>{t("Estado")}</dt>
                 <dd>{t(ETIQUETA_ESTADO_PROYECTO[proyecto.estado] ?? proyecto.estado)}</dd>
@@ -208,7 +210,7 @@ export default function DossierEditorial({ localizaciones, gestion, notasJefatur
                   <th>Nº</th>
                   <th>{t("Localización")}</th>
                   <th>{t("Distrito")}</th>
-                  <th>{t("Estado")}</th>
+                  {!ocultarInterno && <th>{t("Estado")}</th>}
                   <th>{t("Permisos")}</th>
                   <th>ZBEDEP</th>
                   <th>{t("Base prod.")}</th>
@@ -226,7 +228,7 @@ export default function DossierEditorial({ localizaciones, gestion, notasJefatur
                       <td className="dsr-tabla-num">{par(numero + 1)}</td>
                       <td>{l.nombre}</td>
                       <td>{l.distritoBarrio || l.municipio}</td>
-                      <td>{t(ETIQUETA_ESTADO[l.estado] ?? l.estado)}</td>
+                      {!ocultarInterno && <td>{t(ETIQUETA_ESTADO[l.estado] ?? l.estado)}</td>}
                       <td>{dias > 0 ? `${dias} ${t("días háb.")}` : t("Sin permiso")}</td>
                       <td>{zona ? zona : sinValor}</td>
                       <td>{l.espacioBaseProd ? t("Sí") : t("No")}</td>
@@ -258,7 +260,8 @@ export default function DossierEditorial({ localizaciones, gestion, notasJefatur
           const orientacion = ORIENTACIONES.find((o) => o.id === sol.orientacion);
           const motivo = motivoPlazo(localizacion, { corteTotal: g?.corteTotal, parquePatrimonio: g?.parquePatrimonio });
           const plazo = calcularPlazo(motivo, g?.fechaRodaje, hoy);
-          const notas = [notasJefatura[localizacion.id], ...localizacion.asignaciones.map((a) => a.notasProduccion)]
+          // Quien solo consulta ve la nota de dirección y arte en lugar de las internas.
+          const notas = (ocultarInterno ? [g?.notaArte] : [notasJefatura[localizacion.id], ...localizacion.asignaciones.map((a) => a.notasProduccion)])
             .map((n) => n?.trim())
             .filter((n): n is string => Boolean(n))
             .join(" · ");
@@ -295,9 +298,11 @@ export default function DossierEditorial({ localizaciones, gestion, notasJefatur
                   </p>
                 </div>
                 <span className="dsr-estados">
-                  <span className="dsr-estado" data-estado={localizacion.estado}>
-                    {t(ETIQUETA_ESTADO[localizacion.estado] ?? localizacion.estado)}
-                  </span>
+                  {!ocultarInterno && (
+                    <span className="dsr-estado" data-estado={localizacion.estado}>
+                      {t(ETIQUETA_ESTADO[localizacion.estado] ?? localizacion.estado)}
+                    </span>
+                  )}
                   {fotos.length === 0 && <span className="dsr-estado">{t("Pendiente de foto")}</span>}
                 </span>
               </header>

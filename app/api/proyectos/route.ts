@@ -26,7 +26,8 @@ export async function GET() {
         updatedAt: true,
       },
     });
-    return Response.json({ proyectos });
+    const gestiona = puedeGestionarLocalizaciones(session.user.rol);
+    return Response.json({ proyectos: gestiona ? proyectos : proyectos.map((proyecto) => ({ ...proyecto, notas: null })) });
   } catch (error) {
     console.error("Could not list projects.", error);
     return Response.json({ error: "No se pudieron consultar los proyectos." }, { status: 500 });

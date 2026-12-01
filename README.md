@@ -2,7 +2,7 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
 
 ## Acceso y roles
 
-LocaMad usa NextAuth con credenciales y contraseñas almacenadas como hash bcrypt. Los roles `ADMIN`, `PRODUCCION` y `LOCALIZACIONES` pueden crear localizaciones, gestionar fotografías, ver el presupuesto y usar las copias de seguridad e importación; `INVITADO` puede buscar, ver fichas e imprimir dossiers.
+LocaMad usa NextAuth con credenciales y contraseñas almacenadas como hash bcrypt. Los roles `ADMIN`, `PRODUCCION` y `LOCALIZACIONES` pueden crear localizaciones, gestionar fotografías, ver el presupuesto y usar las copias de seguridad e importación; `INVITADO` puede buscar, ver fichas e imprimir dossiers. A los roles de consulta (y al enlace `?vista=cliente`) no se les envían contactos, tarifas, permisos ni notas internas, y el texto libre se filtra en el servidor (`lib/privacidad.ts`).
 
 Para crear o actualizar la cuenta de prueba sin borrar el catálogo, ejecuta `npm run seed:auth`. La cuenta es `produccion@locamad.es` y no tiene contraseña por defecto: define `LOCAMAD_DEMO_PASSWORD` (mínimo 12 caracteres, que no quede en el repositorio) antes de ejecutar el seed; ojo, sobrescribe la contraseña actual de esa cuenta. En el despliegue define además `NEXTAUTH_SECRET` y `NEXTAUTH_URL`.
 

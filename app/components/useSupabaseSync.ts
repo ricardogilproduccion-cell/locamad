@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ErrorSubida, getSupabase, subirFotoDataUrl, supabaseConfigurado } from "@/lib/supabase";
 import { esFotoDataUrl, filaDesdeSupabase, firmaFila, type FilaLocation } from "@/lib/supabase-mapeo";
+import { CLAVE_FIRMAS_SUPABASE, CLAVE_PENDIENTES } from "@/lib/limpieza-navegador";
 
 /**
  * Estado de la sincronización:
@@ -34,7 +35,6 @@ interface Opciones {
   avisar: (mensaje: string, tipo?: "exito" | "error" | "aviso" | "info") => void;
 }
 
-export const CLAVE_FIRMAS_SUPABASE = "locamad-supabase-firmas-v1";
 const RETARDO_ENVIO_MS = 1200;
 const REINTENTO_MS = 30000;
 const CONSULTA_MS = 20000;
@@ -75,12 +75,14 @@ export function useSupabaseSync(opciones: Opciones) {
     detalleRef.current = detalleError;
   });
 
+  // Quien solo consulta recibe filas recortadas: sus firmas viven en memoria para no estropear las de gestión.
   const firmasActuales = useCallback(() => {
-    if (!firmas.current) firmas.current = leerFirmas();
+    if (!firmas.current) firmas.current = ultimas.current.puedeEscribir ? leerFirmas() : new Map();
     return firmas.current;
   }, []);
 
   const guardarFirmas = useCallback(() => {
+    if (!ultimas.current.puedeEscribir) return;
     try {
       window.localStorage.setItem(CLAVE_FIRMAS_SUPABASE, JSON.stringify(Object.fromEntries(firmasActuales())));
     } catch {
@@ -209,6 +211,17 @@ export function useSupabaseSync(opciones: Opciones) {
     }
     if (cambiado) guardarFirmas();
   }, [opciones.registros, firmasActuales, guardarFirmas]);
+
+  // Deja anotado qué fichas siguen sin subir: la limpieza del navegador no las toca (ver lib/limpieza-navegador.ts).
+  useEffect(() => {
+    if (!supabaseConfigurado || !opciones.activo || !opciones.puedeEscribir) return;
+    const sinSubir = opciones.registros.filter((r) => firmasActuales().get(r.id) !== firmaFila(r.fila)).map((r) => r.id);
+    try {
+      window.localStorage.setItem(CLAVE_PENDIENTES, JSON.stringify(sinSubir));
+    } catch {
+      // Sin almacenamiento no queda nada que proteger.
+    }
+  }, [opciones.activo, opciones.puedeEscribir, opciones.registros, subiendo, estado, firmasActuales]);
 
   // ---------- Envío de cambios locales (con subida de fotos a Storage) ----------
   useEffect(() => {

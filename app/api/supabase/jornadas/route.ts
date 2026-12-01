@@ -4,6 +4,7 @@ import { puedeGestionarLocalizaciones } from "@/lib/roles";
 import { clienteServicio } from "@/lib/supabase-servidor";
 import { documentoDePlan, fusionarPlanes, leerPlan, planDesdeFila, planDesdeHojaAntigua, planVacio, DURACION_POR_DEFECTO_MIN, type PlanProyecto } from "@/lib/jornada";
 import { fechaIsoMadrid } from "@/lib/solar";
+import { planDeConsulta } from "@/lib/privacidad";
 
 const MAX_BYTES = 400_000;
 const MAX_PROYECTOS = 25;
@@ -25,7 +26,9 @@ export async function GET(request: Request) {
   if (!supabase) return Response.json({ ok: false, motivo: "sin-supabase" }, { status: 503 });
   const { data, error } = await supabase.from(TABLA_JORNADAS).select("fecha,visita_min,paradas").eq("project_id", proyectoId).maybeSingle();
   if (error) return sinTabla(error, "leer");
-  return Response.json({ ok: true, plan: data ? documentoDePlan(planDesdeFila(data)) : null }, { headers: { "Cache-Control": "no-store" } });
+  const plan = data ? planDesdeFila(data) : null;
+  const visible = plan && !puedeGestionarLocalizaciones(sesion.user.rol) ? planDeConsulta(plan) : plan;
+  return Response.json({ ok: true, plan: visible ? documentoDePlan(visible) : null }, { headers: { "Cache-Control": "no-store" } });
 }
 
 /**

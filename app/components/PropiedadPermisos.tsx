@@ -266,10 +266,7 @@ export default function BloquePropiedadPermisos({
   titulo,
   direccion,
   onCopiado,
-  soloConsulta = false,
 }: {
-  /** Roles sin gestión: sin tarifas ni condiciones, y sin editar. */
-  soloConsulta?: boolean;
   gestion: Gestion;
   onChange: (cambios: Gestion) => void;
   titulo: string;
@@ -290,21 +287,19 @@ export default function BloquePropiedadPermisos({
         <ResumenPermiso gestion={gestion} />
         <p className="mt-3 font-serif text-lg leading-tight text-[#14362B]">{nombre || t("Sin contacto principal")}</p>
         {(rol || telefono || email) && <p className="mt-0.5 text-xs text-[#6B6962]">{[rol, telefono, email].filter(Boolean).join(" · ")}</p>}
-        {importe !== null && !soloConsulta && (
+        {importe !== null && (
           <p className="mt-1.5 text-xs font-semibold text-[#2B2F2A]">
             {new Intl.NumberFormat("es-ES", { style: "currency", currency: "EUR" }).format(importe)} / {etiquetaUnidad} · {t(gestion.tarifaEstado === "acordada" ? "Acordada" : "Orientativa")}
           </p>
         )}
         <AccionesContacto direccion={direccion} email={email} nombre={nombre} onCopiado={onCopiado} rol={rol} telefono={telefono} titulo={titulo} />
       </div>
-      {!soloConsulta && (
-        <details className="locamad-no-print mt-3" open={!nombre && !telefono && !gestion.permisoEstado}>
-          <summary className="cursor-pointer text-xs font-semibold text-[#14362B]">{t("Editar contacto, tarifas y permisos")}</summary>
-          <div className="mt-3">
-            <CamposPropiedadPermisos onChange={onChange} prefijo="ficha" valor={gestion} />
-          </div>
-        </details>
-      )}
+      <details className="locamad-no-print mt-3" open={!nombre && !telefono && !gestion.permisoEstado}>
+        <summary className="cursor-pointer text-xs font-semibold text-[#14362B]">{t("Editar contacto, tarifas y permisos")}</summary>
+        <div className="mt-3">
+          <CamposPropiedadPermisos onChange={onChange} prefijo="ficha" valor={gestion} />
+        </div>
+      </details>
     </div>
   );
 }

@@ -919,6 +919,16 @@ export const DICCIONARIO_EN: Record<string, string> = {
   "Exportar catálogo (CSV)": "Export catalogue (CSV)",
   "Todas las del proyecto activo": "Every location in the active project",
 
+  "Hay trabajo que solo está en este navegador": "Some work only exists in this browser",
+  "Al cerrar sesión se borra todo de este equipo. Esto no se podrá recuperar sin una copia:": "Signing out erases everything on this computer. Without a backup this cannot be recovered:",
+  "Descargar respaldo y cerrar sesión": "Download backup and sign out",
+  "Cerrar sesión sin copia": "Sign out without a backup",
+  "Proyectos creados en este navegador": "Projects created in this browser",
+  "Localizaciones sin sincronizar": "Locations not yet synced",
+  "Proyectos con jornadas sin sincronizar": "Projects with unsynced shoot days",
+  "Asignaciones a proyectos hechas aquí": "Project assignments made here",
+  "Puntos de referencia y épocas de proyecto": "Reference points and project periods",
+  "Datos de productora de los documentos (no van en la copia)": "Production company details for documents (not in the backup)",
   // Sun Track
   "Orientación y Luz Solar": "Orientation & Sunlight",
   "Sun Track · Madrid, hoy": "Sun Track · Madrid, today",

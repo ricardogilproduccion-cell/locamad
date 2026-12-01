@@ -4,7 +4,8 @@ import { puedeGestionarLocalizaciones } from "@/lib/roles";
 import { clienteServicio } from "@/lib/supabase-servidor";
 import { TABLA_LOCALIZACIONES } from "@/lib/supabase";
 import { validarFila, type FilaLocation } from "@/lib/supabase-mapeo";
-import { conservarEconomia, sinEconomia } from "@/lib/economia";
+import { conservarEconomia } from "@/lib/economia";
+import { filaDeConsulta } from "@/lib/privacidad";
 
 const MAX_FILAS = 25;
 const MAX_BYTES = 1_000_000;
@@ -20,8 +21,8 @@ export async function GET() {
     console.error("Supabase: no se pudo leer el catálogo.", error.code, error.message);
     return Response.json({ error: `${error.code}: ${error.message}` }, { status: 502 });
   }
-  // Tarifas y condiciones solo salen hacia los roles de gestión.
-  const filas = puedeGestionarLocalizaciones(sesion.user.rol) ? (data ?? []) : (data ?? []).map(sinEconomia);
+  // Contactos, tarifas, permisos y notas internas solo salen hacia los roles de gestión.
+  const filas = puedeGestionarLocalizaciones(sesion.user.rol) ? (data ?? []) : (data ?? []).map(filaDeConsulta);
   return Response.json({ filas }, { headers: { "Cache-Control": "no-store" } });
 }
 

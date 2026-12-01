@@ -48,7 +48,22 @@ import DossierEditorial, { type AlcanceDossier, type TemaDossier } from "./Dossi
 import TarjetaNormativaMadrid, { evaluarLocalizacion } from "./TarjetaNormativaMadrid";
 import { AJUSTES_MESA_INICIALES, BarraControlesMesa, FotoCinematografica, SelectorVista, type AjustesMesa } from "./MesaDeLuz";
 import ComparadorCaraACara, { MAX_COMPARADAS } from "./ComparadorCaraACara";
-import { CLAVE_FIRMAS_SUPABASE, useSupabaseSync, type RegistroSync } from "./useSupabaseSync";
+import { useSupabaseSync, type RegistroSync } from "./useSupabaseSync";
+import DialogoCierreSesion from "./DialogoCierreSesion";
+import {
+  CLAVE_ALMACEN,
+  CLAVE_CIERRE,
+  CLAVE_FIRMAS_JORNADAS,
+  CLAVE_FIRMAS_PROYECTOS,
+  CLAVE_FIRMAS_SUPABASE,
+  CLAVE_PRESUPUESTO_ANTIGUA,
+  borrarTodoElTrabajo,
+  hayDatosDeProductora,
+  jornadaSincronizada,
+  leerJson,
+  leerPendientes,
+  limpiarResiduos,
+} from "@/lib/limpieza-navegador";
 import { subirFotoDataUrl, supabaseConfigurado } from "@/lib/supabase";
 import { useSyncRemota } from "./useSyncRemota";
 import BloquePropiedadPermisos, { AccionesContacto, InsigniaPermiso, ResumenPermiso } from "./PropiedadPermisos";
@@ -314,11 +329,8 @@ const estadoLabel: Record<string, string> = {
   CONTRATADA: "Contratada",
 };
 
-const CLAVE_ALMACEN = "locamad-explorador-v1";
 // Máximo de localizaciones filtradas que viajan en el enlace de presentación.
 const MAX_EN_ENLACE = 60;
-// Clave antigua del presupuesto previsto (guardado aparte); se migra al almacén principal al cargar.
-const CLAVE_PRESUPUESTO_ANTIGUA = "locamad-presupuesto-objetivo-v1";
 
 type PestanaFicha = "resumen" | "luz" | "logistica" | "galeria";
 
@@ -520,6 +532,11 @@ function ExploradorInterno({
   const [vistaCliente, setVistaCliente] = useState(false);
   const [edicionBloqueada, setEdicionBloqueada] = useState(false);
   const puedeGestionar = puedeGestionarReal && !edicionBloqueada;
+  // Contactos, propietarios, importes, permisos, estados y notas internas: ni se pintan para quien no gestiona.
+  // (El servidor tampoco se los envía: ver lib/privacidad.ts.)
+  const ocultarInterno = vistaCliente || !puedeGestionarReal;
+  const [cerrandoSesion, setCerrandoSesion] = useState(false);
+  const [avisoCierre, setAvisoCierre] = useState<string[] | null>(null);
 
   // Estados de vista móvil y utilidades en campo
   const [vistaMovil, setVistaMovil] = useState<"mapa" | "lista">("mapa");
@@ -691,7 +708,7 @@ function ExploradorInterno({
   const [exportando, setExportando] = useState(false);
   const [capturaRapida, setCapturaRapida] = useState(false);
   const { vista: vistaElegida, fijarVista } = useVistaPantalla();
-  const vista = vistaCliente && vistaElegida === "tablero" ? "dividida" : vistaElegida;
+  const vista = ocultarInterno && vistaElegida === "tablero" ? "dividida" : vistaElegida;
   const [idSobrevolado, setIdSobrevolado] = useState<string | null>(null);
   // Mesa de Luz: encuadre, simulador de luz y cinta de contacto (compartidos con el comparador).
   const [ajustesMesa, setAjustesMesa] = useState<AjustesMesa>(AJUSTES_MESA_INICIALES);
@@ -769,6 +786,13 @@ function ExploradorInterno({
 
   // Restaura los cambios guardados en este navegador (solo en cliente, tras hidratar).
   useEffect(() => {
+    // Quien solo consulta no lee ni guarda el trabajo que haya en este equipo, y se limpia lo que no deba quedar.
+    if (!puedeGestionarReal) {
+      limpiarResiduos();
+      limpiarPaginasOffline();
+      setAlmacenCargado(true);
+      return;
+    }
     try {
       const bruto = window.localStorage.getItem(CLAVE_ALMACEN);
       if (bruto) fusionarAlmacen(leerAlmacen(JSON.parse(bruto)));
@@ -783,10 +807,10 @@ function ExploradorInterno({
       // Almacenamiento no disponible o datos corruptos: se arranca con el catálogo por defecto.
     }
     setAlmacenCargado(true);
-  }, [fusionarAlmacen]);
+  }, [fusionarAlmacen, puedeGestionarReal]);
 
   useEffect(() => {
-    if (!almacenCargado) return;
+    if (!almacenCargado || !puedeGestionarReal || cerrandoSesion) return;
     try {
       const datos: AlmacenLocal = {
         proyectos: proyectosLocales,
@@ -807,7 +831,26 @@ function ExploradorInterno({
     } catch {
       setNotificacion("No se pudo guardar en este navegador: el almacenamiento está lleno. Reduce el número de fotos.");
     }
-  }, [almacenCargado, asignacionesLocales, edicionesLocales, epocasProyecto, estadosLocales, gestionLocal, invitacionesLocales, rutas, notasJefatura, localizacionesNuevas, localizacionesSeleccionadas, presupuestosPrevistos, proyectosLocales, referencias, setNotificacion]);
+  }, [almacenCargado, asignacionesLocales, cerrandoSesion, edicionesLocales, epocasProyecto, estadosLocales, gestionLocal, invitacionesLocales, puedeGestionarReal, rutas, notasJefatura, localizacionesNuevas, localizacionesSeleccionadas, presupuestosPrevistos, proyectosLocales, referencias, setNotificacion]);
+
+  // Al cerrar sesión en otra pestaña, esta también suelta los datos. Y con «atrás» el navegador puede devolver la
+  // página entera desde memoria: se vuelve a pedir.
+  useEffect(() => {
+    const alCerrar = (evento: StorageEvent) => {
+      if (evento.key !== CLAVE_CIERRE) return;
+      setCerrandoSesion(true);
+      window.location.replace("/login");
+    };
+    const alVolver = (evento: PageTransitionEvent) => {
+      if (evento.persisted) window.location.reload();
+    };
+    window.addEventListener("storage", alCerrar);
+    window.addEventListener("pageshow", alVolver);
+    return () => {
+      window.removeEventListener("storage", alCerrar);
+      window.removeEventListener("pageshow", alVolver);
+    };
+  }, []);
 
   // ---------- Supabase: catálogo compartido en tiempo real (si no está configurado, no hace nada) ----------
   // Se sincronizan las localizaciones con cambios o altas locales; el resto sigue viniendo de la base de datos principal.
@@ -904,7 +947,7 @@ function ExploradorInterno({
     avisoEsquemaMostrado.current = true;
     avisar("Faltan tablas o columnas en Supabase: ejecuta supabase/sync_schema.sql en el SQL Editor. Tus datos siguen guardados en este navegador.", "aviso");
   }, [avisar]);
-  const sincronizacionRemotaActiva = almacenCargado && supabaseConfigurado && puedeGestionarReal && !vistaCliente;
+  const sincronizacionRemotaActiva = almacenCargado && supabaseConfigurado && puedeGestionarReal && !vistaCliente && !cerrandoSesion;
   const itemsProyectosSync = useMemo(
     () =>
       proyectos
@@ -931,7 +974,7 @@ function ExploradorInterno({
   const syncProyectos = useSyncRemota({
     activo: sincronizacionRemotaActiva,
     alFallarEsquema,
-    claveFirmas: "locamad-supabase-firmas-proyectos-v1",
+    claveFirmas: CLAVE_FIRMAS_PROYECTOS,
     endpoint: "/api/supabase/proyectos",
     items: itemsProyectosSync,
   });
@@ -942,7 +985,7 @@ function ExploradorInterno({
   const syncJornadas = useSyncRemota({
     activo: sincronizacionRemotaActiva,
     alFallarEsquema,
-    claveFirmas: "locamad-supabase-firmas-rutas-v1",
+    claveFirmas: CLAVE_FIRMAS_JORNADAS,
     endpoint: "/api/supabase/jornadas",
     items: itemsJornadasSync,
   });
@@ -970,7 +1013,7 @@ function ExploradorInterno({
   }, [sincronizacionRemotaActiva, avisar]);
 
   const sincronizacion = useSupabaseSync({
-    activo: almacenCargado && Boolean(usuario),
+    activo: almacenCargado && Boolean(usuario) && !cerrandoSesion,
     puedeEscribir: puedeGestionarReal,
     registros: registrosSync,
     alRecibir: aplicarFilasRemotas,
@@ -998,20 +1041,20 @@ function ExploradorInterno({
   };
 
   // Respaldo del proyecto activo (o de todo): mismo formato que «Restaurar respaldo» sabe leer.
-  const exportarRespaldo = async () => {
+  const exportarRespaldo = async (alcance: string = proyectoActivoId) => {
     if (!puedeGestionarReal) return;
     setMenuBackup(false);
     setExportando(true);
     try {
-      const todos = proyectoActivoId === "todos";
+      const todos = alcance === "todos";
       const delProyecto = localizacionesCatalogo.filter(
-        (localizacion) => todos || localizacion.asignaciones.some((asignacion) => asignacion.proyectoId === proyectoActivoId),
+        (localizacion) => todos || localizacion.asignaciones.some((asignacion) => asignacion.proyectoId === alcance),
       );
       // Las jornadas preparadas en otros dispositivos pueden no haberse traído todavía.
       const planes = { ...rutas };
       let jornadasSinComprobar = false;
       if (supabaseConfigurado && usuario) {
-        const claves = todos ? [...new Set(["todos", ...proyectos.map((proyecto) => proyecto.id), ...Object.keys(rutas)])] : [proyectoActivoId];
+        const claves = todos ? [...new Set(["todos", ...proyectos.map((proyecto) => proyecto.id), ...Object.keys(rutas)])] : [alcance];
         for (const clave of claves) {
           try {
             const respuesta = await fetch(`/api/supabase/jornadas?proyecto=${encodeURIComponent(clave)}`, { cache: "no-store", signal: AbortSignal.timeout(10000) });
@@ -1040,8 +1083,8 @@ function ExploradorInterno({
         referencias,
       };
       const fichas = delProyecto.map((localizacion) => ({ ...localizacion, estado: estadoActual(localizacion) }));
-      const datos = recortarAlmacen(almacen, fichas, todos ? null : proyectoActivoId);
-      const proyecto = todos ? null : (proyectos.find((candidato) => candidato.id === proyectoActivoId) ?? null);
+      const datos = recortarAlmacen(almacen, fichas, todos ? null : alcance);
+      const proyecto = todos ? null : (proyectos.find((candidato) => candidato.id === alcance) ?? null);
       const contenido = {
         app: "locamad",
         version: 1,
@@ -1730,7 +1773,7 @@ function ExploradorInterno({
           filtroProduccion.terminos.some((palabra) => texto.includes(normalizar(palabra)))) &&
         (!soloZbedep || localizacion.esZbedepCentro) &&
         (!soloBase || localizacion.espacioBaseProd) &&
-        (!filtroPermiso || vistaCliente || (filtroPermiso === "aprobado"
+        (!filtroPermiso || ocultarInterno || (filtroPermiso === "aprobado"
           ? gestionLocal[localizacion.id]?.permisoEstado === "APROBADO"
           : ["PENDIENTE", "EN_TRAMITE"].includes(gestionLocal[localizacion.id]?.permisoEstado ?? ""))) &&
         (!filtroLuz || (filtroLuz === "tarde" ? ["O", "SO", "S"] : ["E", "SE", "NE"]).includes(orientacionDe(localizacion).id)) &&
@@ -1748,7 +1791,7 @@ function ExploradorInterno({
       filtroPermiso,
       filtroProduccion,
       gestionLocal,
-      vistaCliente,
+      ocultarInterno,
       localizacionesCatalogo,
       orientacionDe,
       logConAgua,
@@ -1778,14 +1821,14 @@ function ExploradorInterno({
         aparcamientoSer: localizacion.aparcamientoSer,
         parquePatrimonio: gestionLocal[localizacion.id]?.parquePatrimonio,
         // La ficha local manda; si no tiene contacto, el de la base de datos.
-        contacto: gestionLocal[localizacion.id]?.contacto || localizacion.contactos[0]?.nombre || "",
-        telefono: telefonoPrincipal(gestionLocal[localizacion.id] ?? {}) || localizacion.contactos[0]?.telefono || "",
-        email: emailPrincipal(gestionLocal[localizacion.id] ?? {}) || localizacion.contactos[0]?.email || "",
-        permisoEstado: gestionLocal[localizacion.id]?.permisoEstado ?? "",
-        permisoTipo: gestionLocal[localizacion.id]?.permisoTipo ?? "",
-        permisoFecha: gestionLocal[localizacion.id]?.permisoFecha ?? "",
+        contacto: ocultarInterno ? "" : gestionLocal[localizacion.id]?.contacto || localizacion.contactos[0]?.nombre || "",
+        telefono: ocultarInterno ? "" : telefonoPrincipal(gestionLocal[localizacion.id] ?? {}) || localizacion.contactos[0]?.telefono || "",
+        email: ocultarInterno ? "" : emailPrincipal(gestionLocal[localizacion.id] ?? {}) || localizacion.contactos[0]?.email || "",
+        permisoEstado: ocultarInterno ? "" : (gestionLocal[localizacion.id]?.permisoEstado ?? ""),
+        permisoTipo: ocultarInterno ? "" : (gestionLocal[localizacion.id]?.permisoTipo ?? ""),
+        permisoFecha: ocultarInterno ? "" : (gestionLocal[localizacion.id]?.permisoFecha ?? ""),
       })),
-    [localizacionesCatalogo, gestionLocal],
+    [localizacionesCatalogo, gestionLocal, ocultarInterno],
   );
   const idsProyectoJornada = useMemo(
     () =>
@@ -1805,6 +1848,57 @@ function ExploradorInterno({
     proyectosServidor: idsProyectosServidor,
     valores: presupuestosPrevistos,
   });
+
+  // ---------- Cierre de sesión ----------
+  /** Lo que se perdería al borrar este navegador porque no está en el servidor. */
+  const loSoloAqui = () => {
+    const lineas: string[] = [];
+    const contar = (etiqueta: string, cuantos: number) => {
+      if (cuantos > 0) lineas.push(`${t(etiqueta)}: ${cuantos}`);
+    };
+    contar("Proyectos creados en este navegador", proyectosLocales.length);
+    const pendientes = supabaseConfigurado ? leerPendientes() : null;
+    contar("Localizaciones sin sincronizar", registrosSync.filter((registro) => pendientes === null || pendientes.includes(registro.id)).length);
+    const firmas = (leerJson(CLAVE_FIRMAS_JORNADAS) ?? {}) as Record<string, unknown>;
+    contar(
+      "Proyectos con jornadas sin sincronizar",
+      Object.entries(rutas).filter(([id, plan]) => plan.jornadas.length > 0 && !(supabaseConfigurado && jornadaSincronizada(id, plan, firmas))).length,
+    );
+    contar(
+      "Asignaciones a proyectos hechas aquí",
+      Object.entries(asignacionesLocales).filter(([id, ids]) => {
+        const delServidor = localizaciones.find((localizacion) => localizacion.id === id);
+        if (!delServidor) return ids.length > 1 || (ids.length === 1 && !idsProyectosServidor.includes(ids[0]));
+        const originales = delServidor.asignaciones.map((asignacion) => asignacion.proyectoId);
+        return ids.length !== originales.length || ids.some((proyectoId) => !originales.includes(proyectoId));
+      }).length,
+    );
+    contar("Puntos de referencia y épocas de proyecto", Object.keys(referencias).length + Object.keys(epocasProyecto).length);
+    if (hayDatosDeProductora()) lineas.push(t("Datos de productora de los documentos (no van en la copia)"));
+    return lineas;
+  };
+
+  const salir = () => {
+    setCerrandoSesion(true);
+    setAvisoCierre(null);
+    // El trabajo de otra persona que haya en el equipo no lo borra quien solo consulta.
+    if (puedeGestionarReal) borrarTodoElTrabajo();
+    else limpiarResiduos();
+    limpiarPaginasOffline();
+    void signOut({ callbackUrl: "/login" });
+  };
+
+  const pedirCierre = () => {
+    // Sin el trabajo guardado ya cargado parecería que no hay nada que proteger y se borraría sin avisar.
+    if (puedeGestionarReal && !almacenCargado) return;
+    if (!navigator.onLine) {
+      setNotificacion("Sin conexión: no se puede cerrar la sesión ahora.");
+      return;
+    }
+    const soloAqui = puedeGestionarReal ? loSoloAqui() : [];
+    if (soloAqui.length > 0) setAvisoCierre(soloAqui);
+    else salir();
+  };
 
   // Al abrir la vista (y al volver a la pestaña) se traen las jornadas preparadas en otros dispositivos.
   useEffect(() => {
@@ -1903,11 +1997,12 @@ function ExploradorInterno({
       distritoBarrio: localizacion.distritoBarrio,
       tipoEspacio: localizacion.tipoEspacio,
       fotoPortada: localizacion.fotos.find((foto) => !esPlaceholder(foto)) ?? null,
-      estadoProyecto: (
-        proyectoActivoId === "todos"
-          ? localizacion.asignaciones[0]
-          : localizacion.asignaciones.find((asignacion) => asignacion.proyectoId === proyectoActivoId)
-      )?.estadoScouting ?? null,
+      estadoProyecto: ocultarInterno
+        ? null
+        : (proyectoActivoId === "todos"
+            ? localizacion.asignaciones[0]
+            : localizacion.asignaciones.find((asignacion) => asignacion.proyectoId === proyectoActivoId)
+          )?.estadoScouting ?? null,
     }));
 
     if (posicionGps && Number.isFinite(posicionGps.lat) && Number.isFinite(posicionGps.lng)) {
@@ -1926,7 +2021,7 @@ function ExploradorInterno({
     }
 
     return elementos;
-  }, [filtradas, posicionGps, proyectoActivoId]);
+  }, [filtradas, ocultarInterno, posicionGps, proyectoActivoId]);
 
   useEffect(() => {
     if (!localizacionEnfocadaId) return;
@@ -2350,7 +2445,8 @@ function ExploradorInterno({
       const gestion = gestionLocal[localizacion.id];
       const estado = estadoActual(localizacion);
       const [ficha] = construirPresentacion([{ ...localizacion, estado }], [localizacionAFila(localizacion, gestion, estado, undefined)], proyectoActivoId);
-      return ficha ? [{ ...ficha, permiso: PERMISO_ESTADOS.find(([id]) => id === gestion?.permisoEstado)?.[1] ?? "Sin registrar" }] : [];
+      if (!ficha) return [];
+      return [ocultarInterno ? ficha : { ...ficha, permiso: PERMISO_ESTADOS.find(([id]) => id === gestion?.permisoEstado)?.[1] ?? "Sin registrar" }];
     });
 
   const cambiarEstado = async (localizacion: Localizacion, nuevoEstado: string) => {
@@ -2513,7 +2609,7 @@ function ExploradorInterno({
   }
   if (soloZbedep) chipsActivos.push({ id: "zbedep", etiqueta: t("ZBEDEP Centro"), quitar: () => { setSoloZbedep(false); setLocalizacionActivaId(null); } });
   if (filtroLuz) chipsActivos.push({ id: "luz", etiqueta: filtroLuz === "tarde" ? t("Luz de tarde (O/S)") : t("Luz de mañana (E)"), quitar: () => { setFiltroLuz(""); setLocalizacionActivaId(null); } });
-  if (filtroPermiso && !vistaCliente)
+  if (filtroPermiso && !ocultarInterno)
     chipsActivos.push({ id: "permiso", etiqueta: t(filtroPermiso === "aprobado" ? "Permiso aprobado" : "Permiso pendiente"), quitar: () => setFiltroPermiso("") });
   if (soloBase) chipsActivos.push({ id: "base", etiqueta: t("Base prod."), quitar: () => { setSoloBase(false); setLocalizacionActivaId(null); } });
   if (logSinZbedep) chipsActivos.push({ id: "sinzbedep", etiqueta: t("Sin ZBEDEP Centro"), quitar: () => { setLogSinZbedep(false); setLocalizacionActivaId(null); } });
@@ -2953,7 +3049,7 @@ function ExploradorInterno({
                     </button>
                   )}
                   <p className="px-3 pb-1 pt-2 text-[9px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">{t("Producción")}</p>
-                  {!vistaCliente && (
+                  {!ocultarInterno && (
                     <>
                   <button
                     className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F4F1EA]"
@@ -2977,14 +3073,16 @@ function ExploradorInterno({
                     <Printer size={15} className="text-[#14362B]" /> {t("Exportar Dossier PDF")}
                     <span className="ml-auto font-mono text-[10px] text-[#8C8A82]">{filtradas.length}</span>
                   </button>
-                  <button
-                    className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F4F1EA]"
-                    onClick={() => abrirDossier("finalistas")}
-                    role="menuitem"
-                    type="button"
-                  >
-                    <Printer size={15} className="text-[#14362B]" /> {t("Dossier · Solo Finalistas / Aprobadas")}
-                  </button>
+                  {!ocultarInterno && (
+                    <button
+                      className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F4F1EA]"
+                      onClick={() => abrirDossier("finalistas")}
+                      role="menuitem"
+                      type="button"
+                    >
+                      <Printer size={15} className="text-[#14362B]" /> {t("Dossier · Solo Finalistas / Aprobadas")}
+                    </button>
+                  )}
                   {!vistaCliente && (
                     <>
                   {puedeGestionarReal && (
@@ -3064,7 +3162,7 @@ function ExploradorInterno({
                       )}
                     </>
                   )}
-                  {supabaseConfigurado && (
+                  {supabaseConfigurado && puedeGestionarReal && (
                     <button
                       className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F4F1EA] disabled:opacity-50"
                       disabled={migrando}
@@ -3178,10 +3276,7 @@ function ExploradorInterno({
             <button
               aria-label={t("Cerrar sesión")}
               className="grid size-10 place-items-center rounded-md border border-[#D6D3D1]/70 text-[#5E5C55] transition-colors hover:bg-[#F4F1EA]"
-              onClick={() => {
-                limpiarPaginasOffline();
-                void signOut({ callbackUrl: "/login" });
-              }}
+              onClick={pedirCierre}
               title={t("Cerrar sesión")}
               type="button"
             >
@@ -3239,7 +3334,7 @@ function ExploradorInterno({
               <SlidersHorizontal size={14} /> {t("Comparar")} ({localizacionesSeleccionadas.length})
             </button>
           )}
-          {localizacionesSeleccionadas.length >= 2 && !vistaCliente && (
+          {localizacionesSeleccionadas.length >= 2 && !ocultarInterno && (
             <button
               className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#14362B]/25 bg-white px-3.5 text-xs font-semibold text-[#14362B] transition-colors hover:bg-[#F1F4F1]"
               onClick={() => setModalRuta(true)}
@@ -3265,7 +3360,7 @@ function ExploradorInterno({
                     : String(filtradas.length).padStart(2, "0")}
                   /{String(ambitoBusqueda === "internet" ? resultadosInternet.length : localizacionesCatalogo.length).padStart(2, "0")}
                 </span>
-                <SelectorVista className="ml-2 hidden self-center md:flex" ocultas={vistaCliente ? ["tablero"] : []} onChange={elegirVista} vista={vista} />
+                <SelectorVista className="ml-2 hidden self-center md:flex" ocultas={ocultarInterno ? ["tablero"] : []} onChange={elegirVista} vista={vista} />
                 {!vistaCliente && (
                   <div aria-label={t("Vista")} className="ml-1 flex flex-wrap self-center rounded-3xl border border-[#D6D3D1]/70 bg-white p-0.5 md:hidden" role="group">
                     {(
@@ -3276,7 +3371,7 @@ function ExploradorInterno({
                         ["jornada", "Jornada"],
                         ["lookbook", "Lookbook"],
                       ] as const
-                    ).map(([id, etiqueta]) => (
+                    ).filter(([id]) => !ocultarInterno || id !== "tablero").map(([id, etiqueta]) => (
                       <button
                         aria-pressed={vista === id || (id === "dividida" && vista !== "tablero" && vista !== "comparador" && vista !== "jornada")}
                         className={`h-8 rounded-full px-3 text-[11px] font-semibold ${vista === id || (id === "dividida" && vista !== "tablero" && vista !== "comparador" && vista !== "jornada") ? "bg-[#14362B] text-white" : "text-[#6B6962]"}`}
@@ -3460,7 +3555,7 @@ function ExploradorInterno({
               >
                 <Building2 size={12} /> {t("Base prod.")}
               </button>
-              {!vistaCliente &&
+              {!ocultarInterno &&
                 (["aprobado", "pendiente"] as const).map((id) => (
                   <button
                     aria-pressed={filtroPermiso === id}
@@ -3660,6 +3755,7 @@ function ExploradorInterno({
                 onReintentar={syncJornadas.reintentar}
                 plan={planActual}
                 proyecto={proyectos.find((candidato) => candidato.id === proyectoActivoId)?.nombre ?? "Todos los proyectos"}
+                ocultarInterno={ocultarInterno}
                 sincronizacion={!sincronizacionRemotaActiva ? "local" : syncJornadas.fallo ? "error" : "activa"}
               />
             </div>
@@ -3676,6 +3772,7 @@ function ExploradorInterno({
                 onAbrirFicha={seleccionarLocalizacion}
                 onAmpliar={(id, indice) => setVisor({ id, indice })}
                 onCambiar={(ids) => setComparacion({ seleccion: claveSeleccion, ids })}
+                ocultarInterno={ocultarInterno}
                 onEstado={marcarDesdeComparador}
                 onUsarSeleccion={
                   comparacion?.seleccion === claveSeleccion && localizacionesSeleccionadas.length > 0 ? () => setComparacion(null) : null
@@ -4032,8 +4129,8 @@ function ExploradorInterno({
                             )}
                           </label>
 
-                          <span className="absolute right-2.5 top-2.5">
-                            {puedeGestionarReal ? (
+                          <span className={ocultarInterno ? "hidden" : "absolute right-2.5 top-2.5"}>
+                            {ocultarInterno ? null : puedeGestionarReal ? (
                               <button
                                 aria-expanded={menuEstadoId === localizacion.id}
                                 aria-haspopup="menu"
@@ -4124,7 +4221,7 @@ function ExploradorInterno({
                                 {localizacion.esZbe && (
                                   <span className="border border-[#826A2C]/40 px-1.5 py-px font-mono text-[9px] uppercase tracking-wider text-[#826A2C]">ZBE</span>
                                 )}
-                                {!vistaCliente && permisoEstadoValido(gestionLocal[localizacion.id]?.permisoEstado) && (
+                                {!ocultarInterno && permisoEstadoValido(gestionLocal[localizacion.id]?.permisoEstado) && (
                                   <InsigniaPermiso compacta estado={gestionLocal[localizacion.id]?.permisoEstado} />
                                 )}
                                 {departamentos.map((departamento) => (
@@ -4150,7 +4247,7 @@ function ExploradorInterno({
                           <div className="mt-2 flex flex-wrap items-center gap-1.5 empty:hidden">
                             {(() => {
                               const g = gestionLocal[localizacion.id];
-                              if (!g?.fechaRodaje) return null;
+                              if (ocultarInterno || !g?.fechaRodaje) return null;
                               const plazo = calcularPlazo(motivoPlazo(localizacion, g), g.fechaRodaje, fechaMadridIso());
                               if (!plazo.limite || (plazo.estado !== "enPlazo" && plazo.estado !== "urgente" && plazo.estado !== "fuera")) return null;
                               const limite = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${plazo.limite}T12:00:00Z`));
@@ -4163,7 +4260,7 @@ function ExploradorInterno({
                                 </span>
                               );
                             })()}
-                            {asignacionActiva && (
+                            {!ocultarInterno && asignacionActiva && (
                               <span className={`rounded-sm px-2 py-0.5 text-[10px] font-semibold ${colorEstadoProyecto(asignacionActiva.estadoScouting)}`}>
                                 {t(estadoProyectoLabel[asignacionActiva.estadoScouting] ?? asignacionActiva.estadoScouting)}
                               </span>
@@ -4211,8 +4308,8 @@ function ExploradorInterno({
               ref={inputImportarRef}
               type="file"
             />
-            <span className="text-[10px] text-[#A09E96]">{t("Copias JSON en Herramientas")}</span>
-            {!edicionBloqueada && (
+            <span className="text-[10px] text-[#A09E96]">{puedeGestionarReal ? t("Copias JSON en Herramientas") : ""}</span>
+            {puedeGestionarReal && !edicionBloqueada && (
               <button
                 className="text-[10px] font-medium text-[#8a9188] underline-offset-2 transition-colors hover:text-[#a33c32] hover:underline"
                 onClick={restaurarCatalogoOriginal}
@@ -4235,7 +4332,7 @@ function ExploradorInterno({
           </div>
           {vista === "mapa" && (
             <div className="absolute left-[14rem] top-4 z-[400] hidden md:block sm:left-[16rem] sm:top-6">
-              <SelectorVista className="flex shadow-sm" ocultas={vistaCliente ? ["tablero"] : []} onChange={elegirVista} vista={vista} />
+              <SelectorVista className="flex shadow-sm" ocultas={ocultarInterno ? ["tablero"] : []} onChange={elegirVista} vista={vista} />
             </div>
           )}
 
@@ -4394,8 +4491,8 @@ function ExploradorInterno({
                 ) : null;
               })()}
 
-              <div className="locamad-no-print mt-5 flex flex-wrap items-center gap-2">
-                {puedeGestionarReal ? (
+              <div className={ocultarInterno ? "hidden" : "locamad-no-print mt-5 flex flex-wrap items-center gap-2"}>
+                {ocultarInterno ? null : puedeGestionarReal ? (
                   <label className="relative inline-flex">
                     <select
                       aria-label={t("Estado de la localización")}
@@ -4440,7 +4537,7 @@ function ExploradorInterno({
               >
                 <Printer size={13} /> {t("Dossier PDF")}
               </button>
-              {!vistaCliente && (
+              {!ocultarInterno && (
                 <button
                   className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#14362B]/20 bg-white px-3.5 text-xs font-semibold text-[#14362B] transition-all duration-200 hover:bg-[#F4F1EA]"
                   onClick={() => {
@@ -4452,7 +4549,7 @@ function ExploradorInterno({
                   <FileText size={13} /> {t("Contacto y permisos")}
                 </button>
               )}
-              {!vistaCliente && ([
+              {!ocultarInterno && ([
                 ["aviso", "Aviso Vecinos", Megaphone],
                 ["memoria", "Memoria Ayuntamiento", FileText],
                 ["orden", "Copiar Orden Rodaje", ClipboardCopy],
@@ -4476,12 +4573,14 @@ function ExploradorInterno({
             {/* Estado y avisos de la localización (la galería vive en su pestaña) */}
             <div className="shrink-0 px-5 pt-5 sm:px-7">
               <div className="flex flex-wrap gap-1.5">
-                <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${colorEstadoLocalizacion(estadoActual(localizacionActiva))}`}>
-                  {t(estadoLabel[estadoActual(localizacionActiva)] ?? estadoActual(localizacionActiva))}
-                </span>
+                {!ocultarInterno && (
+                  <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${colorEstadoLocalizacion(estadoActual(localizacionActiva))}`}>
+                    {t(estadoLabel[estadoActual(localizacionActiva)] ?? estadoActual(localizacionActiva))}
+                  </span>
+                )}
                 <AvisosEntorno diagnostico={diagnosticoEntorno(localizacionActiva, gestionLocal[localizacionActiva.id]?.parquePatrimonio)} soloAlertas />
                 {localizacionActiva.esZbe && <span className="rounded-full border border-[#E8DDB5] bg-[#FAF6E6] px-2.5 py-1 text-[10px] font-bold text-[#826A2C]">{t("ZBE Madrid")}</span>}
-                {!vistaCliente && permisoEstadoValido(gestionLocal[localizacionActiva.id]?.permisoEstado) && (
+                {!ocultarInterno && permisoEstadoValido(gestionLocal[localizacionActiva.id]?.permisoEstado) && (
                   <InsigniaPermiso estado={gestionLocal[localizacionActiva.id]?.permisoEstado} />
                 )}
                 <BadgesSemaforo gestion={gestionLocal[localizacionActiva.id]} />
@@ -4571,19 +4670,30 @@ function ExploradorInterno({
                 className={`${pestanaFichaActual === "resumen" ? "block" : "hidden"} space-y-6 pt-5 print:block`}
                 id="ficha-panel-resumen-notas"
               >
-                <h3 className="border-b border-[#D6D3D1]/50 pb-2 text-sm font-semibold tracking-tight text-[#14362B]">
-                  {t("Notas de Scouting y Validación por Departamento")}
-                </h3>
-                <section>
-                  <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">{t("Notas de Scouting")}</h3>
-                  <NotaScouting
-                    anexo={anexoNota?.id === localizacionActiva.id ? anexoNota : null}
-                    key={localizacionActiva.id}
-                    onGuardar={(texto, manual) => guardarNotaScouting(localizacionActiva.id, texto, manual)}
-                    sincronizada={supabaseConfigurado}
-                    valor={notasJefatura[localizacionActiva.id] ?? ""}
-                  />
-                </section>
+                {!ocultarInterno && (
+                  <>
+                    <h3 className="border-b border-[#D6D3D1]/50 pb-2 text-sm font-semibold tracking-tight text-[#14362B]">
+                      {t("Notas de Scouting y Validación por Departamento")}
+                    </h3>
+                    <section>
+                      <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">{t("Notas de Scouting")}</h3>
+                      <NotaScouting
+                        anexo={anexoNota?.id === localizacionActiva.id ? anexoNota : null}
+                        key={localizacionActiva.id}
+                        onGuardar={(texto, manual) => guardarNotaScouting(localizacionActiva.id, texto, manual)}
+                        sincronizada={supabaseConfigurado}
+                        valor={notasJefatura[localizacionActiva.id] ?? ""}
+                      />
+                    </section>
+                  </>
+                )}
+                {/* La nota escrita para dirección y arte sí la ve quien solo consulta. */}
+                {ocultarInterno && gestionLocal[localizacionActiva.id]?.notaArte?.trim() && (
+                  <section>
+                    <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">{t("Dirección y arte")}</h3>
+                    <p className="mt-2 whitespace-pre-wrap font-serif text-sm italic leading-6 text-[#111111]">{gestionLocal[localizacionActiva.id]?.notaArte}</p>
+                  </section>
+                )}
 
                 <section className="locamad-no-print">
                   <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">{t("Departamentos")}</h3>
@@ -4664,10 +4774,14 @@ function ExploradorInterno({
                   localizacionId={localizacionActiva.id}
                   longitud={localizacionActiva.longitud}
                   nombre={localizacionActiva.nombre}
-                  onAñadirANotas={(texto) => {
-                    setAnexoNota({ id: localizacionActiva.id, n: Date.now(), texto });
-                    setNotificacion("Datos de luz añadidos a las notas de scouting.");
-                  }}
+                  onAñadirANotas={
+                    ocultarInterno
+                      ? undefined
+                      : (texto) => {
+                          setAnexoNota({ id: localizacionActiva.id, n: Date.now(), texto });
+                          setNotificacion("Datos de luz añadidos a las notas de scouting.");
+                        }
+                  }
                   onCono={setConoSolar}
                   onGuardarFecha={puedeGestionar ? (fecha) => actualizarGestion(localizacionActiva.id, { fechaRodaje: fecha }) : undefined}
                 />
@@ -4706,7 +4820,7 @@ function ExploradorInterno({
                   <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3">
                     <Detail label={t("Tipo")} value={localizacionActiva.tipoEspacio} />
                     <Detail label={t("Estilo")} value={localizacionActiva.estilo} />
-                    <Detail label={t("Titularidad")} value={localizacionActiva.titularidad} />
+                    {!ocultarInterno && <Detail label={t("Titularidad")} value={localizacionActiva.titularidad} />}
                     <Detail label={t("Municipio")} value={localizacionActiva.municipio} />
                     <Detail label={t("Distrito / barrio")} value={localizacionActiva.distritoBarrio} />
                     <Detail label={t("Coordenadas")} value={`${localizacionActiva.latitud.toFixed(5)}, ${localizacionActiva.longitud.toFixed(5)}`} />
@@ -4854,7 +4968,7 @@ function ExploradorInterno({
                               ? { origen: "catalogo", punto: cercana }
                               : null
                         }
-                        soloLectura={vistaCliente}
+                        soloLectura={ocultarInterno}
                         tieneBase={localizacionActiva.espacioBaseProd}
                       />
                     );
@@ -4870,7 +4984,7 @@ function ExploradorInterno({
                     {t("Tramitación y Permisos Municipales (Madrid)")}
                   </h3>
                   <TramitacionMunicipal localizacion={localizacionActiva} />
-                  {!vistaCliente && (
+                  {!ocultarInterno && (
                     <FechaPrevistaRodaje
                       entrada={entradaPresupuesto(localizacionActiva)}
                       gestion={gestionLocal[localizacionActiva.id]}
@@ -4879,7 +4993,7 @@ function ExploradorInterno({
                   )}
                 </section>
 
-                {!vistaCliente && (
+                {!ocultarInterno && (
                 <section className="border-t border-[#D6D3D1]/50 pt-5">
                   <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">
                     {t("Permisos y gestión")}
@@ -5077,12 +5191,11 @@ function ExploradorInterno({
                 id="ficha-panel-propiedad"
                 role="tabpanel"
               >
-                {!vistaCliente && (
+                {!ocultarInterno && (
                   <>
                     <section className="scroll-mt-14" id="ficha-bloque-propiedad">
                       <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">{t("Propiedad, tarifas y permisos")}</h3>
                       <BloquePropiedadPermisos
-                        soloConsulta={!puedeGestionarReal}
                         direccion={localizacionActiva.direccion}
                         gestion={gestionLocal[localizacionActiva.id] ?? {}}
                         key={localizacionActiva.id}
@@ -5352,7 +5465,7 @@ function ExploradorInterno({
                 ejecutar: () => setModalNuevaLocalizacion(true),
               },
               puedeGestionar && { id: "captura", etiqueta: t("Captura rápida"), claves: "foto calle gps scouting movil", icono: <Camera size={16} />, ejecutar: () => setCapturaRapida(true) },
-              !vistaCliente && { id: "tablero", etiqueta: t("Abrir Tablero"), claves: "kanban estados columnas produccion", icono: <SquareKanban size={16} />, ejecutar: () => fijarVista("tablero") },
+              !ocultarInterno && { id: "tablero", etiqueta: t("Abrir Tablero"), claves: "kanban estados columnas produccion", icono: <SquareKanban size={16} />, ejecutar: () => fijarVista("tablero") },
               { id: "mesa", etiqueta: t("Abrir Mesa de Luz"), claves: "galeria grid fotos", icono: <Film size={16} />, ejecutar: () => fijarVista("galeria") },
               { id: "comparador", etiqueta: t("Abrir Comparador"), claves: "comparar cara a cara", icono: <SlidersHorizontal size={16} />, ejecutar: () => fijarVista("comparador") },
               puedeGestionar && !vistaCliente && proyectoActivoId !== "todos" && { id: "enlace-cliente", etiqueta: t("Copiar enlace cliente"), claves: "presentacion compartir direccion arte url", icono: <Link2 size={16} />, ejecutar: () => void copiarEnlaceCliente() },
@@ -5360,7 +5473,7 @@ function ExploradorInterno({
               { id: "jornada", etiqueta: t("Abrir Hoja de Jornada"), claves: "franjas horarias scouting dia parte", icono: <CalendarClock size={16} />, ejecutar: () => fijarVista("jornada") },
               { id: "dividida", etiqueta: t("Vista dividida"), claves: "listado mapa split", icono: <MapPin size={16} />, ejecutar: () => fijarVista("dividida") },
               { id: "dossier", etiqueta: t("Exportar Dossier PDF"), claves: "imprimir pdf", icono: <Printer size={16} />, ejecutar: () => abrirDossier() },
-              !vistaCliente && localizacionesSeleccionadas.length >= 2 && {
+              !ocultarInterno && localizacionesSeleccionadas.length >= 2 && {
                 id: "ruta",
                 etiqueta: t("Ruta Scouting"),
                 claves: "planificar ruta",
@@ -5416,6 +5529,7 @@ function ExploradorInterno({
       })()}
 
       {generadorDocs &&
+        !ocultarInterno &&
         (() => {
           const localizacion = localizacionesCatalogo.find((item) => item.id === generadorDocs.id);
           if (!localizacion) return null;
@@ -5430,6 +5544,7 @@ function ExploradorInterno({
         })()}
 
       {documentoActivo &&
+        !ocultarInterno &&
         (() => {
           const localizacion = localizacionesCatalogo.find((item) => item.id === documentoActivo.id);
           if (!localizacion) return null;
@@ -5444,7 +5559,7 @@ function ExploradorInterno({
           );
         })()}
 
-      {modalRuta && !vistaCliente && localizacionesSeleccionadas.length >= 2 && (
+      {modalRuta && !ocultarInterno && localizacionesSeleccionadas.length >= 2 && (
         <PlanificadorRuta
           gestion={gestionLocal}
           localizaciones={rutaMapa
@@ -5455,7 +5570,7 @@ function ExploradorInterno({
         />
       )}
 
-      {modalCalculadora && (
+      {modalCalculadora && !ocultarInterno && (
         <div
           className="fixed inset-0 z-[3000] flex items-center justify-center bg-[#0E1A15]/45 p-4 backdrop-blur-[2px]"
           onClick={() => setModalCalculadora(false)}
@@ -5480,6 +5595,16 @@ function ExploradorInterno({
           diapositivas={diapositivas()}
           onCerrar={() => setLookbookAbierto(false)}
           titulo={proyectos.find((proyecto) => proyecto.id === proyectoActivoId)?.nombre ?? t("Todos los proyectos")}
+        />
+      )}
+
+      {avisoCierre && (
+        <DialogoCierreSesion
+          ocupado={exportando || cerrandoSesion}
+          onCancelar={() => setAvisoCierre(null)}
+          onDescargar={() => void exportarRespaldo("todos").then(salir)}
+          onSinCopia={salir}
+          soloAqui={avisoCierre}
         />
       )}
 
@@ -5542,7 +5667,7 @@ function ExploradorInterno({
                       ["proyecto", "Todas las del proyecto"],
                       ["finalistas", "Solo Finalistas / Aprobadas"],
                     ] as const
-                  ).filter(([id]) => id !== "proyecto" || dossierDelProyecto.length > 0).map(([id, etiquetaAlcance]) => (
+                  ).filter(([id]) => (id !== "proyecto" || dossierDelProyecto.length > 0) && (id !== "finalistas" || !ocultarInterno)).map(([id, etiquetaAlcance]) => (
                     <button
                       aria-pressed={alcanceDossier === id}
                       className={`h-8 whitespace-nowrap rounded-full px-3 text-[11px] font-semibold transition-all duration-200 ${
@@ -5608,7 +5733,7 @@ function ExploradorInterno({
                   </>
                 )}
 
-                <div aria-label={t("Formato del dossier")} className={`${vistaCliente ? "hidden" : "flex"} shrink-0 rounded-full border border-[#D6D3D1]/70 bg-white p-0.5`} role="group">
+                <div aria-label={t("Formato del dossier")} className={`${ocultarInterno ? "hidden" : "flex"} shrink-0 rounded-full border border-[#D6D3D1]/70 bg-white p-0.5`} role="group">
                   {(
                     [
                       ["editorial", "Editorial apaisado"],
@@ -5629,7 +5754,7 @@ function ExploradorInterno({
                   ))}
                 </div>
 
-                {formatoDossier === "tecnico" && (
+                {formatoDossier === "tecnico" && !ocultarInterno && (
                   <>
                     {puedeGestionarReal && (
                     <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-[11px] font-medium text-[#465344]">
@@ -5678,7 +5803,7 @@ function ExploradorInterno({
                   <p className="mx-auto max-w-md py-16 text-center text-sm text-[#6B6962]">
                     {t(alcanceDossier === "finalistas" ? "No hay localizaciones aprobadas o contratadas. Cambia el alcance." : "No hay localizaciones visibles con los filtros actuales. Cambia el alcance.")}
                   </p>
-                ) : formatoDossier === "editorial" || vistaCliente ? (
+                ) : formatoDossier === "editorial" || ocultarInterno ? (
                   <DossierEditorial
                     alcance={alcanceDossier}
                     proyecto={proyectoActivoId === "todos" ? null : (proyectos.find((proyecto) => proyecto.id === proyectoActivoId) ?? null)}
@@ -5686,6 +5811,7 @@ function ExploradorInterno({
                     gestion={gestionLocal}
                     localizaciones={dossierVisibles}
                     notasJefatura={notasJefatura}
+                    ocultarInterno={ocultarInterno}
                     tema={temaDossier}
                     titulo={
                       tituloDossier ||
@@ -5698,7 +5824,7 @@ function ExploradorInterno({
                     gestion={gestionLocal}
                     notasJefatura={notasJefatura}
                     incluirChecklist={incluirChecklist}
-                    ocultarImportes={ocultarImportes || !puedeGestionarReal}
+                    ocultarImportes={ocultarImportes}
                     proyectoId={proyectoActivoId === "todos" ? null : proyectoActivoId}
                     proyectoNombre={
                       proyectoActivoId === "todos"

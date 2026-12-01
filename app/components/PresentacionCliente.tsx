@@ -11,6 +11,8 @@ import VisorFotos from "./VisorFotos";
 import FichaPresentacion, { zonaCompleta } from "./FichaPresentacion";
 import DossierPresentacion from "./DossierPresentacion";
 import Lookbook from "./Lookbook";
+import { limpiarPaginasOffline } from "./RegistroServiceWorker";
+import { limpiarResiduos } from "@/lib/limpieza-navegador";
 
 type Vista = "galeria" | "mapa";
 
@@ -23,7 +25,13 @@ const zonaDe = (localizacion: LocalizacionPresentacion) => localizacion.distrito
 const sinAccion = () => undefined;
 
 /** Vista de cliente (?vista=cliente): presentación de solo lectura para dirección y arte. */
-export default function PresentacionCliente({ datos }: { datos: DatosPresentacion | null }) {
+export default function PresentacionCliente({ datos, sesionDeGestion = false }: { datos: DatosPresentacion | null; sesionDeGestion?: boolean }) {
+  // En un equipo compartido no debe quedar nada de quien lo usó antes.
+  useEffect(() => {
+    limpiarResiduos({ soloSelecciones: sesionDeGestion });
+    if (!sesionDeGestion) limpiarPaginasOffline();
+  }, [sesionDeGestion]);
+
   return (
     <IdiomaProvider>
       <Presentacion datos={datos} />

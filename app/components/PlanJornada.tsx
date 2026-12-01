@@ -59,8 +59,8 @@ interface Resumen {
   ocaso: number | null;
 }
 
-/** Versión para imprimir / PDF (ver app/jornada.css). Incluye contactos: es un documento interno del equipo. */
-function HojaImpresa({ proyecto, jornada, paradas, resumen, enlaces }: { proyecto: string; jornada: Jornada; paradas: readonly ParadaCalculada[]; resumen: Resumen; enlaces: string[] }) {
+/** Versión para imprimir / PDF (ver app/jornada.css). Para el equipo de gestión incluye contactos y permisos. */
+function HojaImpresa({ proyecto, jornada, paradas, resumen, enlaces, ocultarInterno }: { proyecto: string; jornada: Jornada; paradas: readonly ParadaCalculada[]; resumen: Resumen; enlaces: string[]; ocultarInterno: boolean }) {
   return (
     // La tabla repite cabecera y pie vacíos en cada página: son los márgenes, con el papel crema hasta el borde.
     <table className="hr-pagina">
@@ -121,12 +121,16 @@ function HojaImpresa({ proyecto, jornada, paradas, resumen, enlaces }: { proyect
                             </a>
                           </p>
                         )}
-                        <p>
-                          <b>Contacto:</b> {[p.loc.contacto, p.loc.telefono, p.loc.email].filter(Boolean).join(" · ") || "Sin registrar"}
-                        </p>
-                        <p>
-                          <b>Permiso:</b> {etiquetaPermiso(p.loc)}
-                        </p>
+                        {!ocultarInterno && (
+                          <>
+                            <p>
+                              <b>Contacto:</b> {[p.loc.contacto, p.loc.telefono, p.loc.email].filter(Boolean).join(" · ") || "Sin registrar"}
+                            </p>
+                            <p>
+                              <b>Permiso:</b> {etiquetaPermiso(p.loc)}
+                            </p>
+                          </>
+                        )}
                       </>
                     )}
                     {p.avisos.map((aviso) => (
@@ -134,13 +138,13 @@ function HojaImpresa({ proyecto, jornada, paradas, resumen, enlaces }: { proyect
                         {aviso.texto}
                       </p>
                     ))}
-                    {p.parada.nota.trim() && <p className="hr-nota">{p.parada.nota.trim()}</p>}
+                    {!ocultarInterno && p.parada.nota.trim() && <p className="hr-nota">{p.parada.nota.trim()}</p>}
                   </div>
                 </article>
               </div>
             ))}
             {paradas.length === 0 && <p>Sin paradas.</p>}
-            <p className="hr-pie">Tiempos de traslado estimados a partir de las coordenadas (sin tráfico en tiempo real). Zonas según geometrías aproximadas: confirmar con la información oficial. Documento interno de producción.</p>
+            <p className="hr-pie">Tiempos de traslado estimados a partir de las coordenadas (sin tráfico en tiempo real). Zonas según geometrías aproximadas: confirmar con la información oficial.{ocultarInterno ? "" : " Documento interno de producción."}</p>
           </td>
         </tr>
       </tbody>
@@ -185,6 +189,7 @@ export default function PlanJornada({
   idsSeleccion,
   plan,
   editable,
+  ocultarInterno,
   sincronizacion,
   onCambiar,
   onReintentar,
@@ -196,6 +201,8 @@ export default function PlanJornada({
   idsSeleccion: readonly string[];
   plan: PlanProyecto;
   editable: boolean;
+  /** Sin contactos, permisos ni notas operativas. */
+  ocultarInterno: boolean;
   /** "local": sin Supabase o sin permiso de envío; "error": el último envío falló. */
   sincronizacion: "activa" | "local" | "error";
   onCambiar: (plan: PlanProyecto) => void;
@@ -512,7 +519,7 @@ export default function PlanJornada({
                           </ul>
                         )}
 
-                        {p.loc && (
+                        {p.loc && !ocultarInterno && (
                           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-[#2B2F2A]" data-contacto>
                             <InsigniaPermiso compacta estado={p.loc.permisoEstado} />
                             <span>{[p.loc.contacto, p.loc.telefono].filter(Boolean).join(" · ") || "Sin contacto registrado"}</span>
@@ -539,7 +546,7 @@ export default function PlanJornada({
                             value={p.parada.nota}
                           />
                         ) : (
-                          p.parada.nota.trim() && <p className="mt-2 font-serif text-[14px] italic text-stone-600">«{p.parada.nota.trim()}»</p>
+                          !ocultarInterno && p.parada.nota.trim() && <p className="mt-2 font-serif text-[14px] italic text-stone-600">«{p.parada.nota.trim()}»</p>
                         )}
                       </div>
                     </div>
@@ -580,7 +587,7 @@ export default function PlanJornada({
         typeof document !== "undefined" &&
         createPortal(
           <div aria-hidden="true" className="hoja-ruta-impresa">
-            <HojaImpresa enlaces={tramos} jornada={jornada} paradas={paradas} proyecto={proyecto} resumen={resumen} />
+            <HojaImpresa ocultarInterno={ocultarInterno} enlaces={tramos} jornada={jornada} paradas={paradas} proyecto={proyecto} resumen={resumen} />
           </div>,
           document.body,
         )}
