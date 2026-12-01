@@ -1,9 +1,11 @@
 export function puedeGestionarLocalizaciones(rol?: string | null) {
-  return rol === "PRODUCCION" || rol === "LOCALIZACIONES";
+  return rol === "ADMIN" || rol === "PRODUCCION" || rol === "LOCALIZACIONES";
 }
 
 export function nombreRol(rol?: string | null) {
   switch (rol) {
+    case "ADMIN":
+      return "Administración";
     case "PRODUCCION":
       return "Producción";
     case "LOCALIZACIONES":

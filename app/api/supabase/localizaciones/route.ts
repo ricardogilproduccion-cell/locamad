@@ -20,7 +20,7 @@ export async function GET() {
     console.error("Supabase: no se pudo leer el catálogo.", error.code, error.message);
     return Response.json({ error: `${error.code}: ${error.message}` }, { status: 502 });
   }
-  // Tarifas y condiciones solo salen hacia Producción y Localizaciones.
+  // Tarifas y condiciones solo salen hacia los roles de gestión.
   const filas = puedeGestionarLocalizaciones(sesion.user.rol) ? (data ?? []) : (data ?? []).map(sinEconomia);
   return Response.json({ filas }, { headers: { "Cache-Control": "no-store" } });
 }

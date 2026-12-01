@@ -2,7 +2,7 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
 
 ## Acceso y roles
 
-LocaMad usa NextAuth con credenciales y contraseñas almacenadas como hash bcrypt. Los roles `PRODUCCION` y `LOCALIZACIONES` pueden crear localizaciones y gestionar fotografías; `INVITADO` puede buscar, ver fichas e imprimir dossiers.
+LocaMad usa NextAuth con credenciales y contraseñas almacenadas como hash bcrypt. Los roles `ADMIN`, `PRODUCCION` y `LOCALIZACIONES` pueden crear localizaciones, gestionar fotografías, ver el presupuesto y usar las copias de seguridad e importación; `INVITADO` puede buscar, ver fichas e imprimir dossiers.
 
 Para crear o actualizar la cuenta de prueba sin borrar el catálogo, ejecuta `npm run seed:auth`. La cuenta es `produccion@locamad.es` y no tiene contraseña por defecto: define `LOCAMAD_DEMO_PASSWORD` (mínimo 12 caracteres, que no quede en el repositorio) antes de ejecutar el seed; ojo, sobrescribe la contraseña actual de esa cuenta. En el despliegue define además `NEXTAUTH_SECRET` y `NEXTAUTH_URL`.
 
@@ -14,7 +14,7 @@ Las fotos se guardan en `Localizacion.fotos`; la primera URL de la lista es la p
 
 El buscador principal permite consultar el catálogo y los lugares de OpenStreetMap. La búsqueda externa se realiza al enviar el formulario (no hay autocompletado) mediante Nominatim, con Madrid como zona predeterminada, una consulta por segundo como máximo por proceso y atribución visible a OpenStreetMap. El catálogo actual representa título, categoría y descripción mediante los campos Prisma `nombre`, `tipoEspacio` y `estilo`, respectivamente; la búsqueda también incluye dirección, municipio y barrio.
 
-`GET /api/localizaciones?q=...` busca en el catálogo. `GET /api/scouting/search?q=...&zona=Madrid` busca negocios y lugares cercanos. Añadir un resultado externo usa `POST /api/localizaciones` y requiere una sesión con rol `PRODUCCION` o `LOCALIZACIONES`.
+`GET /api/localizaciones?q=...` busca en el catálogo. `GET /api/scouting/search?q=...&zona=Madrid` busca negocios y lugares cercanos. Añadir un resultado externo usa `POST /api/localizaciones` y requiere una sesión con rol `ADMIN`, `PRODUCCION` o `LOCALIZACIONES`.
 
 ## Getting Started
 
