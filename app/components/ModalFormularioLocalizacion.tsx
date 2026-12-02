@@ -35,6 +35,9 @@ import FotosDesdeInternet, { usePegarImagen } from "./FotosDesdeInternet";
 import { verificarUrlImagen } from "@/lib/fotos-url";
 import { buscarDuplicados, type CandidataDuplicado } from "@/lib/duplicados";
 import SelectorLibre from "./SelectorLibre";
+import { BotonPulirNota, PanelAnalisisFotos } from "./AsistenteIAHerramientas";
+import type { ConfigIA } from "@/lib/asistente-ia";
+import { añadirLinea } from "@/lib/asistente-ia-tareas";
 import { ENTORNOS, ESTILOS_FICHA, GRUPOS_TIPOLOGIA, ORIENTACIONES_LUZ, TIPOLOGIAS, tipologiaDe, type Tipologia } from "@/lib/tipologias";
 import { ETIQUETA_SIN_UBICAR, TIPOLOGIA_POR_DEFECTO, TITULO_POR_DEFECTO, coordenadasOPorDefecto, estaSinUbicar } from "@/lib/ubicacion";
 import { orientacionDeTexto } from "@/lib/luz-solar";
@@ -186,6 +189,8 @@ export default function ModalFormularioLocalizacion({
   proyectoPorDefecto,
   guardando,
   ocultarPrivado = false,
+  ia = null,
+  pestanaInicial = "A",
   onCancel,
   onSave,
 }: {
@@ -203,6 +208,9 @@ export default function ModalFormularioLocalizacion({
   guardando: boolean;
   /** Vista cliente: no se muestran ni se tocan contactos, tarifas ni permisos. */
   ocultarPrivado?: boolean;
+  /** Asistente IA con clave propia (solo Producción y Administración, nunca en vista de cliente). */
+  ia?: ConfigIA | null;
+  pestanaInicial?: "A" | "B" | "C";
   onCancel: () => void;
   onSave: (resultado: ResultadoFormularioLocalizacion) => void;
 }) {
@@ -250,7 +258,7 @@ export default function ModalFormularioLocalizacion({
   const setZbedep = setZbedepManual;
 
   // --- Sección A
-  const [pestana, setPestana] = useState<"A" | "B" | "C">("A");
+  const [pestana, setPestana] = useState<"A" | "B" | "C">(pestanaInicial);
   const [nombre, setNombre] = useState(base?.nombre ?? "");
   const [proyectoId, setProyectoId] = useState(inicial?.proyectoId ?? proyectoPorDefecto ?? "");
   const [estado, setEstado] = useState<EstadoInicial>(
@@ -1011,6 +1019,7 @@ export default function ModalFormularioLocalizacion({
                       Visible en el enlace de cliente. No incluyas nombres, contactos, precios ni condiciones.
                     </span>
                   </label>
+                  {ia && !ocultarPrivado && <BotonPulirNota config={ia} onUsar={(texto) => setNotaArte(texto.slice(0, MAX_NOTA_ARTE))} texto={notaArte} />}
                 </div>
               </div>
             )}
@@ -1098,6 +1107,28 @@ export default function ModalFormularioLocalizacion({
                   <div className="mt-3">
                     <FotosDesdeInternet fotosActuales={fotos.length} onAñadir={(url) => incorporarUrlFoto(url)} />
                   </div>
+                  {ia && !ocultarPrivado && (
+                    <div className="mt-3">
+                      <PanelAnalisisFotos
+                        aplicadores={{
+                          categoria: setTipoEspacio,
+                          ambito: setAmbito,
+                          estilos: (nuevos) => setEstilos((actuales) => [...new Set([...actuales, ...nuevos])]),
+                          epoca: setEpoca,
+                          entorno: setEntorno,
+                          orientacion: (valor) => {
+                            setOrientacionLuz(valor);
+                            setOrientacionTocada(true);
+                          },
+                          sonido: setSonido,
+                          notaArte: (lineas) => setNotaArte((actual) => lineas.reduce((texto, linea) => añadirLinea(texto, linea, MAX_NOTA_ARTE), actual)),
+                          notaLogistica: (lineas) => setNotas((actual) => lineas.reduce((texto, linea) => añadirLinea(texto, linea, 1500), actual)),
+                        }}
+                        config={ia}
+                        fotos={fotos}
+                      />
+                    </div>
+                  )}
                   <div className="mt-3">
                     {fotos.length > 0 ? (
                       <GestorFotos

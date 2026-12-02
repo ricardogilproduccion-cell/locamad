@@ -50,6 +50,7 @@
   html[data-theme="dark"] .bg-\[\#faf5e8\] { background-color: #38301b; }
   html[data-theme="dark"] .bg-\[\#FAF6E6\] { background-color: #3a331b; }
   html[data-theme="dark"] .bg-\[\#faf8f0\] { background-color: #322e1c; }
+  html[data-theme="dark"] .bg-\[\#FAF8F3\] { background-color: #2f2a1e; }
   html[data-theme="dark"] .bg-\[\#FBEDEA\] { background-color: #381f19; }
   html[data-theme="dark"] .bg-\[\#fbf0d2\] { background-color: #463a1a; }
   html[data-theme="dark"] .bg-\[\#FBF0D2\] { background-color: #463a1a; }
@@ -76,12 +77,14 @@
   html[data-theme="dark"] .border-\[\#B8D2BF\] { border-color: #3d4d41; }
   html[data-theme="dark"] .border-\[\#b9c2b6\] { border-color: #3A3633; }
   html[data-theme="dark"] .border-\[\#bdc8bb\] { border-color: #3A3633; }
+  html[data-theme="dark"] .border-\[\#BFD9C7\] { border-color: #3c4e41; }
   html[data-theme="dark"] .border-\[\#C9D8E2\] { border-color: #3a474f; }
   html[data-theme="dark"] .border-\[\#cfd5cb\] { border-color: #292524; }
   html[data-theme="dark"] .border-\[\#cfd8cd\] { border-color: #292524; }
   html[data-theme="dark"] .border-\[\#D6D3D1\] { border-color: #292524; }
   html[data-theme="dark"] .border-\[\#D6D3D1\]\/40 { border-color: rgb(41 37 36 / 0.4); }
   html[data-theme="dark"] .border-\[\#D6D3D1\]\/50 { border-color: rgb(41 37 36 / 0.5); }
+  html[data-theme="dark"] .border-\[\#D6D3D1\]\/60 { border-color: rgb(41 37 36 / 0.6); }
   html[data-theme="dark"] .border-\[\#D6D3D1\]\/70 { border-color: rgb(41 37 36 / 0.7); }
   html[data-theme="dark"] .border-\[\#D8D5CE\] { border-color: #292524; }
   html[data-theme="dark"] .border-\[\#D9D5CB\] { border-color: #292524; }
@@ -122,6 +125,7 @@
   html[data-theme="dark"] .text-\[\#3d5d84\] { color: #9db5d2; }
   html[data-theme="dark"] .text-\[\#465344\] { color: #D9D5CB; }
   html[data-theme="dark"] .text-\[\#4A4842\] { color: #D9D5CB; }
+  html[data-theme="dark"] .text-\[\#4A4F48\] { color: #D9D5CB; }
   html[data-theme="dark"] .text-\[\#50594f\] { color: #D9D5CB; }
   html[data-theme="dark"] .text-\[\#596158\] { color: #B0AB9F; }
   html[data-theme="dark"] .text-\[\#596b59\] { color: #B0AB9F; }

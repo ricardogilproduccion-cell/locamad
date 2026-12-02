@@ -6,6 +6,8 @@ import { Download, LoaderCircle, MapPin, Upload, X } from "lucide-react";
 import { decodificarTexto, descargarArchivo, generarCsv } from "@/lib/csv";
 import { buscarDuplicados, type CandidataDuplicado } from "@/lib/duplicados";
 import { puntoDesdeDireccion } from "@/lib/geocodificacion";
+import { BotonExtraerLocalizaciones } from "./AsistenteIAHerramientas";
+import type { ConfigIA } from "@/lib/asistente-ia";
 import { CAMPOS_ASIGNABLES, MAX_IMPORTACION, PLANTILLA_IMPORTACION, analizarColumnas, interpretarListado, type Asignacion, type Campo, type Columnas, type FilaImportada, type Listado } from "@/lib/importacion";
 
 /** Una fila lista para importar: sin coordenadas se guarda «pendiente de ubicar». */
@@ -37,11 +39,14 @@ export default function ImportarListado({
   catalogo,
   onImportar,
   onCerrar,
+  ia = null,
 }: {
   proyecto: string;
   catalogo: CandidataDuplicado[];
   onImportar: (filas: FilaLista[], progreso: (hechas: number) => void) => Promise<void>;
   onCerrar: () => void;
+  /** Asistente IA con clave propia: permite extraer las localizaciones de un guion o una lista de necesidades. */
+  ia?: ConfigIA | null;
 }) {
   const [texto, setTexto] = useState("");
   const [listado, setListado] = useState<Listado | null>(null);
@@ -132,8 +137,10 @@ export default function ImportarListado({
     } else previsualizar(contenido);
   };
 
-  const previsualizar = (contenido: string, asignacion?: Asignacion) => {
-    const leido = interpretarListado(contenido, asignacion);
+  const previsualizar = (contenido: string, asignacion?: Asignacion) => mostrarListado(interpretarListado(contenido, asignacion));
+
+  /** Pasa a la vista previa: las filas sin coordenadas se localizan una a una en el mapa. */
+  const mostrarListado = (leido: Listado) => {
     if (leido.filas.length === 0) {
       setAviso("No se ha encontrado ninguna localización en el texto.");
       return;
@@ -294,6 +301,14 @@ export default function ImportarListado({
                 </button>
                 <input accept=".csv,.txt,text/csv,text/plain" aria-label="Archivo CSV" className="hidden" onChange={(evento) => void leerArchivo(evento)} ref={archivoRef} type="file" />
               </div>
+              {ia && (
+                <BotonExtraerLocalizaciones
+                  config={ia}
+                  onError={setAviso}
+                  onExtraidas={({ filas: propuestas, sobrantes }) => mostrarListado({ filas: propuestas, reconocidas: [], ignoradas: [], sobrantes })}
+                  texto={texto}
+                />
+              )}
             </>
           ) : (
             <>

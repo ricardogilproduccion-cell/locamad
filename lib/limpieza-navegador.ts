@@ -11,6 +11,8 @@ export const CLAVE_FIRMAS_JORNADAS = "locamad-supabase-firmas-rutas-v1";
 export const CLAVE_FIRMAS_SUPABASE = "locamad-supabase-firmas-v1";
 /** Ids de las localizaciones con cambios que Supabase aún no ha confirmado. */
 export const CLAVE_PENDIENTES = "locamad-pendientes-v1";
+/** Clave del Asistente IA (BYOK): solo vive en este navegador y se borra al cerrar sesión o abrir la vista de cliente. */
+export const CLAVE_ASISTENTE_IA = "locamad-asistente-ia-v1";
 /** Se toca al cerrar sesión para que las demás pestañas abiertas suelten los datos. */
 export const CLAVE_CIERRE = "locamad-cierre-sesion";
 const CLAVES_PRODUCTORA = ["locamad_productora_config", "locamad-jefatura-v1"];
@@ -93,6 +95,7 @@ export function limpiarResiduos({ soloSelecciones = false }: { soloSelecciones?:
   try {
     limpiarSesionDelNavegador();
     window.localStorage.removeItem(CLAVE_PRESUPUESTO_ANTIGUA);
+    window.localStorage.removeItem(CLAVE_ASISTENTE_IA);
     const guardado = leerJson(CLAVE_ALMACEN);
     if (guardado === null) return;
     const datos = objeto(guardado);
@@ -106,7 +109,7 @@ export function limpiarResiduos({ soloSelecciones = false }: { soloSelecciones?:
 /** Cierre de sesión: no queda nada del trabajo en este navegador (idioma, tema y vista elegida se mantienen). */
 export function borrarTodoElTrabajo() {
   try {
-    for (const clave of [CLAVE_ALMACEN, CLAVE_PRESUPUESTO_ANTIGUA, CLAVE_FIRMAS_SUPABASE, CLAVE_FIRMAS_PROYECTOS, CLAVE_FIRMAS_JORNADAS, CLAVE_PENDIENTES, ...CLAVES_PRODUCTORA]) {
+    for (const clave of [CLAVE_ALMACEN, CLAVE_PRESUPUESTO_ANTIGUA, CLAVE_FIRMAS_SUPABASE, CLAVE_FIRMAS_PROYECTOS, CLAVE_FIRMAS_JORNADAS, CLAVE_PENDIENTES, CLAVE_ASISTENTE_IA, ...CLAVES_PRODUCTORA]) {
       window.localStorage.removeItem(clave);
     }
     limpiarSesionDelNavegador();

@@ -114,7 +114,7 @@ const coordenada = (texto: string, limite: number) => {
   return texto.trim() && Number.isFinite(numero) && Math.abs(numero) <= limite ? numero : null;
 };
 
-const filaVacia = (): FilaImportada => ({
+export const filaVacia = (): FilaImportada => ({
   nombre: "", direccion: "", municipio: "", distrito: "", categoria: "", latitud: null, longitud: null, contacto: "", telefono: "", email: "",
   tarifaRodaje: "", tarifaMontaje: "", potenciaKw: null, galiboM: null, notas: "", estado: "PROPUESTA",
 });

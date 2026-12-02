@@ -125,6 +125,7 @@ import {
   Route,
   Search,
   SlidersHorizontal,
+  Sparkles,
   SquareKanban,
   Sun,
   Upload,
@@ -151,6 +152,8 @@ import ResumenEconomico from "./ResumenEconomico";
 import { usePresupuestoRemoto } from "./usePresupuestoRemoto";
 import { detectarZbedep } from "@/lib/zbedep";
 import ImportarListado, { type FilaLista } from "./ImportarListado";
+import AsistenteIAConfig from "./AsistenteIAConfig";
+import { useAsistenteIA } from "./useAsistenteIA";
 import { decodificarTexto, descargarArchivo, generarCsv, nombreDeArchivo } from "@/lib/csv";
 import { recortarAlmacen } from "@/lib/respaldo";
 import { tablaDeLocalizaciones } from "@/lib/tabla-localizaciones";
@@ -537,6 +540,10 @@ function ExploradorInterno({
   // Contactos, propietarios, importes, permisos, estados y notas internas: ni se pintan para quien no gestiona.
   // (El servidor tampoco se los envía: ver lib/privacidad.ts.)
   const ocultarInterno = vistaCliente || !puedeGestionarReal;
+  // Asistente IA con clave propia: solo Producción y Administración, nunca en vista de cliente ni para invitados.
+  const asistenteIA = useAsistenteIA({ rol: usuario?.rol, vistaCliente });
+  const [modalIA, setModalIA] = useState(false);
+  const [pestanaFormulario, setPestanaFormulario] = useState<"A" | "B" | "C">("A");
   const [cerrandoSesion, setCerrandoSesion] = useState(false);
   const [avisoCierre, setAvisoCierre] = useState<string[] | null>(null);
 
@@ -3260,6 +3267,20 @@ function ExploradorInterno({
                       <FolderPlus size={15} className="text-[#14362B]" /> {t("Nuevo proyecto")}
                     </button>
                   )}
+                  {asistenteIA.permitido && (
+                    <button
+                      className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F4F1EA]"
+                      onClick={() => {
+                        setMenuBackup(false);
+                        setModalIA(true);
+                      }}
+                      role="menuitem"
+                      type="button"
+                    >
+                      <Sparkles size={15} className="text-[#14362B]" /> {t("Asistente IA (API Key)")}
+                      {asistenteIA.config && <span className="ml-auto rounded-full bg-[#E8F2EA] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[#2C6B44]">{t("Activo")}</span>}
+                    </button>
+                  )}
                   {puedeGestionarReal && (
                     <>
                       <p className="mt-1 border-t border-[#D6D3D1]/50 px-3 pb-1 pt-2.5 text-[9px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">{t("Copias de seguridad e importación")}</p>
@@ -4722,11 +4743,27 @@ function ExploradorInterno({
               {puedeGestionar && (
                 <button
                   className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[#14362B] px-4 text-xs font-semibold text-white shadow-sm transition-all duration-200 hover:bg-[#0E271F]"
-                  onClick={() => setLocalizacionEditando(localizacionActiva)}
+                  onClick={() => {
+                    setPestanaFormulario("A");
+                    setLocalizacionEditando(localizacionActiva);
+                  }}
                   title={t("Editar localización")}
                   type="button"
                 >
                   <Pencil size={13} /> {t("Editar")}
+                </button>
+              )}
+              {puedeGestionar && asistenteIA.config && !vistaCliente && localizacionActiva.fotos.some((foto) => !esPlaceholder(foto)) && (
+                <button
+                  className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#14362B]/20 bg-white px-3.5 text-xs font-semibold text-[#14362B] transition-all duration-200 hover:bg-[#F4F1EA]"
+                  onClick={() => {
+                    setPestanaFormulario("C");
+                    setLocalizacionEditando(localizacionActiva);
+                  }}
+                  title={t("Abre la ficha en la pestaña de fotos para analizarlas con tu asistente IA")}
+                  type="button"
+                >
+                  <Sparkles aria-hidden="true" size={13} /> {t("Analizar fotos con IA")}
                 </button>
               )}
               <button
@@ -5511,13 +5548,16 @@ function ExploradorInterno({
                 }
               : undefined
           }
-          key={localizacionEditando?.id ?? "nueva"}
+          ia={vistaCliente ? null : asistenteIA.config}
+          key={`${localizacionEditando?.id ?? "nueva"}-${localizacionEditando ? pestanaFormulario : "A"}`}
           modo={localizacionEditando ? "editar" : "crear"}
           onCancel={() => {
             setModalNuevaLocalizacion(false);
             setLocalizacionEditando(null);
+            setPestanaFormulario("A");
           }}
           ocultarPrivado={vistaCliente}
+          pestanaInicial={localizacionEditando ? pestanaFormulario : "A"}
           onSave={(resultado) => void guardarFormulario(resultado)}
           proyectoPorDefecto={proyectoActivoId === "todos" ? null : proyectoActivoId}
           catalogo={localizacionesUbicadas}
@@ -5768,9 +5808,14 @@ function ExploradorInterno({
         />
       )}
 
+      {modalIA && asistenteIA.permitido && (
+        <AsistenteIAConfig config={asistenteIA.config} onBorrar={asistenteIA.borrar} onCerrar={() => setModalIA(false)} onGuardar={asistenteIA.guardar} />
+      )}
+
       {importandoListado && puedeGestionar && proyectoActivoId !== "todos" && (
         <ImportarListado
           catalogo={localizacionesUbicadas}
+          ia={vistaCliente ? null : asistenteIA.config}
           onCerrar={() => setImportandoListado(false)}
           onImportar={importarFilas}
           proyecto={proyectos.find((proyecto) => proyecto.id === proyectoActivoId)?.nombre ?? ""}
