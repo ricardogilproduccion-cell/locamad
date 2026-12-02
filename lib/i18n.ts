@@ -1067,6 +1067,13 @@ export const DICCIONARIO_EN: Record<string, string> = {
   "Organismo o titular institucional": "Public body / institutional owner",
   "Titular religioso (obispado, orden)": "Religious owner (diocese, order)",
   "Otro (detállalo en la nota)": "Other (detail in the note)",
+  "Eliminar localización": "Delete location",
+  "Eliminando…": "Deleting…",
+  "¿Eliminar esta localización permanentemente?": "Permanently delete this location?",
+  "Se borrarán también sus fotos y notas.": "Its photos and notes will be deleted too.",
+  "Desaparece de todos los proyectos y de las hojas de jornada.": "It disappears from every project and shoot-day sheet.",
+  "Esta acción no se puede deshacer.": "This cannot be undone.",
+  "Confirmar eliminación de la localización": "Confirm location deletion",
   // Sun Track
   "Orientación y Luz Solar": "Orientation & Sunlight",
   "Sun Track · Madrid, hoy": "Sun Track · Madrid, today",

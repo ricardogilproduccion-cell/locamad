@@ -161,6 +161,20 @@ export const mismoPlan = (a: PlanProyecto, b: PlanProyecto) => JSON.stringify(do
 // ---------------------------------------------------------------- Edición
 const ahora = () => new Date().toISOString();
 
+/** Quita una localización de todas las jornadas del plan (al eliminarla). Devuelve el mismo plan si no estaba. */
+export function quitarLocalizacionDePlan(plan: PlanProyecto, localizacionId: string): PlanProyecto {
+  if (!plan.jornadas.some((jornada) => jornada.paradas.some((parada) => parada.id === localizacionId))) return plan;
+  const instante = ahora();
+  return {
+    ...plan,
+    jornadas: plan.jornadas.map((jornada) =>
+      jornada.paradas.some((parada) => parada.id === localizacionId)
+        ? { ...jornada, paradas: jornada.paradas.filter((parada) => parada.id !== localizacionId), actualizada: instante }
+        : jornada,
+    ),
+  };
+}
+
 export const nuevaJornada = (titulo: string, fecha: string): Jornada => ({
   id: `j-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
   titulo: titulo.trim().slice(0, MAX_TITULO) || "Jornada de scouting",

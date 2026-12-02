@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type DragEvent } from "react";
-import { GripVertical, ImageOff } from "lucide-react";
+import { GripVertical, ImageOff, Trash2 } from "lucide-react";
 import ImagenSegura from "./ImagenSegura";
 import { InsigniaPermiso } from "./PropiedadPermisos";
 import { esPlaceholder } from "./ModalFormularioLocalizacion";
@@ -22,10 +22,12 @@ interface Props {
   onCambiarEstado: (localizacion: Localizacion, estado: EstadoTablero) => void;
   onAbrirFicha: (id: string) => void;
   onAviso: (mensaje: string) => void;
+  /** Eliminar la localización (con confirmación en quien lo usa). */
+  onEliminar?: (localizacion: Localizacion) => void;
 }
 
 /** Tablero por estado de producción: arrastrar y soltar o el menú «Mover a» (móvil y teclado). */
-export default function TableroEstados({ localizaciones, estadoDe, gestion, editable, onCambiarEstado, onAbrirFicha, onAviso }: Props) {
+export default function TableroEstados({ localizaciones, estadoDe, gestion, editable, onCambiarEstado, onAbrirFicha, onAviso, onEliminar }: Props) {
   const { t } = useIdioma();
   const [arrastrada, setArrastrada] = useState<string | null>(null);
   const [destino, setDestino] = useState<ColumnaTablero | null>(null);
@@ -124,7 +126,8 @@ export default function TableroEstados({ localizaciones, estadoDe, gestion, edit
                       </span>
                     </button>
                     {editable && (
-                      <label className="flex items-center gap-1.5 border-t border-[#D6D3D1]/50 px-2 py-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#8C8A82]">
+                      <div className="flex items-center border-t border-[#D6D3D1]/50 pr-1">
+                      <label className="flex min-w-0 flex-1 items-center gap-1.5 px-2 py-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#8C8A82]">
                         <GripVertical aria-hidden="true" className="hidden shrink-0 md:block" size={13} />
                         {t("Mover a")}
                         <select
@@ -140,6 +143,18 @@ export default function TableroEstados({ localizaciones, estadoDe, gestion, edit
                           ))}
                         </select>
                       </label>
+                      {onEliminar && (
+                        <button
+                          aria-label={`${t("Eliminar localización")}: ${localizacion.nombre}`}
+                          className="grid size-8 shrink-0 place-items-center rounded-full text-[#A33C32] transition-colors hover:bg-[#FBEDEA]"
+                          onClick={() => onEliminar(localizacion)}
+                          title={t("Eliminar localización")}
+                          type="button"
+                        >
+                          <Trash2 aria-hidden="true" size={14} />
+                        </button>
+                      )}
+                      </div>
                     )}
                   </li>
                 );

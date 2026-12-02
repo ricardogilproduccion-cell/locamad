@@ -137,6 +137,8 @@ import ModalProyectoLocal from "./ModalProyectoLocal";
 import EstudioSolar, { type ConoSolar } from "./EstudioSolar";
 import EstudioFotografico from "./EstudioFotografico";
 import { ETIQUETA_SIN_UBICAR, coordenadasOPorDefecto, estaSinUbicar } from "@/lib/ubicacion";
+import ConfirmarEliminarLocalizacion from "./ConfirmarEliminarLocalizacion";
+import { CLAVE_ELIMINADAS, CLAVE_ELIMINADAS_PENDIENTES, leerLista, limpiarFavoritas, registrarEliminada, resolverPendiente, sinEliminadas } from "@/lib/eliminadas";
 import { anotacionesPublicas, conAnotaciones, leerAnotaciones, migrarAnotaciones, podarAnotaciones, type Anotacion } from "@/lib/anotaciones";
 import PaletaComandos, { type AccionPaleta } from "./PaletaComandos";
 import RadarLuz, { type PuntoRadar } from "./RadarLuz";
@@ -152,7 +154,7 @@ import ImportarListado, { type FilaLista } from "./ImportarListado";
 import { decodificarTexto, descargarArchivo, generarCsv, nombreDeArchivo } from "@/lib/csv";
 import { recortarAlmacen } from "@/lib/respaldo";
 import { tablaDeLocalizaciones } from "@/lib/tabla-localizaciones";
-import { documentoDePlan, fusionarPlanes, leerPlan, leerPlanes, mismoPlan, planDesdeHojaAntigua, planVacio, type LocalizacionJornada, type PlanProyecto } from "@/lib/jornada";
+import { quitarLocalizacionDePlan, documentoDePlan, fusionarPlanes, leerPlan, leerPlanes, mismoPlan, planDesdeHojaAntigua, planVacio, type LocalizacionJornada, type PlanProyecto } from "@/lib/jornada";
 import { ORIENTACIONES, orientacionEstimada, type Orientacion } from "@/lib/luz-solar";
 import GeneradorDocumentosRodaje, { type PestanaGenerador } from "./GeneradorDocumentosRodaje";
 import {
@@ -565,6 +567,11 @@ function ExploradorInterno({
   const [rutas, setRutas] = useState<Record<string, PlanProyecto>>({});
   const [referencias, setReferencias] = useState<Record<string, PuntoReferencia>>({});
   const [proyectoPorEliminar, setProyectoPorEliminar] = useState<string | null>(null);
+  const [localizacionPorEliminar, setLocalizacionPorEliminar] = useState<string | null>(null);
+  const [eliminandoLocalizacion, setEliminandoLocalizacion] = useState(false);
+  // Ids eliminados (lista persistente «deleted_location_ids»): nada de lo que llegue después los vuelve a meter.
+  const excluidasRef = useRef<Set<string>>(new Set());
+  const externoDeRef = useRef<Record<string, string>>({});
   const [eliminandoProyecto, setEliminandoProyecto] = useState(false);
   // Proyectos asignados por localización (anulan las asignaciones del servidor).
   const [asignacionesLocales, setAsignacionesLocales] = useState<Record<string, string[]>>({});
@@ -744,7 +751,8 @@ function ExploradorInterno({
   }, [dossierLocalizaciones, dossierDelProyecto, alcanceDossier]);
 
   // Incorpora un volcado (localStorage o copia .json): lo recibido prevalece en caso de conflicto.
-  const fusionarAlmacen = useCallback((datos: Partial<AlmacenLocal>) => {
+  const fusionarAlmacen = useCallback((recibidos: Partial<AlmacenLocal>) => {
+    const datos = sinEliminadas(recibidos, excluidasRef.current);
     if (datos.estados) setEstadosLocales((actual) => ({ ...actual, ...datos.estados }));
     if (datos.notas) setNotasJefatura((actual) => ({ ...actual, ...datos.notas }));
     if (datos.gestion) {
@@ -792,6 +800,10 @@ function ExploradorInterno({
 
   // Restaura los cambios guardados en este navegador (solo en cliente, tras hidratar).
   useEffect(() => {
+    // La lista de fichas eliminadas se lee antes que nada: lo guardado en este navegador no puede devolverlas.
+    const eliminadas = leerLista(CLAVE_ELIMINADAS);
+    excluidasRef.current = new Set(eliminadas);
+    setLocalizacionesEliminadas(eliminadas);
     // Quien solo consulta no lee ni guarda el trabajo que haya en este equipo, y se limpia lo que no deba quedar.
     if (!puedeGestionarReal) {
       limpiarResiduos();
@@ -883,6 +895,7 @@ function ExploradorInterno({
 
   const aplicarFilasRemotas = (filas: FilaLocation[]) => {
     for (const fila of filas) {
+      if (excluidasRef.current.has(fila.id)) continue;
       const { ficha, gestion, estado, notas } = datosDesdeFila(fila);
       const id = fila.id;
       const base = localizaciones.find((localizacion) => localizacion.id === id);
@@ -1426,6 +1439,8 @@ function ExploradorInterno({
         return copia;
       });
       setLocalizacionesEliminadas((actuales) => [...actuales, ...idsEliminadas]);
+      for (const idEliminada of idsEliminadas) registrarEliminada(idEliminada, false);
+      excluidasRef.current = new Set([...excluidasRef.current, ...idsEliminadas]);
       setProyectosLocales((actuales) => actuales.filter((candidato) => candidato.id !== proyectoId));
       setInvitacionesLocales((actuales) => {
         const copia = { ...actuales };
@@ -1474,6 +1489,91 @@ function ExploradorInterno({
       setProyectoPorEliminar(null);
     }
   };
+
+  /** Quita una ficha de todo el estado de esta sesión y del navegador (memoria, jornadas, selección, favoritas). */
+  const quitarLocalizacionDelEstado = (id: string) => {
+    const sinClave = <T,>(registro: Record<string, T>) => {
+      const copia = { ...registro };
+      delete copia[id];
+      return copia;
+    };
+    excluidasRef.current = new Set([...excluidasRef.current, id]);
+    setLocalizacionesEliminadas((actuales) => (actuales.includes(id) ? actuales : [...actuales, id]));
+    setLocalizacionesNuevas((actuales) => actuales.filter((localizacion) => localizacion.id !== id));
+    setEdicionesLocales(sinClave);
+    setGestionLocal(sinClave);
+    setEstadosLocales(sinClave);
+    setNotasJefatura(sinClave);
+    setAsignacionesLocales(sinClave);
+    setMiniaturaCard(sinClave);
+    setLocalizacionesSeleccionadas((actuales) => actuales.filter((seleccionada) => seleccionada !== id));
+    setOrdenRuta((actuales) => actuales.filter((enRuta) => enRuta !== id));
+    setRutas((actuales) => {
+      const nuevas = Object.fromEntries(Object.entries(actuales).map(([clave, plan]) => [clave, quitarLocalizacionDePlan(plan, id)]));
+      return Object.entries(nuevas).some(([clave, plan]) => plan !== actuales[clave]) ? nuevas : actuales;
+    });
+    setComparacion((actual) => (actual ? { ...actual, ids: actual.ids.filter((enComparador) => enComparador !== id) } : actual));
+    setLocalizacionActivaId((actual) => (actual === id ? null : actual));
+    setLocalizacionEnfocadaId((actual) => (actual === id ? null : actual));
+    setLocalizacionResaltadaId((actual) => (actual === id ? null : actual));
+    setVisor((actual) => (actual?.id === id ? null : actual));
+    setDossierLocalizaciones((actuales) => (actuales ? actuales.filter((localizacion) => localizacion.id !== id) : actuales));
+    setDossierDelProyecto((actuales) => actuales.filter((localizacion) => localizacion.id !== id));
+    const externo = externoDeRef.current[id];
+    if (externo) setIdsAñadidos((actuales) => actuales.filter((añadido) => añadido !== externo));
+    limpiarFavoritas(id);
+  };
+
+  const eliminarLocalizacionConfirmada = async (id: string) => {
+    if (!puedeGestionar) {
+      setLocalizacionPorEliminar(null);
+      return;
+    }
+    setEliminandoLocalizacion(true);
+    let pendiente = false;
+    try {
+      try {
+        const respuesta = await fetch(`/api/localizaciones/${encodeURIComponent(id)}`, { method: "DELETE", signal: AbortSignal.timeout(30000) });
+        if (!respuesta.ok) {
+          // El servidor no ha podido borrarla: no se oculta nada, para no aparentar un borrado que no ha ocurrido.
+          const cuerpo = (await respuesta.json().catch(() => ({}))) as { error?: string };
+          setNotificacion(cuerpo.error ?? "No se pudo eliminar la localización. No se ha borrado nada.");
+          return;
+        }
+      } catch {
+        pendiente = true;
+      }
+      quitarLocalizacionDelEstado(id);
+      registrarEliminada(id, pendiente);
+      setNotificacion(
+        pendiente
+          ? "Sin conexión: la localización se ha quitado de este dispositivo y se borrará del servidor en cuanto haya red."
+          : "Localización eliminada con sus fotos y notas.",
+      );
+      if (!pendiente) router.refresh();
+    } finally {
+      setEliminandoLocalizacion(false);
+      setLocalizacionPorEliminar(null);
+    }
+  };
+
+  // Los borrados que no pudieron llegar al servidor se reintentan al volver la conexión.
+  useEffect(() => {
+    if (!almacenCargado || !puedeGestionarReal || !enLinea) return;
+    const pendientes = leerLista(CLAVE_ELIMINADAS_PENDIENTES);
+    if (pendientes.length === 0) return;
+    void (async () => {
+      for (const id of pendientes) {
+        try {
+          const respuesta = await fetch(`/api/localizaciones/${encodeURIComponent(id)}`, { method: "DELETE" });
+          if (respuesta.ok) resolverPendiente(id);
+          else if (respuesta.status === 401 || respuesta.status === 403) break;
+        } catch {
+          break;
+        }
+      }
+    })();
+  }, [almacenCargado, puedeGestionarReal, enLinea]);
 
   const crearProyectoLocal = (datos: Pick<ProyectoCatalogo, "nombre" | "productora" | "estado"> & { miembrosInvitados: MiembroInvitado[] }) => {
     const { miembrosInvitados, ...resto } = datos;
@@ -1747,6 +1847,7 @@ function ExploradorInterno({
           : [localizacionGuardada, ...actuales],
       );
       setIdsAñadidos((actuales) => [...actuales, lugar.id]);
+      externoDeRef.current[localizacionGuardada.id] = lugar.id;
       setNotificacion(
         data.creada ? "Localización añadida al catálogo." : "Esta localización ya estaba en tu catálogo.",
       );
@@ -2140,6 +2241,7 @@ function ExploradorInterno({
         Boolean(proyectoEditando) ||
         Boolean(proyectoDuplicando) ||
         Boolean(proyectoPorEliminar) ||
+        Boolean(localizacionPorEliminar) ||
         Boolean(generadorDocs) ||
         Boolean(invitacionAbierta) ||
         Boolean(documentoActivo) ||
@@ -2158,6 +2260,7 @@ function ExploradorInterno({
     proyectoEditando,
     proyectoDuplicando,
     proyectoPorEliminar,
+    localizacionPorEliminar,
     invitacionAbierta,
     localizacionActiva,
     localizacionEditando,
@@ -3776,6 +3879,7 @@ function ExploradorInterno({
                 onAbrirFicha={seleccionarLocalizacion}
                 onAviso={setNotificacion}
                 onCambiarEstado={(localizacion, estado) => void cambiarEstado(localizacion, estado)}
+                onEliminar={(localizacion) => setLocalizacionPorEliminar(localizacion.id)}
               />
             </div>
           ) : vista === "jornada" ? (
@@ -4314,6 +4418,20 @@ function ExploradorInterno({
                               lugar={localizacion}
                               onCatastro={() => setNotificacion("Coordenadas copiadas: pégalas en el buscador del visor del Catastro.")}
                             />
+                            {puedeGestionar && (
+                              <button
+                                aria-label={`${t("Eliminar localización")}: ${localizacion.nombre}`}
+                                className="ml-1 flex h-8 items-center gap-1 rounded-full px-2 text-[11px] font-semibold text-[#A33C32] transition-colors hover:bg-[#FBEDEA]"
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  setLocalizacionPorEliminar(localizacion.id);
+                                }}
+                                title={t("Eliminar localización")}
+                                type="button"
+                              >
+                                <Trash2 aria-hidden="true" size={14} /> <span className="hidden sm:inline">{t("Eliminar")}</span>
+                              </button>
+                            )}
                             <button
                               className="ml-auto flex h-8 items-center gap-1 font-serif text-sm italic text-[#111111] underline decoration-stone-300 underline-offset-4 transition-colors hover:decoration-[#111111]"
                               onClick={(event) => {
@@ -4484,6 +4602,17 @@ function ExploradorInterno({
                   Archivo {String(Math.max(0, filtradas.findIndex((item) => item.id === localizacionActiva.id)) + 1).padStart(2, "0")} / {localizacionActiva.municipio || "Madrid"} · {localizacionActiva.tipoEspacio}
                 </p>
                 <div className="locamad-no-print flex shrink-0 items-center gap-1">
+                  {puedeGestionar && (
+                    <button
+                      aria-label={t("Eliminar localización")}
+                      className="grid size-9 place-items-center rounded-full text-[#A33C32] transition-colors hover:bg-[#FBEDEA]"
+                      onClick={() => setLocalizacionPorEliminar(localizacionActiva.id)}
+                      title={t("Eliminar localización")}
+                      type="button"
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  )}
                   <button
                     aria-label={t("Disparar foto con cámara")}
                     className="grid size-9 place-items-center rounded-full text-[#111111] transition-colors hover:bg-black/5"
@@ -4598,6 +4727,15 @@ function ExploradorInterno({
               >
                 <Printer size={13} /> {t("Dossier PDF")}
               </button>
+              {puedeGestionar && (
+                <button
+                  className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#A33C32]/30 bg-white px-3.5 text-xs font-semibold text-[#A33C32] transition-all duration-200 hover:bg-[#FBEDEA]"
+                  onClick={() => setLocalizacionPorEliminar(localizacionActiva.id)}
+                  type="button"
+                >
+                  <Trash2 aria-hidden="true" size={13} /> {t("Eliminar localización")}
+                </button>
+              )}
               {!ocultarInterno && (
                 <button
                   className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#14362B]/20 bg-white px-3.5 text-xs font-semibold text-[#14362B] transition-all duration-200 hover:bg-[#F4F1EA]"
@@ -5446,6 +5584,21 @@ function ExploradorInterno({
               nombre={proyecto.nombre}
               onCancelar={() => setProyectoPorEliminar(null)}
               onConfirmar={() => void eliminarProyectoConfirmado(proyecto.id)}
+            />
+          );
+        })()}
+
+      {localizacionPorEliminar &&
+        puedeGestionar &&
+        (() => {
+          const localizacion = localizacionesCatalogo.find((candidata) => candidata.id === localizacionPorEliminar);
+          if (!localizacion) return null;
+          return (
+            <ConfirmarEliminarLocalizacion
+              eliminando={eliminandoLocalizacion}
+              nombre={localizacion.nombre}
+              onCancelar={() => setLocalizacionPorEliminar(null)}
+              onConfirmar={() => void eliminarLocalizacionConfirmada(localizacion.id)}
             />
           );
         })()}
