@@ -540,7 +540,7 @@ function ExploradorInterno({
   // Contactos, propietarios, importes, permisos, estados y notas internas: ni se pintan para quien no gestiona.
   // (El servidor tampoco se los envía: ver lib/privacidad.ts.)
   const ocultarInterno = vistaCliente || !puedeGestionarReal;
-  // Asistente IA con clave propia: solo Producción y Administración, nunca en vista de cliente ni para invitados.
+  // Asistente IA con clave propia: solo Administración, Producción y Localizaciones, nunca en vista de cliente ni para invitados.
   const asistenteIA = useAsistenteIA({ rol: usuario?.rol, vistaCliente });
   const [modalIA, setModalIA] = useState(false);
   const [pestanaFormulario, setPestanaFormulario] = useState<"A" | "B" | "C">("A");

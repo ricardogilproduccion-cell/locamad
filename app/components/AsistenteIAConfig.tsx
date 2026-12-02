@@ -186,7 +186,7 @@ export default function AsistenteIAConfig({
               <li>{t("La clave se guarda solo en este navegador. Nunca viaja a los servidores de LocaMAD ni a Supabase.")}</li>
               <li>{t("Se borra al cerrar sesión o al abrir la vista de cliente. En un equipo compartido, bórrala al terminar.")}</li>
               <li>{t("Las fotos (reducidas) y los textos que envíes van directamente de tu navegador al proveedor, con tu clave y bajo sus condiciones. Nunca se envían contactos, tarifas ni notas internas.")}</li>
-              <li>{t("Solo Producción y Administración. Invitados y vista de cliente no tienen asistente.")}</li>
+              <li>{t("Solo Administración, Producción y Localizaciones. Invitados y vista de cliente no tienen asistente.")}</li>
             </ul>
           </div>
         </div>

@@ -1091,7 +1091,7 @@ export const DICCIONARIO_EN: Record<string, string> = {
   "La clave se guarda solo en este navegador. Nunca viaja a los servidores de LocaMAD ni a Supabase.": "The key is stored only in this browser. It never goes to LocaMAD's servers or to Supabase.",
   "Se borra al cerrar sesión o al abrir la vista de cliente. En un equipo compartido, bórrala al terminar.": "It is erased on logout or when the client view opens. On a shared computer, delete it when you finish.",
   "Las fotos (reducidas) y los textos que envíes van directamente de tu navegador al proveedor, con tu clave y bajo sus condiciones. Nunca se envían contactos, tarifas ni notas internas.": "The (downsized) photos and texts you send go straight from your browser to the provider, with your key and under their terms. Contacts, fees and internal notes are never sent.",
-  "Solo Producción y Administración. Invitados y vista de cliente no tienen asistente.": "Production and Administration only. Guests and the client view have no assistant.",
+  "Solo Administración, Producción y Localizaciones. Invitados y vista de cliente no tienen asistente.": "Administration, Production and Locations only. Guests and the client view have no assistant.",
   "Analizar fotos con IA": "Analyse photos with AI",
   "Analizar de nuevo": "Analyse again",
   "Analizando…": "Analysing…",

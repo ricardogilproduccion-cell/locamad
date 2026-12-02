@@ -208,7 +208,7 @@ export default function ModalFormularioLocalizacion({
   guardando: boolean;
   /** Vista cliente: no se muestran ni se tocan contactos, tarifas ni permisos. */
   ocultarPrivado?: boolean;
-  /** Asistente IA con clave propia (solo Producción y Administración, nunca en vista de cliente). */
+  /** Asistente IA con clave propia (solo Administración, Producción y Localizaciones, nunca en vista de cliente). */
   ia?: ConfigIA | null;
   pestanaInicial?: "A" | "B" | "C";
   onCancel: () => void;

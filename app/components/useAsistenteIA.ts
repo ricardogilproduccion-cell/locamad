@@ -31,7 +31,7 @@ const instantanea = () => {
 };
 
 /**
- * Estado del Asistente IA. Solo Producción y Administración fuera de la vista de cliente: en cualquier otro caso no
+ * Estado del Asistente IA. Solo los roles de gestión fuera de la vista de cliente: en cualquier otro caso no
  * hay interfaz, no se hacen llamadas y la clave que hubiera en este navegador se borra.
  */
 export function useAsistenteIA({ rol, vistaCliente }: { rol?: string | null; vistaCliente: boolean }) {
