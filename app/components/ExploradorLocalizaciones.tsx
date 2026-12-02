@@ -46,6 +46,7 @@ import { useEnLinea } from "./useEnLinea";
 import { limpiarPaginasOffline } from "./RegistroServiceWorker";
 import CapturaRapida from "./CapturaRapida";
 import DossierEditorial, { type AlcanceDossier, type TemaDossier } from "./DossierEditorial";
+import { DossierLujoAjustado } from "./DossierLujo";
 import TarjetaNormativaMadrid, { evaluarLocalizacion } from "./TarjetaNormativaMadrid";
 import { AJUSTES_MESA_INICIALES, BarraControlesMesa, FotoCinematografica, SelectorVista, type AjustesMesa } from "./MesaDeLuz";
 import ComparadorCaraACara, { MAX_COMPARADAS } from "./ComparadorCaraACara";
@@ -696,7 +697,8 @@ function ExploradorInterno({
   const [tituloDossier, setTituloDossier] = useState("");
   const [clienteDossier, setClienteDossier] = useState("");
   const [temaDossier, setTemaDossier] = useState<TemaDossier>("claro");
-  const [formatoDossier, setFormatoDossier] = useState<"editorial" | "tecnico">("editorial");
+  // «presentacion»: dossier para Dirección y Cliente (solo ficha publicable); «editorial» y «tecnico» son de producción.
+  const [formatoDossier, setFormatoDossier] = useState<"presentacion" | "editorial" | "tecnico">("presentacion");
   const [ocultarImportes, setOcultarImportes] = useState(false);
   const [incluirChecklist, setIncluirChecklist] = useState(true);
   const [notasJefatura, setNotasJefatura] = useState<Record<string, string>>({});
@@ -2231,11 +2233,13 @@ function ExploradorInterno({
   };
 
   const exportarDossierPdf = () => {
-    void Promise.all(
-      Array.from(
-        document.querySelectorAll<HTMLImageElement>(".locamad-dossier-print img, .dsr-raiz img"),
-      ).map((imagen) => imagen.decode().catch(() => undefined)),
-    ).then(() => {
+    // Una foto o una tesela del mapa de situación que no responde no debe bloquear la exportación.
+    void Promise.race([
+      Promise.all(
+        Array.from(document.querySelectorAll<HTMLImageElement>(".locamad-dossier-print img, .dsr-raiz img")).map((imagen) => imagen.decode().catch(() => undefined)),
+      ),
+      new Promise((resolver) => window.setTimeout(resolver, 8000)),
+    ]).then(() => {
       const tituloPrevio = document.title;
       const nombre = tituloDossier.trim() || proyectos.find((proyecto) => proyecto.id === proyectoActivoId)?.nombre || dossierVisibles?.[0]?.nombre || "Localizaciones";
       document.title = `Dossier - ${nombre} - ${fechaMadridIso()}`;
@@ -2607,6 +2611,13 @@ function ExploradorInterno({
       const [ficha] = construirPresentacion([{ ...localizacion, estado }], [localizacionAFila(localizacion, gestion, estado, undefined)], proyectoActivoId);
       if (!ficha) return [];
       return [ocultarInterno ? ficha : { ...ficha, permiso: PERMISO_ESTADOS.find(([id]) => id === gestion?.permisoEstado)?.[1] ?? "Sin registrar" }];
+    });
+
+  /** Fichas publicables de un conjunto de localizaciones (la misma lista blanca que la vista de cliente), en su orden. */
+  const presentacionDe = (lista: readonly Localizacion[] | null) =>
+    (lista ?? []).flatMap((localizacion) => {
+      const estado = estadoActual(localizacion);
+      return construirPresentacion([{ ...localizacion, estado }], [localizacionAFila(localizacion, gestionLocal[localizacion.id], estado, undefined)], proyectoActivoId);
     });
 
   const cambiarEstado = async (localizacion: Localizacion, nuevoEstado: string) => {
@@ -5853,7 +5864,7 @@ function ExploradorInterno({
           >
             <div
               className={`locamad-dossier-frame flex max-h-[96dvh] w-full max-w-[1240px] flex-col overflow-hidden rounded-2xl border shadow-xl ${
-                temaDossier === "oscuro" && formatoDossier === "editorial" ? "border-[#2A3A32] bg-[#0B120E]" : "border-[#D6D3D1]/70 bg-[#F1F0EC]"
+                temaDossier === "oscuro" && formatoDossier !== "tecnico" ? "border-[#2A3A32] bg-[#0B120E]" : "border-[#D6D3D1]/70 bg-[#F1F0EC]"
               }`}
               onClick={(event) => event.stopPropagation()}
             >
@@ -5888,7 +5899,7 @@ function ExploradorInterno({
                   ))}
                 </div>
 
-                {formatoDossier === "editorial" && (
+                {formatoDossier !== "tecnico" && (
                   <>
                     <label className="flex min-w-[10rem] flex-1 flex-col gap-0.5 text-[9px] font-bold uppercase tracking-[0.12em] text-[#A0784A] sm:max-w-[16rem]">
                       {t("Título de la portada")}
@@ -5942,7 +5953,8 @@ function ExploradorInterno({
                 <div aria-label={t("Formato del dossier")} className={`${ocultarInterno ? "hidden" : "flex"} shrink-0 rounded-full border border-[#D6D3D1]/70 bg-white p-0.5`} role="group">
                   {(
                     [
-                      ["editorial", "Editorial apaisado"],
+                      ["presentacion", "Presentación (dirección / cliente)"],
+                      ["editorial", "Editorial de producción"],
                       ["tecnico", "Ficha técnica completa"],
                     ] as const
                   ).map(([id, etiquetaFormato]) => (
@@ -6009,7 +6021,17 @@ function ExploradorInterno({
                   <p className="mx-auto max-w-md py-16 text-center text-sm text-[#6B6962]">
                     {t(alcanceDossier === "finalistas" ? "No hay localizaciones aprobadas o contratadas. Cambia el alcance." : "No hay localizaciones visibles con los filtros actuales. Cambia el alcance.")}
                   </p>
-                ) : formatoDossier === "editorial" || ocultarInterno ? (
+                ) : formatoDossier === "presentacion" || ocultarInterno ? (
+                  <DossierLujoAjustado
+                    cliente={clienteDossier || (proyectos.find((proyecto) => proyecto.id === proyectoActivoId)?.productora ?? "")}
+                    localizaciones={presentacionDe(dossierVisibles)}
+                    tema={temaDossier}
+                    titulo={
+                      tituloDossier ||
+                      (proyectoActivoId === "todos" ? "" : (proyectos.find((proyecto) => proyecto.id === proyectoActivoId)?.nombre ?? ""))
+                    }
+                  />
+                ) : formatoDossier === "editorial" ? (
                   <DossierEditorial
                     alcance={alcanceDossier}
                     proyecto={proyectoActivoId === "todos" ? null : (proyectos.find((proyecto) => proyecto.id === proyectoActivoId) ?? null)}

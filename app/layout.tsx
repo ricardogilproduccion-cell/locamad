@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import "./tema-oscuro.css";
 import "./dossier-editorial.css";
+import "./dossier-lujo.css";
 import "./presentacion.css";
 import "./jornada.css";
 import "./lookbook.css";

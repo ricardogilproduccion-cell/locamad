@@ -2,6 +2,7 @@
 // siga ahí, nada de lo que llegue después (catálogo del servidor, filas de Supabase, copias restauradas, almacén
 // local) la vuelve a meter en pantalla. `…_pendientes` son las que aún no se han podido borrar del servidor.
 import { quitarLocalizacionDePlan, type PlanProyecto } from "./jornada";
+import { leerValoraciones, quitarLocalizacion } from "./valoraciones-lookbook";
 
 export const CLAVE_ELIMINADAS = "deleted_location_ids";
 export const CLAVE_ELIMINADAS_PENDIENTES = "deleted_location_ids_pendientes";
@@ -71,10 +72,15 @@ export function sinEliminadas<T extends ConDatosDeLocalizaciones>(datos: T, ids:
   return salida as T;
 }
 
-/** Quita la ficha de las favoritas del Lookbook (sessionStorage), que guardan listas de ids. */
+/** Quita la ficha de las favoritas y valoraciones del Lookbook (sessionStorage). */
 export function limpiarFavoritas(id: string) {
   try {
     for (const clave of Object.keys(window.sessionStorage)) {
+      if (clave.startsWith("locamad-valoraciones:")) {
+        const valoraciones = leerValoraciones(JSON.parse(window.sessionStorage.getItem(clave) ?? "null") as unknown);
+        window.sessionStorage.setItem(clave, JSON.stringify(quitarLocalizacion(valoraciones, id)));
+        continue;
+      }
       if (!clave.startsWith("locamad-favoritas:")) continue;
       const lista = JSON.parse(window.sessionStorage.getItem(clave) ?? "[]") as unknown;
       if (Array.isArray(lista) && lista.includes(id)) window.sessionStorage.setItem(clave, JSON.stringify(lista.filter((favorita) => favorita !== id)));

@@ -18,6 +18,8 @@ export const CLAVE_CIERRE = "locamad-cierre-sesion";
 const CLAVES_PRODUCTORA = ["locamad_productora_config", "locamad-jefatura-v1"];
 /** Las favoritas que marca quien revisa el enlace de cliente son suyas: no se tocan. */
 const FAVORITAS_CLIENTE = "locamad-favoritas:cliente:";
+/** Lo mismo para las valoraciones (descartadas, reacciones y comentarios) de quien revisa el enlace de cliente. */
+const VALORACIONES_CLIENTE = "locamad-valoraciones:cliente:";
 
 type Registro<T = unknown> = Record<string, T>;
 
@@ -83,7 +85,7 @@ export const hayDatosDeProductora = () => {
 
 function limpiarSesionDelNavegador() {
   for (const clave of Object.keys(window.sessionStorage)) {
-    if (clave.startsWith("locamad") && !clave.startsWith(FAVORITAS_CLIENTE)) window.sessionStorage.removeItem(clave);
+    if (clave.startsWith("locamad") && !clave.startsWith(FAVORITAS_CLIENTE) && !clave.startsWith(VALORACIONES_CLIENTE)) window.sessionStorage.removeItem(clave);
   }
 }
 

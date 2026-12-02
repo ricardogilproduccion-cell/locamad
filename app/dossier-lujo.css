@@ -1,0 +1,449 @@
+/* =====================================================================================
+   Dossier de presentación para Dirección y Cliente (A4 apaisado, estudio de arquitectura y cine).
+   Reutiliza las variables, el tamaño de hoja y las reglas de impresión de dossier-editorial.css (.dsr-raiz / .dsr-hoja).
+   ===================================================================================== */
+
+.dsl-hoja {
+  padding: 0;
+}
+
+/* ---------- Portada ---------- */
+.dsl-portada {
+  display: grid;
+  grid-template-columns: 58% 42%;
+}
+
+.dsl-portada-foto {
+  position: relative;
+  overflow: hidden;
+  background: var(--dsr-foto);
+}
+
+.dsl-portada-foto img,
+.dsl-portada-vacia {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.dsl-portada-vacia {
+  background:
+    linear-gradient(135deg, rgb(27 59 43 / 0.92), rgb(27 59 43 / 0.55)),
+    repeating-linear-gradient(0deg, transparent 0 11mm, rgb(255 255 255 / 0.06) 11mm 11.3mm);
+}
+
+.dsl-portada-foto::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgb(0 0 0 / 0) 70%, rgb(0 0 0 / 0.18) 100%);
+}
+
+.dsl-portada-panel {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 15mm 14mm 13mm 14mm;
+}
+
+.dsl-marca {
+  display: flex;
+  justify-content: space-between;
+  color: var(--dsr-suave);
+  font-size: 8pt;
+  font-weight: 700;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+}
+
+.dsl-portada h1 {
+  margin: 5mm 0 0;
+  overflow-wrap: anywhere;
+  font-family: var(--dsr-serif);
+  font-size: 36pt;
+  font-style: italic;
+  font-weight: 400;
+  line-height: 1.04;
+}
+
+.dsl-cliente {
+  margin: 3mm 0 0;
+  color: var(--dsr-suave);
+  font-size: 12pt;
+}
+
+.dsl-fecha {
+  margin: 0;
+  font-family: var(--dsr-serif);
+  font-size: 12pt;
+  color: var(--dsr-suave);
+}
+
+.dsl-resumen {
+  display: flex;
+  gap: 14mm;
+  margin: 0;
+  border-top: 1px solid var(--dsr-linea);
+  padding-top: 4mm;
+}
+
+.dsl-resumen dt {
+  color: var(--dsr-suave);
+  font-size: 6.5pt;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.dsl-resumen dd {
+  margin: 1mm 0 0;
+  font-family: var(--dsr-serif);
+  font-size: 20pt;
+}
+
+/* ---------- Índice ---------- */
+.dsl-indice {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 8mm;
+  padding: 15mm 15mm 11mm;
+}
+
+.dsl-indice h2 {
+  margin: 2mm 0 0;
+  font-family: var(--dsr-serif);
+  font-size: 22pt;
+  font-style: italic;
+  font-weight: 400;
+  color: var(--dsr-acento);
+}
+
+.dsl-indice-lista {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: repeat(5, minmax(0, 1fr));
+  gap: 0 11mm;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dsl-indice-lista li {
+  display: grid;
+  grid-template-columns: 10mm 30mm minmax(0, 1fr);
+  align-items: center;
+  gap: 3.5mm;
+  min-height: 0;
+  border-bottom: 1px solid var(--dsr-linea);
+  padding: 1.6mm 0;
+}
+
+.dsl-indice-num {
+  font-family: var(--dsr-serif);
+  font-size: 17pt;
+  color: var(--dsr-ambar);
+}
+
+.dsl-indice-lista img,
+.dsl-indice-hueco {
+  display: block;
+  width: 30mm;
+  height: 19mm;
+  object-fit: cover;
+  background: var(--dsr-foto);
+}
+
+.dsl-indice-texto {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.8mm;
+}
+
+.dsl-indice-texto strong {
+  overflow: hidden;
+  font-family: var(--dsr-serif);
+  font-size: 11pt;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dsl-indice-texto em {
+  overflow: hidden;
+  color: var(--dsr-suave);
+  font-size: 7.5pt;
+  font-style: normal;
+  letter-spacing: 0.06em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* ---------- Lámina por localización ---------- */
+.dsl-ficha {
+  display: grid;
+  grid-template-columns: 60% 40%;
+}
+
+.dsl-visual {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 1.5mm;
+  background: var(--dsr-papel);
+}
+
+.dsl-principal {
+  position: relative;
+  min-height: 0;
+  margin: 0;
+  overflow: hidden;
+  background: var(--dsr-foto);
+}
+
+.dsl-principal img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.dsl-principal figcaption {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  padding: 9mm 6mm 3.5mm;
+  background: linear-gradient(0deg, rgb(0 0 0 / 0.55), transparent);
+  color: #ffffff;
+  font-family: var(--dsr-serif);
+  font-size: 8pt;
+  font-style: italic;
+}
+
+.dsl-tira {
+  display: grid;
+  height: 36mm;
+  grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr));
+  gap: 1.5mm;
+}
+
+.dsl-tira img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: var(--dsr-foto);
+}
+
+.dsl-texto {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  gap: 3.6mm;
+  padding: 13mm 13mm 14mm 11mm;
+}
+
+.dsl-num {
+  display: block;
+  font-family: var(--dsr-serif);
+  font-size: 28pt;
+  font-weight: 400;
+  line-height: 1;
+  color: var(--dsr-ambar);
+}
+
+.dsl-texto header .dsr-kicker {
+  margin-top: 2mm;
+}
+
+.dsl-texto h2 {
+  margin: 1.6mm 0 0;
+  overflow-wrap: anywhere;
+  font-family: var(--dsr-serif);
+  font-size: 23pt;
+  font-style: italic;
+  font-weight: 400;
+  line-height: 1.06;
+  color: var(--dsr-acento);
+}
+
+.dsl-zona {
+  margin: 1.6mm 0 0;
+  color: var(--dsr-suave);
+  font-size: 7.5pt;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.dsl-nota {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  font-family: var(--dsr-serif);
+  font-size: 9.6pt;
+  font-style: italic;
+  line-height: 1.52;
+  white-space: pre-wrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 8;
+}
+
+.dsl-datos {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2.2mm 5mm;
+  margin: 0;
+  border-top: 1px solid var(--dsr-linea);
+  padding-top: 3mm;
+}
+
+.dsl-datos .dsl-ancho {
+  grid-column: 1 / -1;
+}
+
+.dsl-datos dt {
+  color: var(--dsr-suave);
+  font-size: 6.3pt;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.dsl-datos dd {
+  margin: 0.4mm 0 0;
+  font-family: var(--dsr-serif);
+  font-size: 9pt;
+}
+
+.dsl-etiquetas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.6mm;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dsl-etiquetas li {
+  border: 1px solid var(--dsr-linea);
+  border-radius: 99mm;
+  padding: 0.6mm 2.6mm;
+  color: var(--dsr-suave);
+  font-size: 6.5pt;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.dsl-situacion {
+  margin-top: auto;
+}
+
+.dsl-mapa {
+  position: relative;
+  height: 38mm;
+  overflow: hidden;
+  border: 1px solid var(--dsr-linea);
+  background: var(--dsr-foto);
+  color: #b23a2b;
+}
+
+.dsl-tesela {
+  position: absolute;
+  max-width: none;
+  /* Tono editorial: desaturado y cálido, como el mapa de la aplicación. */
+  filter: grayscale(0.82) sepia(0.14) saturate(0.9) brightness(1.04) contrast(0.92);
+}
+
+.dsl-pin {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 7mm;
+  height: 9.3mm;
+  transform: translate(-50%, -100%);
+  filter: drop-shadow(0 0.4mm 0.6mm rgb(0 0 0 / 0.4));
+}
+
+.dsl-escala {
+  position: absolute;
+  bottom: 1.6mm;
+  left: 2mm;
+  border-bottom: 1.5px solid #2b2f2a;
+  border-left: 1.5px solid #2b2f2a;
+  border-right: 1.5px solid #2b2f2a;
+  padding: 0 0 0.3mm;
+  color: #2b2f2a;
+  font-size: 5.5pt;
+  font-weight: 700;
+  text-align: center;
+  background: rgb(255 255 255 / 0.55);
+}
+
+.dsl-atribucion {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  padding: 0.3mm 1.4mm;
+  background: rgb(255 255 255 / 0.75);
+  color: #4a4f48;
+  font-size: 5pt;
+}
+
+.dsl-enlace {
+  display: inline-flex;
+  align-items: center;
+  gap: 1mm;
+  margin-top: 1.6mm;
+  color: var(--dsr-acento);
+  font-size: 6.8pt;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-decoration: underline;
+  text-underline-offset: 0.6mm;
+}
+
+.dsl-sin-mapa {
+  margin: 0;
+  border: 1px dashed var(--dsr-linea);
+  padding: 4mm;
+  color: var(--dsr-suave);
+  font-size: 8pt;
+  font-style: italic;
+  text-align: center;
+}
+
+.dsl-pie {
+  position: absolute;
+  right: 13mm;
+  bottom: 5.5mm;
+  left: calc(60% + 11mm);
+  display: flex;
+  justify-content: space-between;
+  color: var(--dsr-suave);
+  font-size: 6.2pt;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.dsl-pie-indice {
+  left: 15mm;
+  right: 15mm;
+}
+
+/* En la Sala Oscura de la app, la hoja del dossier sigue siendo la elegida en el modal (claro u oscuro). */
+.dsl-raiz[data-tema="oscuro"] .dsl-mapa {
+  color: #e0a04e;
+}
+
+.dsl-raiz[data-tema="oscuro"] .dsl-tesela {
+  filter: grayscale(0.9) invert(0.9) hue-rotate(180deg) brightness(0.8) contrast(0.9);
+}

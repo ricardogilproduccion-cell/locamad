@@ -2,12 +2,24 @@
 
 import { useCallback, useEffect, useRef, useState, type PointerEvent, type WheelEvent } from "react";
 import { createPortal } from "react-dom";
-import { ChevronLeft, ChevronRight, GalleryThumbnails, Maximize2, Minimize2, Star, X } from "lucide-react";
+import { Ban, ChevronLeft, ChevronRight, ClipboardList, Columns2, GalleryThumbnails, Maximize2, MessageSquare, Minimize2, Star, X } from "lucide-react";
 import ImagenSegura from "./ImagenSegura";
 import VisorFotos from "./VisorFotos";
 import { useIdioma } from "./IdiomaContexto";
-import { zonaCompleta } from "./FichaPresentacion";
+import { etiquetaEpoca, zonaCompleta } from "./FichaPresentacion";
+import ComparadorTomas from "./ComparadorTomas";
 import { pieDe } from "@/lib/pies-foto";
+import {
+  ETIQUETAS_RAPIDAS,
+  MAX_COMENTARIO,
+  VALORACIONES_VACIAS,
+  alternarDescartada,
+  alternarEtiqueta,
+  fijarComentario,
+  leerValoraciones,
+  resumenDeReunion,
+  type Valoraciones,
+} from "@/lib/valoraciones-lookbook";
 import type { LocalizacionPresentacion } from "@/lib/presentacion-cliente";
 
 /**
@@ -37,7 +49,18 @@ const leerFavoritas = (clave: string): string[] => {
   }
 };
 
+const leerValoracionesGuardadas = (clave: string): Valoraciones => {
+  try {
+    return leerValoraciones(JSON.parse(window.sessionStorage.getItem(clave) ?? "null") as unknown);
+  } catch {
+    return VALORACIONES_VACIAS;
+  }
+};
+
 const par = (n: number) => String(n).padStart(2, "0");
+
+/** ¿La pulsación va a un campo de texto? Entonces no es una orden de la presentación. */
+const enCampoDeTexto = (destino: EventTarget | null) => destino instanceof HTMLElement && destino.closest("textarea, input, select") !== null;
 
 /** ¿Hay algo entre el punto tocado y la presentación que se desplace de verdad en ese eje? */
 function seDesplaza(destino: EventTarget | null, eje: "x" | "y") {
@@ -111,6 +134,12 @@ export default function Lookbook({
   const { t } = useIdioma();
   const almacen = `locamad-favoritas:${claveFavoritas}`;
   const [favoritas, setFavoritas] = useState<string[]>(() => (typeof window === "undefined" ? [] : leerFavoritas(almacen)));
+  const almacenValoraciones = `locamad-valoraciones:${claveFavoritas}`;
+  const [valoraciones, setValoraciones] = useState<Valoraciones>(() => (typeof window === "undefined" ? VALORACIONES_VACIAS : leerValoracionesGuardadas(almacenValoraciones)));
+  const [comparando, setComparando] = useState(false);
+  const [comentando, setComentando] = useState(false);
+  const [resumenAbierto, setResumenAbierto] = useState(false);
+  const [copiado, setCopiado] = useState(false);
   const [soloFavoritas, setSoloFavoritas] = useState(false);
   const [actualId, setActualId] = useState(diapositivas[0]?.id ?? "");
   const [sentido, setSentido] = useState<1 | -1>(1);
@@ -134,6 +163,7 @@ export default function Lookbook({
   const indice = Math.max(0, lista.findIndex((d) => d.id === actualId));
   const actual = lista[indice];
   const esFavorita = actual ? favoritas.includes(actual.id) : false;
+  const esDescartada = actual ? valoraciones.descartadas.includes(actual.id) : false;
   const fotos = actual?.fotos ?? [];
   const fotoActual = Math.min(foto, Math.max(0, fotos.length - 1));
 
@@ -144,13 +174,29 @@ export default function Lookbook({
       setSentido(destino > indice ? 1 : -1);
       setActualId(siguiente.id);
       setFoto(0);
+      setComparando(false);
+      setComentando(false);
     },
     [lista, indice],
   );
   const avanzar = useCallback((paso: number) => irA(indice + paso), [irA, indice]);
 
+  const guardarValoraciones = useCallback(
+    (siguientes: Valoraciones) => {
+      setValoraciones(siguientes);
+      try {
+        window.sessionStorage.setItem(almacenValoraciones, JSON.stringify(siguientes));
+      } catch {
+        // Sin almacenamiento: las valoraciones duran lo que la presentación abierta.
+      }
+    },
+    [almacenValoraciones],
+  );
+
   const alternarFavorita = useCallback(() => {
     if (!actual) return;
+    // Preseleccionar una localización descartada la rescata.
+    if (!favoritas.includes(actual.id) && valoraciones.descartadas.includes(actual.id)) guardarValoraciones(alternarDescartada(valoraciones, actual.id));
     const siguientes = favoritas.includes(actual.id) ? favoritas.filter((id) => id !== actual.id) : [...favoritas, actual.id];
     // Quitar la actual mientras solo se ven favoritas lleva a la vecina.
     if (soloFavoritas && !siguientes.includes(actual.id)) {
@@ -165,7 +211,42 @@ export default function Lookbook({
     } catch {
       // Sin almacenamiento: las marcas duran lo que la presentación abierta.
     }
-  }, [actual, favoritas, soloFavoritas, lista, indice, almacen]);
+  }, [actual, favoritas, soloFavoritas, lista, indice, almacen, valoraciones, guardarValoraciones]);
+
+  const descartarActual = useCallback(() => {
+    if (!actual) return;
+    const marcando = !valoraciones.descartadas.includes(actual.id);
+    guardarValoraciones(alternarDescartada(valoraciones, actual.id));
+    // Descartar una favorita le quita la estrella.
+    if (marcando && favoritas.includes(actual.id)) {
+      const siguientes = favoritas.filter((id) => id !== actual.id);
+      setFavoritas(siguientes);
+      if (soloFavoritas && siguientes.length === 0) setSoloFavoritas(false);
+      try {
+        window.sessionStorage.setItem(almacen, JSON.stringify(siguientes));
+      } catch {
+        // Sin almacenamiento: las marcas duran lo que la presentación abierta.
+      }
+    }
+  }, [actual, valoraciones, favoritas, soloFavoritas, almacen, guardarValoraciones]);
+
+  const textoResumen = resumenAbierto
+    ? resumenDeReunion(titulo, diapositivas, favoritas, valoraciones, {
+        favoritas: t("Favoritas"),
+        descartadas: t("Descartadas"),
+        comentarios: t("Comentarios"),
+        sinValoraciones: t("Sin valoraciones todavía."),
+      })
+    : "";
+  const copiarResumen = async () => {
+    try {
+      await navigator.clipboard.writeText(textoResumen);
+      setCopiado(true);
+      window.setTimeout(() => setCopiado(false), 2200);
+    } catch {
+      // Sin portapapeles: el texto sigue a la vista para copiarlo a mano.
+    }
+  };
 
   const alternarSoloFavoritas = () => {
     if (!soloFavoritas && !diapositivas.some((d) => favoritas.includes(d.id))) return;
@@ -238,8 +319,14 @@ export default function Lookbook({
       if (evento.ctrlKey || evento.metaKey || evento.altKey) return;
       const destino = evento.target as HTMLElement;
       const clave = evento.key.toLowerCase();
-      if (clave === "escape") {
-        if (tira) setTira(false);
+      // Escribiendo un comentario (o eligiendo en un desplegable) las teclas son del campo, no de la presentación.
+      if (enCampoDeTexto(destino)) {
+        if (clave === "escape") (destino as HTMLElement).blur();
+        else return;
+      } else if (clave === "escape") {
+        if (resumenAbierto) setResumenAbierto(false);
+        else if (comentando) setComentando(false);
+        else if (tira) setTira(false);
         else if (sala) salirSala();
         else onCerrar();
       } else if (clave === "arrowright" || clave === "pagedown") avanzar(1);
@@ -256,6 +343,8 @@ export default function Lookbook({
         if (sala) salirSala();
         else entrarSala();
       } else if (clave === "p") alternarFavorita();
+      else if (clave === "d") descartarActual();
+      else if (clave === "c" && fotos.length > 1) setComparando(true);
       else if (clave === "t") setNivel((previo) => (previo === "tecnica" ? "notas" : "tecnica"));
       else if (clave === "tab") {
         // El foco no sale de la presentación.
@@ -268,7 +357,7 @@ export default function Lookbook({
     };
     window.addEventListener("keydown", tecla);
     return () => window.removeEventListener("keydown", tecla);
-  }, [tira, sala, salirSala, entrarSala, onCerrar, avanzar, irA, lista.length, fotos.length, fotoActual, alternarFavorita, mostrarControles]);
+  }, [tira, sala, salirSala, entrarSala, onCerrar, avanzar, irA, lista.length, fotos.length, fotoActual, alternarFavorita, descartarActual, mostrarControles, resumenAbierto, comentando]);
 
   // La miniatura actual queda a la vista y se precargan las portadas vecinas.
   useEffect(() => {
@@ -306,7 +395,7 @@ export default function Lookbook({
     deslizadoRef.current = false;
     if (sala) mostrarControles();
     // El deslizamiento lateral pasa página, salvo sobre algo que ya se desplaza en horizontal (las miniaturas).
-    toqueRef.current = evento.pointerType === "mouse" || seDesplaza(evento.target, "x") ? null : { x: evento.clientX, y: evento.clientY };
+    toqueRef.current = evento.pointerType === "mouse" || enCampoDeTexto(evento.target) || seDesplaza(evento.target, "x") ? null : { x: evento.clientX, y: evento.clientY };
   };
   const alSoltar = (evento: PointerEvent) => {
     const origen = toqueRef.current;
@@ -334,12 +423,25 @@ export default function Lookbook({
       {t(esFavorita ? "Favorita de la reunión" : "Preseleccionar")}
     </button>
   );
+  const botonDescartar = (
+    <button aria-pressed={esDescartada} className="lb-descartar" onClick={descartarActual} title="D" type="button">
+      <Ban aria-hidden="true" size={14} />
+      {t(esDescartada ? "Descartada" : "Descartar")}
+    </button>
+  );
+  const botonComparar =
+    fotos.length > 1 ? (
+      <button aria-pressed={comparando} className="lb-boton" onClick={() => setComparando((abierto) => !abierto)} title="C" type="button">
+        <Columns2 aria-hidden="true" size={13} /> {t("Comparar tomas")}
+      </button>
+    ) : null;
+  const etiquetasVisuales = [actual.ambito ? t(actual.ambito) : null, etiquetaEpoca(actual) ? t(etiquetaEpoca(actual) as string) : null, actual.parque ? t(actual.parque) : null].filter((etiqueta): etiqueta is string => Boolean(etiqueta));
   const botonSoloFavoritas = (
     <button aria-pressed={soloFavoritas} className="lb-boton" disabled={!soloFavoritas && totalFavoritas === 0} onClick={alternarSoloFavoritas} type="button">
       <Star aria-hidden="true" size={13} fill="currentColor" /> {t("Solo favoritas")} ({totalFavoritas})
     </button>
   );
-  const flechas = (
+  const flechas = comparando ? null : (
     <>
       <button aria-label={t("Localización anterior")} className="lb-flecha lb-flecha-izquierda" disabled={indice === 0} onClick={() => avanzar(-1)} type="button">
         <ChevronLeft size={26} />
@@ -376,6 +478,9 @@ export default function Lookbook({
             {par(indice + 1)} / {par(lista.length)}
           </p>
           <div className="lb-acciones">
+            <button className="lb-boton" onClick={() => setResumenAbierto(true)} type="button">
+              <ClipboardList aria-hidden="true" size={13} /> {t("Resumen")}
+            </button>
             {botonSoloFavoritas}
             <button className="lb-boton" onClick={entrarSala} title="F" type="button">
               <Maximize2 aria-hidden="true" size={13} /> {t("Proyectar")}
@@ -413,7 +518,7 @@ export default function Lookbook({
           </article>
         ) : (
           // ---------- Doble página ----------
-          <article className="lb-pagina" data-espejo={indice % 2 === 1} data-id={actual.id} data-sentido={sentido} data-solo={secundarias.length === 0} key={actual.id}>
+          <article className="lb-pagina" data-descartada={esDescartada} data-espejo={indice % 2 === 1} data-id={actual.id} data-sentido={sentido} data-solo={secundarias.length === 0} key={actual.id}>
             <div className="lb-principal">
               {fotos.length > 0 ? (
                 <button aria-label={`${t("Ver fotografías de")} ${actual.nombre}`} onClick={() => ampliar(0)} type="button">
@@ -427,6 +532,11 @@ export default function Lookbook({
                   <Star aria-hidden="true" fill="currentColor" size={13} /> {t("Favorita")}
                 </span>
               )}
+              {esDescartada && (
+                <span className="lb-sello lb-sello-descartada">
+                  <Ban aria-hidden="true" size={13} /> {t("Descartada")}
+                </span>
+              )}
             </div>
 
             <div className="lb-texto">
@@ -434,13 +544,48 @@ export default function Lookbook({
               <h2>{actual.nombre}</h2>
               <p className="lb-zona">{zonaCompleta(actual)}</p>
               {luz && <p className="lb-luz">{luz}</p>}
+              {etiquetasVisuales.length > 0 && (
+                <ul aria-label={t("Etiquetas visuales")} className="lb-etiquetas">
+                  {etiquetasVisuales.map((etiqueta) => (
+                    <li key={etiqueta}>{etiqueta}</li>
+                  ))}
+                </ul>
+              )}
               {actual.nota && <p className="lb-nota">{actual.nota}</p>}
               <div className="lb-texto-acciones">
                 {botonFavorita}
+                {botonDescartar}
+                <button aria-expanded={comentando} className="lb-boton" onClick={() => setComentando((abierto) => !abierto)} type="button">
+                  <MessageSquare aria-hidden="true" size={13} /> {t("Comentar")}
+                  {(valoraciones.comentarios[actual.id] || valoraciones.etiquetas[actual.id]?.length) && <span aria-hidden="true" className="lb-punto" />}
+                </button>
+                {botonComparar}
                 <button aria-expanded={nivel === "tecnica"} className="lb-boton" onClick={() => setNivel(nivel === "tecnica" ? "notas" : "tecnica")} title="T" type="button">
                   {t("Ficha técnica")}
                 </button>
               </div>
+              {comentando && (
+                <div className="lb-comentario">
+                  <div aria-label={t("Reacciones rápidas")} className="lb-chips" role="group">
+                    {ETIQUETAS_RAPIDAS.map((etiqueta) => (
+                      <button aria-pressed={valoraciones.etiquetas[actual.id]?.includes(etiqueta) ?? false} key={etiqueta} onClick={() => guardarValoraciones(alternarEtiqueta(valoraciones, actual.id, etiqueta))} type="button">
+                        {t(etiqueta)}
+                      </button>
+                    ))}
+                  </div>
+                  <textarea
+                    aria-label={t("Comentario sobre esta localización")}
+                    maxLength={MAX_COMENTARIO}
+                    onChange={(evento) => guardarValoraciones(fijarComentario(valoraciones, actual.id, evento.target.value))}
+                    placeholder={t("Un comentario visual: qué te gusta, qué cambiarías…")}
+                    rows={3}
+                    value={valoraciones.comentarios[actual.id] ?? ""}
+                  />
+                  <p>
+                    {(valoraciones.comentarios[actual.id] ?? "").length}/{MAX_COMENTARIO} · {t("Solo se guarda en esta sesión de tu navegador. No incluyas datos personales ni económicos.")}
+                  </p>
+                </div>
+              )}
               {nivel === "tecnica" && <FichaTecnica l={actual} />}
             </div>
 
@@ -458,12 +603,15 @@ export default function Lookbook({
             )}
           </article>
         )}
+        {comparando && fotos.length > 1 && <ComparadorTomas fotos={fotos} key={actual.id} nombre={actual.nombre} onCerrar={() => setComparando(false)} pies={actual.pies} />}
         {flechas}
       </div>
 
       {sala ? (
         <div className="lb-mando">
           {botonFavorita}
+          {botonDescartar}
+          {botonComparar}
           <div aria-label={t("Información en pantalla")} className="lb-segmento" role="group">
             {NIVELES.map(([id, etiqueta]) => (
               <button aria-pressed={nivel === id} key={id} onClick={() => setNivel(id)} type="button">
@@ -489,12 +637,12 @@ export default function Lookbook({
           <button aria-expanded={tira} className="lb-boton" onClick={() => setTira((abierta) => !abierta)} type="button">
             <GalleryThumbnails aria-hidden="true" size={14} /> {t("Miniaturas")}
           </button>
-          <p className="lb-ayuda">{t("← → o Espacio para pasar · F proyectar · P preseleccionar · T ficha técnica · Esc salir")}</p>
+          <p className="lb-ayuda">{t("← → o Espacio para pasar · F proyectar · P preseleccionar · D descartar · C comparar tomas · T ficha técnica · Esc salir")}</p>
           {tira && (
             <ul aria-label={t("Miniaturas")} className="lb-tira" ref={tiraRef}>
               {lista.map((d, i) => (
                 <li key={d.id}>
-                  <button aria-current={d.id === actual.id} onClick={() => irA(i)} type="button">
+                  <button aria-current={d.id === actual.id} data-descartada={valoraciones.descartadas.includes(d.id)} onClick={() => irA(i)} type="button">
                     {d.fotos[0] ? <ImagenSegura alt="" draggable={false} loading="lazy" src={d.fotos[0]} /> : <span className="lb-tira-hueco" />}
                     <span>
                       {favoritas.includes(d.id) && <Star aria-label={t("Favorita")} fill="currentColor" size={10} />} {d.nombre}
@@ -505,6 +653,24 @@ export default function Lookbook({
             </ul>
           )}
         </footer>
+      )}
+
+      {resumenAbierto && (
+        <div aria-label={t("Resumen de la reunión")} aria-modal="true" className="lb-resumen" role="dialog">
+          <div>
+            <h3>{t("Resumen de la reunión")}</h3>
+            <pre>{textoResumen}</pre>
+            <p>{t("Se queda en tu navegador: nada de esto se envía a nadie.")}</p>
+            <div>
+              <button className="lb-boton" onClick={() => void copiarResumen()} type="button">
+                {copiado ? t("Copiado") : t("Copiar resumen")}
+              </button>
+              <button className="lb-boton" onClick={() => setResumenAbierto(false)} type="button">
+                {t("Cerrar")}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {visor !== null && fotos.length > 0 && <VisorFotos fotos={fotos} inicio={visor} onCerrar={() => setVisor(null)} pies={actual.pies} titulo={actual.nombre} />}
