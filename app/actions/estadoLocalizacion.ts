@@ -6,7 +6,7 @@ import { authOptions } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { puedeGestionarLocalizaciones } from "@/lib/roles";
 
-const ESTADOS_PERMITIDOS = ["PROPUESTA", "PENDIENTE", "APROBADA", "DESCARTADA"] as const;
+const ESTADOS_PERMITIDOS = ["PROPUESTA", "PENDIENTE", "APROBADA", "DESCARTADA", "CONTRATADA"] as const;
 type EstadoPermitido = (typeof ESTADOS_PERMITIDOS)[number];
 
 export async function actualizarEstadoLocalizacion(

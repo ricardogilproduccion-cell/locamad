@@ -34,6 +34,10 @@ import TarjetaNormativaMadrid from "./TarjetaNormativaMadrid";
 import FotosDesdeInternet, { usePegarImagen } from "./FotosDesdeInternet";
 import { verificarUrlImagen } from "@/lib/fotos-url";
 import { buscarDuplicados, type CandidataDuplicado } from "@/lib/duplicados";
+import SelectorLibre from "./SelectorLibre";
+import { ENTORNOS, ESTILOS_FICHA, GRUPOS_TIPOLOGIA, ORIENTACIONES_LUZ, TIPOLOGIAS, tipologiaDe, type Tipologia } from "@/lib/tipologias";
+import { ETIQUETA_SIN_UBICAR, TIPOLOGIA_POR_DEFECTO, TITULO_POR_DEFECTO, coordenadasOPorDefecto, estaSinUbicar } from "@/lib/ubicacion";
+import { orientacionDeTexto } from "@/lib/luz-solar";
 import {
   URL_VISOR_CATASTRO,
   direccionDesdeNominatim,
@@ -60,7 +64,7 @@ const MapaPuntoLocalizacion = dynamic(() => import("./MapaPuntoLocalizacion"), {
   loading: () => <div className="h-full min-h-48 animate-pulse bg-[#e7e9e3]" />,
 });
 
-export type EstadoInicial = "PROPUESTA" | "PENDIENTE" | "APROBADA" | "DESCARTADA";
+export type EstadoInicial = "PROPUESTA" | "PENDIENTE" | "APROBADA" | "DESCARTADA" | "CONTRATADA";
 
 export type CamposLocalizacion = Pick<
   Localizacion,
@@ -78,7 +82,10 @@ export type CamposLocalizacion = Pick<
   | "tomaAgua"
   | "esZbedepCentro"
   | "fotos"
->;
+> & {
+  /** Orientación o carácter de la luz ("Sur", "Patio interior / luz cenital"…). */
+  orientacionLuz?: string | null;
+};
 
 export interface ResultadoFormularioLocalizacion {
   datos: CamposLocalizacion;
@@ -95,39 +102,11 @@ const DISTRITOS_MADRID = [
   "San Blas-Canillejas", "Barajas",
 ];
 
-const ESTILOS = [
-  "Años 70-80 / Vintage", "Brutalismo", "Industrial", "Clásico / Histórico", "Contemporáneo",
-  "Modernista", "Minimalista", "Rústico", "Castizo / Madrid antiguo",
-];
-
 const ETIQUETA_CATEGORIA: Record<CategoriaFiscal, string> = {
   1: "1ª · Centro / ejes principales",
   2: "2ª · Resto M-30",
   3: "3ª · Exterior M-30",
 };
-
-interface Plantilla {
-  id: string;
-  etiqueta: string;
-  tipoEspacio: string;
-  ambito: AmbitoEspacio;
-  galibo: number | null;
-  potencia: number;
-  base: boolean;
-  agua: boolean;
-  accesoCarga: boolean;
-  estilos: string[];
-  color: string;
-}
-
-const PLANTILLAS: Plantilla[] = [
-  { id: "via", etiqueta: "Vía Pública / Calle", tipoEspacio: "Vía pública", ambito: "Exterior", galibo: null, potencia: 0, base: false, agua: false, accesoCarga: true, estilos: [], color: "#4b7a9b" },
-  { id: "nave", etiqueta: "Nave / Industrial", tipoEspacio: "Nave industrial", ambito: "Mixto", galibo: 4.5, potencia: 50, base: true, agua: true, accesoCarga: true, estilos: ["Industrial"], color: "#6b6f74" },
-  { id: "vivienda", etiqueta: "Vivienda / Piso", tipoEspacio: "Vivienda", ambito: "Interior", galibo: null, potencia: 15, base: false, agua: true, accesoCarga: false, estilos: [], color: "#a4724f" },
-  { id: "institucional", etiqueta: "Institucional / Brutalismo", tipoEspacio: "Edificio institucional", ambito: "Mixto", galibo: 4, potencia: 50, base: true, agua: true, accesoCarga: true, estilos: ["Brutalismo"], color: "#7b7466" },
-  { id: "comercio", etiqueta: "Comercio / Hostelería", tipoEspacio: "Local comercial", ambito: "Interior", galibo: null, potencia: 15, base: false, agua: true, accesoCarga: false, estilos: [], color: "#b0613f" },
-  { id: "finca", etiqueta: "Finca / Rústico", tipoEspacio: "Finca rústica", ambito: "Exterior", galibo: null, potencia: 0, base: true, agua: false, accesoCarga: true, estilos: ["Rústico"], color: "#5f7d4a" },
-];
 
 const GALIBOS: Array<{ etiqueta: string; valor: number | null }> = [
   { etiqueta: "Sin límite (Exterior)", valor: null },
@@ -156,28 +135,10 @@ interface Sugerencia {
   address: Record<string, string>;
 }
 
-function plantillaDeTipo(tipoEspacio: string) {
-  const tipo = tipoEspacio.toLocaleLowerCase("es");
-  return (
-    PLANTILLAS.find((plantilla) => plantilla.tipoEspacio.toLocaleLowerCase("es") === tipo) ??
-    PLANTILLAS.find((plantilla) =>
-      ({
-        via: /exterior|v[ií]a|plaza|calle|parque/,
-        nave: /nave|industrial|f[aá]brica|almac[eé]n/,
-        vivienda: /vivienda|piso|palacete|casa|[aá]tico/,
-        institucional: /institucional|hospital|comisar/,
-        comercio: /comercial|tienda|local|hostel|bar|restaurante/,
-        finca: /finca|r[uú]stic/,
-      })[plantilla.id]?.test(tipo),
-    ) ??
-    null
-  );
-}
-
 export function placeholderCategoria(tipoEspacio: string) {
-  const plantilla = plantillaDeTipo(tipoEspacio);
-  const color = plantilla?.color ?? "#5d6b5b";
-  const texto = (plantilla?.etiqueta ?? tipoEspacio ?? "Localización").replace(/[<>&"]/g, "");
+  const tipologia = tipologiaDe(tipoEspacio);
+  const color = tipologia?.color ?? "#5d6b5b";
+  const texto = (tipologia?.etiqueta ?? (tipoEspacio || "Localización")).replace(/[<>&"]/g, "");
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" viewBox="0 0 1200 800"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${color}"/><stop offset="1" stop-color="#1f2a22"/></linearGradient></defs><rect width="1200" height="800" fill="url(#g)"/><g fill="none" stroke="#ffffff" stroke-opacity="0.18" stroke-width="2">${Array.from({ length: 12 }, (_, i) => `<line x1="${i * 110}" y1="800" x2="${i * 110 + 400}" y2="0"/>`).join("")}</g><text x="80" y="640" font-family="Arial, Helvetica, sans-serif" font-size="30" letter-spacing="8" fill="#ffffff" fill-opacity="0.7">LOCAMAD · SIN FOTOGRAFÍA</text><text x="80" y="710" font-family="Arial, Helvetica, sans-serif" font-size="56" font-weight="700" fill="#ffffff">${texto}</text></svg>`;
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
@@ -257,12 +218,14 @@ export default function ModalFormularioLocalizacion({
   const [direccion, setDireccion] = useState(base?.direccion ?? "");
   const [municipio, setMunicipio] = useState(base?.municipio ?? "Madrid");
   const [distrito, setDistrito] = useState(base?.distritoBarrio ?? "");
+  // Una ficha guardada sin ubicación lleva un punto por defecto que no es el suyo: se abre sin coordenadas.
+  const sinUbicarInicial = estaSinUbicar(gestionInicial);
   const [coordenadas, setCoordenadas] = useState<CoordenadasPunto | null>(
-    base ? { latitud: base.latitud, longitud: base.longitud } : null,
+    base && !sinUbicarInicial ? { latitud: base.latitud, longitud: base.longitud } : null,
   );
   // ZBEDEP se deduce solo de la ubicación (coordenadas, distrito y dirección); el usuario puede fijarla a mano.
   const [zbedepManual, setZbedepManual] = useState<boolean | null>(() => {
-    if (!base) return null;
+    if (!base || sinUbicarInicial) return null;
     const automatica = evaluarNormativaMadrid(base.latitud, base.longitud, base.distritoBarrio ?? undefined, base.direccion).enZbedep;
     // En una edición, solo se conserva la marca guardada si el usuario la había corregido respecto a la detección.
     return base.esZbedepCentro !== automatica ? base.esZbedepCentro : null;
@@ -291,12 +254,16 @@ export default function ModalFormularioLocalizacion({
   const [nombre, setNombre] = useState(base?.nombre ?? "");
   const [proyectoId, setProyectoId] = useState(inicial?.proyectoId ?? proyectoPorDefecto ?? "");
   const [estado, setEstado] = useState<EstadoInicial>(
-    inicial?.estado === "APROBADA" || inicial?.estado === "PENDIENTE" ? inicial.estado : "PROPUESTA",
+    inicial?.estado === "APROBADA" || inicial?.estado === "PENDIENTE" || inicial?.estado === "DESCARTADA" || inicial?.estado === "CONTRATADA" ? inicial.estado : "PROPUESTA",
   );
   const [tipoEspacio, setTipoEspacio] = useState(base?.tipoEspacio ?? "");
   const [ambito, setAmbito] = useState<AmbitoEspacio | "">(gestionInicial.ambito ?? "");
   const [estilos, setEstilos] = useState<string[]>(separarEstilos(base?.estilo));
   const [epoca, setEpoca] = useState<NivelEpoca | "">(gestionInicial.epoca ?? "");
+  const [entorno, setEntorno] = useState(gestionInicial.entorno ?? "");
+  const [orientacionLuz, setOrientacionLuz] = useState(base?.orientacionLuz ?? "");
+  const [orientacionTocada, setOrientacionTocada] = useState(false);
+  const [estiloNuevo, setEstiloNuevo] = useState("");
 
   // --- Sección B
   const [galibo, setGalibo] = useState(numeroOVacio(base?.galiboCamionesM));
@@ -514,8 +481,8 @@ export default function ModalFormularioLocalizacion({
     [direccion, distrito, municipio, recalcularZona],
   );
 
-  const aplicarPlantilla = (plantilla: Plantilla) => {
-    setTipoEspacio(plantilla.tipoEspacio);
+  const aplicarPlantilla = (plantilla: Tipologia) => {
+    setTipoEspacio(plantilla.etiqueta);
     setAmbito(plantilla.ambito);
     setGalibo(numeroOVacio(plantilla.galibo));
     setPotencia(String(plantilla.potencia));
@@ -576,37 +543,48 @@ export default function ModalFormularioLocalizacion({
     [base?.id, catalogo, coordenadas, direccion, nombre],
   );
 
+  const elegirTipologia = (valor: string) => {
+    setTipoEspacio(valor);
+    // Elegir una tipología conocida rellena los valores habituales; un valor propio no toca nada.
+    const conocida = TIPOLOGIAS.find((tipologia) => tipologia.etiqueta === valor);
+    if (conocida) aplicarPlantilla(conocida);
+  };
+  const añadirEstilo = () => {
+    const nuevo = estiloNuevo.trim().slice(0, 60);
+    if (nuevo) setEstilos((actuales) => (actuales.includes(nuevo) ? actuales : [...actuales, nuevo]));
+    setEstiloNuevo("");
+  };
+
   const placeholder = useMemo(() => placeholderCategoria(tipoEspacio || "Localización"), [tipoEspacio]);
 
+  // Una ficha se puede guardar en cualquier momento: lo que falte se completa con valores por defecto y nada bloquea.
   const guardar = () => {
-    if (!nombre.trim()) return fallo("A", "Indica el nombre de la localización.");
-    if (!coordenadas) return fallo("A", "Busca la dirección o pega unas coordenadas para fijar la ubicación.");
-    if (!direccion.trim()) return fallo("A", "Indica la calle y el número.");
-    if (!tipoEspacio.trim()) return fallo("A", "Elige una plantilla o tipo de espacio.");
-
-    const potenciaNumero = potencia.trim() === "" ? null : Number(potencia);
-    const galiboNumero = galibo.trim() === "" ? null : Number(galibo);
-    if ((potenciaNumero !== null && (!Number.isFinite(potenciaNumero) || potenciaNumero < 0)) ||
-      (galiboNumero !== null && (!Number.isFinite(galiboNumero) || galiboNumero < 0))) {
-      return fallo("B", "La potencia y el gálibo deben ser números iguales o mayores que cero.");
-    }
+    const numero = (texto: string) => {
+      if (texto.trim() === "") return null;
+      const valor = Number(texto);
+      return Number.isFinite(valor) && valor >= 0 ? valor : null;
+    };
+    const ubicacion = coordenadasOPorDefecto(coordenadas?.latitud, coordenadas?.longitud);
+    const tipo = tipoEspacio.trim() || TIPOLOGIA_POR_DEFECTO;
+    const cardinal = orientacionTocada ? orientacionDeTexto(orientacionLuz) : null;
 
     onSave({
       datos: {
-        nombre: nombre.trim(),
-        tipoEspacio: tipoEspacio.trim(),
+        nombre: nombre.trim() || TITULO_POR_DEFECTO,
+        tipoEspacio: tipo,
         estilo: estilos.length > 0 ? estilos.join(", ") : null,
         direccion: direccion.trim(),
         municipio: municipio.trim() || "Madrid",
         distritoBarrio: distrito.trim() || null,
-        latitud: coordenadas.latitud,
-        longitud: coordenadas.longitud,
-        potenciaElectricaKw: potenciaNumero,
-        galiboCamionesM: galiboNumero,
+        latitud: ubicacion.latitud,
+        longitud: ubicacion.longitud,
+        orientacionLuz: orientacionLuz.trim() || null,
+        potenciaElectricaKw: numero(potencia),
+        galiboCamionesM: numero(galibo),
         espacioBaseProd: baseProduccion,
         tomaAgua: agua,
         esZbedepCentro: zbedep,
-        fotos: fotos.length > 0 ? fotos : [placeholder],
+        fotos: fotos.length > 0 ? fotos : [placeholderCategoria(tipo)],
       },
       gestion: {
         ...(ocultarPrivado ? {} : { contacto: "", telefono: "", tarifaRodaje: "", tarifaMontaje: "", horario: "", seguro: SEGUROS_RC[0], ...propiedad }),
@@ -616,6 +594,9 @@ export default function ModalFormularioLocalizacion({
         sonido,
         epoca,
         ambito,
+        entorno: entorno.trim(),
+        ubicacionPendiente: ubicacion.pendiente,
+        ...(cardinal ? { orientacionFachada: cardinal } : {}),
         accesoCarga,
         categoriaFiscal: categoria,
         estimado: false,
@@ -626,18 +607,13 @@ export default function ModalFormularioLocalizacion({
     });
   };
 
-  function fallo(seccion: "A" | "B" | "C", mensaje: string) {
-    setPestana(seccion);
-    setError(mensaje);
-  }
-
   const campo = "h-9 w-full border border-[#dfe3db] bg-white px-2.5 text-sm text-[#111111] outline-none focus:border-[#718a72]";
   const etiqueta = "block text-[10px] font-bold uppercase tracking-[0.08em] text-[#71806f]";
   const pildora = (activa: boolean) =>
     `border px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${
       activa ? "border-[#315d48] bg-[#315d48] text-white" : "border-[#dfe3db] bg-white text-[#596158] hover:border-[#9eac9d]"
     }`;
-  const plantillaActiva = plantillaDeTipo(tipoEspacio);
+  const plantillaActiva = TIPOLOGIAS.find((tipologia) => tipologia.etiqueta === tipoEspacio) ?? null;
 
   return (
     <div
@@ -774,9 +750,14 @@ export default function ModalFormularioLocalizacion({
                   <input className={`mt-1 ${campo}`} onChange={(event) => setMunicipio(event.target.value)} value={municipio} />
                 </label>
                 <div className="col-span-2 flex flex-wrap items-center gap-2 text-[11px] text-[#596158]">
-                  <span className="font-mono">
-                    {coordenadas ? `${coordenadas.latitud.toFixed(6)}, ${coordenadas.longitud.toFixed(6)}` : "Sin coordenadas"}
-                  </span>
+                  {coordenadas ? (
+                    <span className="font-mono">{`${coordenadas.latitud.toFixed(6)}, ${coordenadas.longitud.toFixed(6)}`}</span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 text-[#8a6410]" data-sin-ubicar>
+                      <MapPin aria-hidden="true" size={12} /> {t(ETIQUETA_SIN_UBICAR)}
+                      <span className="font-normal text-[#8C8A82]">· {t("Puedes guardar la ficha así y ubicarla después.")}</span>
+                    </span>
+                  )}
                   {coordenadas && (
                     <>
                       <a className="border border-[#dfe3db] bg-white px-2 py-1 font-semibold text-[#315d48] hover:bg-[#f5f6f3]" href={urlStreetView(coordenadas.latitud, coordenadas.longitud)} rel="noreferrer" target="_blank">
@@ -865,12 +846,12 @@ export default function ModalFormularioLocalizacion({
 
           {/* 2 · Plantillas */}
           <section className="border-b border-[#e3e6df] px-4 py-3 sm:px-6">
-            <p className={etiqueta}>Plantillas rápidas de scouting</p>
+            <p className={etiqueta}>{t("Plantillas rápidas de scouting")}</p>
             <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
-              {PLANTILLAS.map((plantilla) => (
+              {TIPOLOGIAS.filter((tipologia) => tipologia.rapida).map((plantilla) => (
                 <button
-                  className={`shrink-0 ${pildora(plantillaActiva?.id === plantilla.id)}`}
-                  key={plantilla.id}
+                  className={`shrink-0 ${pildora(plantillaActiva?.etiqueta === plantilla.etiqueta)}`}
+                  key={plantilla.etiqueta}
                   onClick={() => aplicarPlantilla(plantilla)}
                   type="button"
                 >
@@ -878,6 +859,7 @@ export default function ModalFormularioLocalizacion({
                 </button>
               ))}
             </div>
+            <p className="mt-1 text-[10px] text-[#8C8A82]">{t("Todas las tipologías están en «Identidad y estética».")}</p>
           </section>
 
           {/* 3 · Pestañas */}
@@ -909,7 +891,7 @@ export default function ModalFormularioLocalizacion({
                 <div className="space-y-3">
                   <label className={etiqueta}>
                     Nombre de la localización
-                    <input className={`mt-1 ${campo}`} maxLength={200} onChange={(event) => setNombre(event.target.value)} placeholder="Ej. Mercado de San Fernando" value={nombre} />
+                    <input className={`mt-1 ${campo}`} maxLength={200} onChange={(event) => setNombre(event.target.value)} placeholder={`Ej. Mercado de San Fernando · ${t("si lo dejas vacío: «Localización sin título»")}`} value={nombre} />
                   </label>
                   <label className={etiqueta}>
                     Proyecto asignado
@@ -925,33 +907,61 @@ export default function ModalFormularioLocalizacion({
                         ["PROPUESTA", "Propuesta"],
                         ["PENDIENTE", "En gestión"],
                         ["APROBADA", "Aprobada"],
+                        ["CONTRATADA", "Contratada"],
+                        ["DESCARTADA", "Descartada"],
                       ] as const).map(([id, texto]) => (
                         <button className={pildora(estado === id)} key={id} onClick={() => setEstado(id)} type="button">{texto}</button>
                       ))}
                     </div>
                   </div>
                   <div>
-                    <p className={etiqueta}>Tipo de espacio</p>
+                    <p className={etiqueta}>{t("Interior / exterior")}</p>
                     <div className="mt-1.5 flex flex-wrap gap-1.5">
                       {(["Interior", "Exterior", "Mixto"] as const).map((opcion) => (
                         <button className={pildora(ambito === opcion)} key={opcion} onClick={() => setAmbito(ambito === opcion ? "" : opcion)} type="button">{opcion}</button>
                       ))}
                     </div>
-                    <input
-                      aria-label="Categoría del espacio"
-                      className={`mt-2 ${campo}`}
-                      maxLength={120}
-                      onChange={(event) => setTipoEspacio(event.target.value)}
-                      placeholder="Categoría (rellenada por la plantilla)"
-                      value={tipoEspacio}
-                    />
+                  </div>
+                  <div>
+                    <p className={etiqueta}>{t("Tipología / categoría")}</p>
+                    <div className="mt-1.5">
+                      <SelectorLibre
+                        className={campo}
+                        etiqueta={t("Tipología / categoría")}
+                        grupos={GRUPOS_TIPOLOGIA.map((grupo) => ({ grupo, opciones: TIPOLOGIAS.filter((tipologia) => tipologia.grupo === grupo).map((tipologia) => tipologia.etiqueta) }))}
+                        onChange={elegirTipologia}
+                        vacio="Sin clasificar"
+                        valor={tipoEspacio}
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <p className={etiqueta}>{t("Entorno")}</p>
+                    <div className="mt-1.5">
+                      <SelectorLibre className={campo} etiqueta={t("Entorno")} grupos={ENTORNOS.map((e) => ({ grupo: e.grupo, opciones: e.opciones }))} onChange={setEntorno} valor={entorno} />
+                    </div>
+                  </div>
+                  <div>
+                    <p className={etiqueta}>{t("Orientación y luz")}</p>
+                    <div className="mt-1.5">
+                      <SelectorLibre
+                        className={campo}
+                        etiqueta={t("Orientación y luz")}
+                        grupos={ORIENTACIONES_LUZ.map((o) => ({ grupo: o.grupo, opciones: o.opciones }))}
+                        onChange={(valor) => {
+                          setOrientacionLuz(valor);
+                          setOrientacionTocada(true);
+                        }}
+                        valor={orientacionLuz}
+                      />
+                    </div>
                   </div>
                 </div>
                 <div className="space-y-4">
                   <div>
                     <p className={etiqueta}>Estilo / época</p>
                     <div className="mt-1.5 flex flex-wrap gap-1.5">
-                      {Array.from(new Set([...ESTILOS, ...estilos])).map((estilo) => (
+                      {Array.from(new Set([...ESTILOS_FICHA, ...estilos])).map((estilo) => (
                         <button
                           aria-pressed={estilos.includes(estilo)}
                           className={pildora(estilos.includes(estilo))}
@@ -966,6 +976,25 @@ export default function ModalFormularioLocalizacion({
                           {estilo}
                         </button>
                       ))}
+                    </div>
+                    <div className="mt-2 flex gap-1.5">
+                      <input
+                        aria-label={t("Añadir otro estilo o época")}
+                        className={campo}
+                        maxLength={60}
+                        onChange={(event) => setEstiloNuevo(event.target.value)}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") {
+                            event.preventDefault();
+                            añadirEstilo();
+                          }
+                        }}
+                        placeholder={t("Otro estilo o época…")}
+                        value={estiloNuevo}
+                      />
+                      <button className="h-9 shrink-0 border border-[#dfe3db] bg-white px-3 text-xs font-semibold text-[#315d48] hover:bg-[#f0f5ef] disabled:opacity-50" disabled={!estiloNuevo.trim()} onClick={añadirEstilo} type="button">
+                        {t("Añadir")}
+                      </button>
                     </div>
                   </div>
                   <Semaforo etiqueta="Ambientación de época" onChange={setEpoca} opciones={OPCIONES_EPOCA} valor={epoca} />

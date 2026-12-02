@@ -136,6 +136,7 @@ import {
 import ModalProyectoLocal from "./ModalProyectoLocal";
 import EstudioSolar, { type ConoSolar } from "./EstudioSolar";
 import EstudioFotografico from "./EstudioFotografico";
+import { ETIQUETA_SIN_UBICAR, coordenadasOPorDefecto, estaSinUbicar } from "@/lib/ubicacion";
 import { anotacionesPublicas, conAnotaciones, leerAnotaciones, migrarAnotaciones, podarAnotaciones, type Anotacion } from "@/lib/anotaciones";
 import PaletaComandos, { type AccionPaleta } from "./PaletaComandos";
 import RadarLuz, { type PuntoRadar } from "./RadarLuz";
@@ -428,7 +429,7 @@ const fusionarPorId = <T extends { id: string }>(actuales: T[], nuevos: T[]) => 
   return [...nuevos, ...actuales.filter((item) => !ids.has(item.id))];
 };
 
-const estadosEditables = ["PROPUESTA", "APROBADA", "PENDIENTE", "DESCARTADA"] as const;
+const estadosEditables = ["PROPUESTA", "APROBADA", "PENDIENTE", "CONTRATADA", "DESCARTADA"] as const;
 
 function colorEstadoLocalizacion(estado: string) {
   switch (estado) {
@@ -625,18 +626,6 @@ function ExploradorInterno({
         ),
     [asignacionesLocales, edicionesLocales, localizaciones, localizacionesEliminadas, localizacionesNuevas, proyectos, proyectosEliminados],
   );
-  const basesCercanas = useMemo(() => {
-    const mapa = new Map<string, { nombre: string; km: number } | null>();
-    for (const localizacion of localizacionesCatalogo) {
-      if (!localizacion.espacioBaseProd) mapa.set(localizacion.id, baseMasCercana(localizacion, localizacionesCatalogo));
-    }
-    return mapa;
-  }, [localizacionesCatalogo]);
-  const textoBaseCercana = (localizacion: Localizacion) => {
-    if (localizacion.espacioBaseProd) return null;
-    const base = basesCercanas.get(localizacion.id);
-    return base ? `Base más cercana: ${base.nombre} (~${formatearKm(base.km)})` : "Sin base de producción en el catálogo";
-  };
   const [busqueda, setBusqueda] = useState("");
   const [filtroProduccionActivo, setFiltroProduccionActivo] = useState<string | null>(null);
   const [zonaId, setZonaId] = useState<string>(ZONA_CAM.id);
@@ -669,6 +658,24 @@ function ExploradorInterno({
   const inputImportarRef = useRef<HTMLInputElement | null>(null);
   const [guardandoFormulario, setGuardandoFormulario] = useState(false);
   const [gestionLocal, setGestionLocal] = useState<Record<string, Partial<GestionLocalizacion>>>({});
+  // Las fichas guardadas sin coordenadas llevan un punto por defecto que no es suyo: no cuentan para el mapa, las
+  // distancias ni los duplicados (ver lib/ubicacion.ts).
+  const localizacionesUbicadas = useMemo(
+    () => localizacionesCatalogo.filter((localizacion) => !estaSinUbicar(gestionLocal[localizacion.id])),
+    [localizacionesCatalogo, gestionLocal],
+  );
+  const basesCercanas = useMemo(() => {
+    const mapa = new Map<string, { nombre: string; km: number } | null>();
+    for (const localizacion of localizacionesUbicadas) {
+      if (!localizacion.espacioBaseProd) mapa.set(localizacion.id, baseMasCercana(localizacion, localizacionesUbicadas));
+    }
+    return mapa;
+  }, [localizacionesUbicadas]);
+  const textoBaseCercana = (localizacion: Localizacion) => {
+    if (localizacion.espacioBaseProd || estaSinUbicar(gestionLocal[localizacion.id])) return null;
+    const base = basesCercanas.get(localizacion.id);
+    return base ? `Base más cercana: ${base.nombre} (~${formatearKm(base.km)})` : "Sin base de producción en el catálogo";
+  };
   // Dossier editorial: título y cliente de la portada, tema de la vista y formato (editorial apaisado o ficha técnica completa).
   const [tituloDossier, setTituloDossier] = useState("");
   const [clienteDossier, setClienteDossier] = useState("");
@@ -1822,8 +1829,9 @@ function ExploradorInterno({
         direccion: localizacion.direccion,
         distrito: localizacion.distritoBarrio ?? "",
         municipio: localizacion.municipio,
-        latitud: localizacion.latitud,
-        longitud: localizacion.longitud,
+        // Sin ubicar: sin coordenadas, para que la ruta no cuente traslados hasta un punto que no es suyo.
+        latitud: estaSinUbicar(gestionLocal[localizacion.id]) ? Number.NaN : localizacion.latitud,
+        longitud: estaSinUbicar(gestionLocal[localizacion.id]) ? Number.NaN : localizacion.longitud,
         tipoEspacio: localizacion.tipoEspacio,
         esZbedepCentro: localizacion.esZbedepCentro,
         aparcamientoSer: localizacion.aparcamientoSer,
@@ -1939,7 +1947,8 @@ function ExploradorInterno({
     () => localizacionesCatalogo.find((localizacion) => localizacion.id === localizacionActivaId),
     [localizacionesCatalogo, localizacionActivaId],
   );
-  const catastro = useReferenciaCatastral(localizacionActiva?.latitud, localizacionActiva?.longitud);
+  const fichaSinUbicar = estaSinUbicar(localizacionActiva ? gestionLocal[localizacionActiva.id] : undefined);
+  const catastro = useReferenciaCatastral(fichaSinUbicar ? undefined : localizacionActiva?.latitud, fichaSinUbicar ? undefined : localizacionActiva?.longitud);
 
   useEffect(() => {
     if (!localizacionActiva) return;
@@ -1994,7 +2003,7 @@ function ExploradorInterno({
 
   const elementosMapa = useMemo(() => {
     const elementos = filtradas
-      .filter((localizacion) => Number.isFinite(Number(localizacion.latitud)) && Number.isFinite(Number(localizacion.longitud)))
+      .filter((localizacion) => !estaSinUbicar(gestionLocal[localizacion.id]) && Number.isFinite(Number(localizacion.latitud)) && Number.isFinite(Number(localizacion.longitud)))
       .map((localizacion) => ({
       id: localizacion.id,
       nombre: localizacion.nombre,
@@ -2029,7 +2038,7 @@ function ExploradorInterno({
     }
 
     return elementos;
-  }, [filtradas, ocultarInterno, posicionGps, proyectoActivoId]);
+  }, [filtradas, gestionLocal, ocultarInterno, posicionGps, proyectoActivoId]);
 
   useEffect(() => {
     if (!localizacionEnfocadaId) return;
@@ -2252,9 +2261,9 @@ function ExploradorInterno({
       afeccionTrafico: null,
       notasPermisos: null,
       nivelRuidoDb: null,
-      orientacionLuz: null,
       esZbe: datos.esZbedepCentro,
       aparcamientoSer: "LIBRE",
+      orientacionLuz: datos.orientacionLuz ?? null,
       asignaciones: asignacion ? [asignacion] : [],
       valoracion: 0,
       estado,
@@ -2288,19 +2297,19 @@ function ExploradorInterno({
           nombre: fila.nombre.trim(),
           tipoEspacio,
           estilo: null,
-          direccion: fila.direccion.trim() || `${fila.latitud}, ${fila.longitud}`,
+          direccion: fila.direccion.trim() || (fila.latitud !== null && fila.longitud !== null ? `${fila.latitud}, ${fila.longitud}` : ""),
           municipio: fila.municipio.trim() || "Madrid",
           distritoBarrio: fila.distrito.trim() || null,
-          latitud: fila.latitud,
-          longitud: fila.longitud,
+          ...coordenadasOPorDefecto(fila.latitud, fila.longitud),
           potenciaElectricaKw: fila.potenciaKw,
           galiboCamionesM: fila.galiboM,
           espacioBaseProd: false,
           tomaAgua: false,
-          esZbedepCentro: detectarZbedep({ latitud: fila.latitud, longitud: fila.longitud, direccion: fila.direccion, distritoBarrio: fila.distrito, municipio: fila.municipio }),
+          esZbedepCentro: fila.latitud !== null && fila.longitud !== null && detectarZbedep({ latitud: fila.latitud, longitud: fila.longitud, direccion: fila.direccion, distritoBarrio: fila.distrito, municipio: fila.municipio }),
           fotos: [placeholderCategoria(tipoEspacio)],
         },
         {
+          ubicacionPendiente: fila.latitud === null || fila.longitud === null,
           ...(fila.contacto ? { contacto: fila.contacto } : {}),
           ...(fila.telefono ? { telefono: fila.telefono } : {}),
           ...(fila.email ? { email: fila.email } : {}),
@@ -2360,9 +2369,10 @@ function ExploradorInterno({
         return;
       }
 
+      const sinUbicarAlta = gestion.ubicacionPendiente === true;
       const duplicadosAlta = buscarDuplicados(
-        { nombre: datos.nombre, direccion: datos.direccion, latitud: datos.latitud, longitud: datos.longitud },
-        localizacionesCatalogo,
+        { nombre: datos.nombre, direccion: datos.direccion, latitud: sinUbicarAlta ? Number.NaN : datos.latitud, longitud: sinUbicarAlta ? Number.NaN : datos.longitud },
+        localizacionesUbicadas,
       );
       if (
         duplicadosAlta.length > 0 &&
@@ -2498,7 +2508,8 @@ function ExploradorInterno({
   };
 
   const datosComparador = (localizacion: Localizacion) => {
-    const punto = referencias[proyectoActivoId] ?? referencias.todos ?? baseMasCercana(localizacion, localizacionesCatalogo);
+    const sinUbicar = estaSinUbicar(gestionLocal[localizacion.id]);
+    const punto = sinUbicar ? null : (referencias[proyectoActivoId] ?? referencias.todos ?? baseMasCercana(localizacion, localizacionesUbicadas));
     return {
       orientacion: orientacionDe(localizacion),
       distancia: punto ? { ...trasladoUrbano(punto, localizacion), origen: punto.nombre } : null,
@@ -4215,13 +4226,15 @@ function ExploradorInterno({
                           <p className="mt-1.5 line-clamp-1 font-serif text-sm italic text-stone-600">
                             {localizacion.tipoEspacio}{localizacion.estilo ? ` · ${localizacion.estilo}` : ""}
                           </p>
-                          <p className="mt-3 font-mono text-[11px] leading-5 text-stone-500" title={localizacion.direccion}>
+                          <p className="mt-3 font-mono text-[11px] leading-5 text-stone-500" title={localizacion.direccion || t("Dirección pendiente")}>
                             {[
                               localizacion.distritoBarrio || localizacion.municipio,
                               localizacion.municipio || "Madrid",
-                              Number.isFinite(localizacion.latitud) && Number.isFinite(localizacion.longitud)
-                                ? `${localizacion.latitud.toFixed(4)}, ${localizacion.longitud.toFixed(4)}`
-                                : null,
+                              estaSinUbicar(gestionLocal[localizacion.id])
+                                ? t(ETIQUETA_SIN_UBICAR)
+                                : Number.isFinite(localizacion.latitud) && Number.isFinite(localizacion.longitud)
+                                  ? `${localizacion.latitud.toFixed(4)}, ${localizacion.longitud.toFixed(4)}`
+                                  : null,
                             ]
                               .filter(Boolean)
                               .join(" · ")}
@@ -4508,7 +4521,7 @@ function ExploradorInterno({
                 className="group/dir mt-3 flex max-w-full items-center gap-1.5 text-left font-serif text-[15px] italic leading-6 text-stone-600 transition-colors hover:text-[#111111]"
                 onClick={async () => {
                   try {
-                    await navigator.clipboard.writeText(`${localizacionActiva.direccion}, ${localizacionActiva.distritoBarrio || localizacionActiva.municipio}`);
+                    await navigator.clipboard.writeText([localizacionActiva.direccion, localizacionActiva.distritoBarrio || localizacionActiva.municipio].filter(Boolean).join(", "));
                     setNotificacion("Dirección copiada.");
                   } catch {
                     setNotificacion("No se pudo copiar la dirección.");
@@ -4518,16 +4531,24 @@ function ExploradorInterno({
                 type="button"
               >
                 <span className="truncate">
-                  {localizacionActiva.direccion}, {localizacionActiva.distritoBarrio || localizacionActiva.municipio}
+                  {[localizacionActiva.direccion || t("Dirección pendiente"), localizacionActiva.distritoBarrio || localizacionActiva.municipio].filter(Boolean).join(", ")}
                 </span>
                 <ClipboardCopy className="shrink-0 opacity-50 transition-opacity group-hover/dir:opacity-100" size={12} />
               </button>
-              {Number.isFinite(localizacionActiva.latitud) && Number.isFinite(localizacionActiva.longitud) && (
-                <p className="mt-1 font-mono text-[11px] text-stone-500">
-                  {localizacionActiva.latitud.toFixed(5)}, {localizacionActiva.longitud.toFixed(5)}
+              {fichaSinUbicar ? (
+                <p className="mt-1 flex items-center gap-1.5 text-[11px] font-semibold text-[#8a6410]" data-sin-ubicar>
+                  <MapPin aria-hidden="true" size={12} /> {t(ETIQUETA_SIN_UBICAR)}
+                  {puedeGestionar && <span className="font-normal text-stone-500">· {t("Edita la ficha para ubicarla.")}</span>}
                 </p>
+              ) : (
+                Number.isFinite(localizacionActiva.latitud) &&
+                Number.isFinite(localizacionActiva.longitud) && (
+                  <p className="mt-1 font-mono text-[11px] text-stone-500">
+                    {localizacionActiva.latitud.toFixed(5)}, {localizacionActiva.longitud.toFixed(5)}
+                  </p>
+                )
               )}
-              {Number.isFinite(localizacionActiva.latitud) && Number.isFinite(localizacionActiva.longitud) && (
+              {!fichaSinUbicar && Number.isFinite(localizacionActiva.latitud) && Number.isFinite(localizacionActiva.longitud) && (
                 <AccesosCampo lugar={localizacionActiva} onCopiado={setNotificacion} parcela={catastro.parcela} />
               )}
 
@@ -4683,7 +4704,7 @@ function ExploradorInterno({
                       : undefined
                   }
                   onOrientacion={puedeGestionar ? (orientacionFachada) => actualizarGestion(localizacionActiva.id, { orientacionFachada }) : undefined}
-                  onVerEnMapa={(azimut, elevacion, hora) => verSolEnMapa({ id: localizacionActiva.id, azimut, elevacion, hora })}
+                  onVerEnMapa={fichaSinUbicar ? undefined : (azimut, elevacion, hora) => verSolEnMapa({ id: localizacionActiva.id, azimut, elevacion, hora })}
                   orientacion={orientacionDe(localizacionActiva).id}
                 />
 
@@ -4693,38 +4714,40 @@ function ExploradorInterno({
                     <Detail icon={<Sun size={14} />} label={t("Orientación solar")} value={localizacionActiva.orientacionLuz} />
                     <Detail icon={<Volume2 size={14} />} label={t("Nivel de ruido")} value={localizacionActiva.nivelRuidoDb != null ? `${localizacionActiva.nivelRuidoDb} dB` : null} />
                   </dl>
-                  <div className="locamad-no-print mt-3 flex flex-wrap gap-2">
-                    <a
-                      className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#D6D3D1]/70 bg-white px-3 text-[11px] font-semibold text-[#14362B] hover:bg-[#f5f6f3]"
-                      href={`https://www.sunsurveyor.com/?latitude=${localizacionActiva.latitud}&longitude=${localizacionActiva.longitud}`}
-                      rel="noreferrer"
-                      target="_blank"
-                    >
-                      <ExternalLink size={12} /> Sun Surveyor
-                    </a>
-                    <a
-                      className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#D6D3D1]/70 bg-white px-3 text-[11px] font-semibold text-[#14362B] hover:bg-[#f5f6f3]"
-                      href={`https://app.photoephemeris.com/?ll=${localizacionActiva.latitud},${localizacionActiva.longitud}`}
-                      rel="noreferrer"
-                      target="_blank"
-                    >
-                      <ExternalLink size={12} /> Calcular luz solar
-                    </a>
-                    <a
-                      className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#D6D3D1]/70 bg-white px-3 text-[11px] font-semibold text-[#14362B] hover:bg-[#f5f6f3]"
-                      href={`https://www.google.com/maps/@?api=1&map_action=map&center=${localizacionActiva.latitud},${localizacionActiva.longitud}&zoom=19&basemap=satellite&tilt=45`}
-                      rel="noreferrer"
-                      target="_blank"
-                    >
-                      <ExternalLink size={12} /> Google Maps 3D
-                    </a>
-                    <EnlacesMapa
-                      claseCatastro="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#D6D3D1]/70 bg-white px-3 text-[11px] font-semibold text-[#747b72] hover:bg-[#f5f6f3]"
-                      claseEnlace="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#D6D3D1]/70 bg-white px-3 text-[11px] font-semibold text-[#14362B] hover:bg-[#f5f6f3]"
-                      lugar={localizacionActiva}
-                      onCatastro={() => setNotificacion("Coordenadas copiadas: pégalas en el buscador del visor del Catastro.")}
-                    />
-                  </div>
+                  {!fichaSinUbicar && (
+                    <div className="locamad-no-print mt-3 flex flex-wrap gap-2">
+                      <a
+                        className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#D6D3D1]/70 bg-white px-3 text-[11px] font-semibold text-[#14362B] hover:bg-[#f5f6f3]"
+                        href={`https://www.sunsurveyor.com/?latitude=${localizacionActiva.latitud}&longitude=${localizacionActiva.longitud}`}
+                        rel="noreferrer"
+                        target="_blank"
+                      >
+                        <ExternalLink size={12} /> Sun Surveyor
+                      </a>
+                      <a
+                        className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#D6D3D1]/70 bg-white px-3 text-[11px] font-semibold text-[#14362B] hover:bg-[#f5f6f3]"
+                        href={`https://app.photoephemeris.com/?ll=${localizacionActiva.latitud},${localizacionActiva.longitud}`}
+                        rel="noreferrer"
+                        target="_blank"
+                      >
+                        <ExternalLink size={12} /> Calcular luz solar
+                      </a>
+                      <a
+                        className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#D6D3D1]/70 bg-white px-3 text-[11px] font-semibold text-[#14362B] hover:bg-[#f5f6f3]"
+                        href={`https://www.google.com/maps/@?api=1&map_action=map&center=${localizacionActiva.latitud},${localizacionActiva.longitud}&zoom=19&basemap=satellite&tilt=45`}
+                        rel="noreferrer"
+                        target="_blank"
+                      >
+                        <ExternalLink size={12} /> Google Maps 3D
+                      </a>
+                      <EnlacesMapa
+                        claseCatastro="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#D6D3D1]/70 bg-white px-3 text-[11px] font-semibold text-[#747b72] hover:bg-[#f5f6f3]"
+                        claseEnlace="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#D6D3D1]/70 bg-white px-3 text-[11px] font-semibold text-[#14362B] hover:bg-[#f5f6f3]"
+                        lugar={localizacionActiva}
+                        onCatastro={() => setNotificacion("Coordenadas copiadas: pégalas en el buscador del visor del Catastro.")}
+                      />
+                    </div>
+                  )}
                 </section>
 
                 <section className="border-t border-[#D6D3D1]/50 pt-5">
@@ -4812,7 +4835,7 @@ function ExploradorInterno({
                     {!ocultarInterno && <Detail label={t("Titularidad")} value={localizacionActiva.titularidad} />}
                     <Detail label={t("Municipio")} value={localizacionActiva.municipio} />
                     <Detail label={t("Distrito / barrio")} value={localizacionActiva.distritoBarrio} />
-                    <Detail label={t("Coordenadas")} value={`${localizacionActiva.latitud.toFixed(5)}, ${localizacionActiva.longitud.toFixed(5)}`} />
+                    <Detail label={t("Coordenadas")} value={fichaSinUbicar ? t(ETIQUETA_SIN_UBICAR) : `${localizacionActiva.latitud.toFixed(5)}, ${localizacionActiva.longitud.toFixed(5)}`} />
                     <Detail label={t("Valoración")} value={`${localizacionActiva.valoracion} / 5`} />
                   </dl>
                 </section>
@@ -4950,6 +4973,7 @@ function ExploradorInterno({
                               ? { origen: "catalogo", punto: cercana }
                               : null
                         }
+                        sinUbicar={fichaSinUbicar}
                         soloLectura={ocultarInterno}
                         tieneBase={localizacionActiva.espacioBaseProd}
                       />
@@ -4958,7 +4982,11 @@ function ExploradorInterno({
                 </section>
 
                 <section className="border-t border-[#D6D3D1]/50 pt-5">
-                  <TarjetaNormativaMadrid evaluacion={evaluarLocalizacion(localizacionActiva)} />
+                  {fichaSinUbicar ? (
+                    <p className="text-[11px] text-[#6B6962]">{t("Ubica la ficha para evaluar la normativa de zona (ZBEDEP, SER, parques).")}</p>
+                  ) : (
+                    <TarjetaNormativaMadrid evaluacion={evaluarLocalizacion(localizacionActiva)} />
+                  )}
                 </section>
 
                 <section className="border-t border-[#D6D3D1]/50 pt-5">
@@ -5344,7 +5372,7 @@ function ExploradorInterno({
           ocultarPrivado={vistaCliente}
           onSave={(resultado) => void guardarFormulario(resultado)}
           proyectoPorDefecto={proyectoActivoId === "todos" ? null : proyectoActivoId}
-          catalogo={localizacionesCatalogo}
+          catalogo={localizacionesUbicadas}
           proyectos={proyectos}
         />
       )}
@@ -5579,7 +5607,7 @@ function ExploradorInterno({
 
       {importandoListado && puedeGestionar && proyectoActivoId !== "todos" && (
         <ImportarListado
-          catalogo={localizacionesCatalogo}
+          catalogo={localizacionesUbicadas}
           onCerrar={() => setImportandoListado(false)}
           onImportar={importarFilas}
           proyecto={proyectos.find((proyecto) => proyecto.id === proyectoActivoId)?.nombre ?? ""}
@@ -6388,7 +6416,7 @@ function DossierScouting({
               </span>
             </div>
             <p className="locamad-dossier-address">
-              {localizacion.direccion}
+              {localizacion.direccion || t("Dirección pendiente")}
               {localizacion.distritoBarrio ? `, ${localizacion.distritoBarrio}` : ""} · {localizacion.municipio}
             </p>
             <p className="locamad-dossier-type">
@@ -6429,7 +6457,7 @@ function DossierScouting({
             <dl className="locamad-dossier-grid">
               <div><dt>{t("Municipio")}</dt><dd>{localizacion.municipio}</dd></div>
               <div><dt>{t("Distrito / barrio")}</dt><dd>{localizacion.distritoBarrio || t("No especificado")}</dd></div>
-              <div><dt>{t("Coordenadas")}</dt><dd>{localizacion.latitud.toFixed(5)}, {localizacion.longitud.toFixed(5)}</dd></div>
+              <div><dt>{t("Coordenadas")}</dt><dd>{gestion[localizacion.id]?.ubicacionPendiente ? t(ETIQUETA_SIN_UBICAR) : `${localizacion.latitud.toFixed(5)}, ${localizacion.longitud.toFixed(5)}`}</dd></div>
               <div><dt>{t("Potencia eléctrica")}</dt><dd>{localizacion.potenciaElectricaKw != null ? `${localizacion.potenciaElectricaKw} kW` : t("No especificada")}</dd></div>
               <div><dt>{t("Gálibo de camiones")}</dt><dd>{localizacion.galiboCamionesM != null ? `${localizacion.galiboCamionesM} m` : t("No especificado")}</dd></div>
               <div><dt>{t("Grupo electrógeno")}</dt><dd>{t("Acceso por verificar en visita")}</dd></div>

@@ -8,10 +8,8 @@ import { buscarDuplicados, type CandidataDuplicado } from "@/lib/duplicados";
 import { puntoDesdeDireccion } from "@/lib/geocodificacion";
 import { CAMPOS_ASIGNABLES, MAX_IMPORTACION, PLANTILLA_IMPORTACION, analizarColumnas, interpretarListado, type Asignacion, type Campo, type Columnas, type FilaImportada, type Listado } from "@/lib/importacion";
 
-export interface FilaLista extends FilaImportada {
-  latitud: number;
-  longitud: number;
-}
+/** Una fila lista para importar: sin coordenadas se guarda «pendiente de ubicar». */
+export type FilaLista = FilaImportada;
 
 type Situacion = "pendiente" | "buscando" | "localizada" | "coordenadas" | "no-encontrada" | "editada" | "error";
 
@@ -27,7 +25,7 @@ interface FilaPrevia {
 // Nominatim admite como máximo una petición por segundo.
 const PAUSA_MS = 1100;
 
-const tieneCoordenadas = (f: FilaImportada): f is FilaLista => f.latitud !== null && f.longitud !== null;
+const tieneCoordenadas = (f: FilaImportada): f is FilaImportada & { latitud: number; longitud: number } => f.latitud !== null && f.longitud !== null;
 
 const campo = "h-8 w-full min-w-0 rounded-md border border-[#D6D3D1]/70 bg-white px-2 text-xs text-[#111111] outline-none focus:border-[#14362B]";
 const secundario = "flex h-9 items-center gap-1.5 rounded-full border border-[#14362B]/25 bg-white px-3.5 text-xs font-semibold text-[#14362B] hover:bg-[#F4F1EA] disabled:opacity-40";
@@ -96,7 +94,7 @@ export default function ImportarListado({
         puntoDesdeDireccion(direccion, municipio, peticion.signal)
           .then((punto) => {
             if (control.signal.aborted) return;
-            if (!punto) return anotar({ situacion: "no-encontrada", incluir: false });
+            if (!punto) return anotar({ situacion: "no-encontrada" });
             setFilas((actuales) =>
               actuales.map((f) => {
                 if (f.clave !== claveSiguiente) return f;
@@ -113,7 +111,7 @@ export default function ImportarListado({
             );
           })
           .catch(() => {
-            if (!control.signal.aborted) anotar({ situacion: "error", incluir: false });
+            if (!control.signal.aborted) anotar({ situacion: "error" });
           });
       },
       Math.max(0, ultimaConsulta.current + PAUSA_MS - Date.now()),
@@ -153,7 +151,7 @@ export default function ImportarListado({
           datos: { ...completos, nombre: completos.nombre || completos.direccion },
           situacion: conPunto ? "coordenadas" : sinDireccion ? "no-encontrada" : "pendiente",
           hallada: "",
-          incluir: conPunto ? !repetida : !sinDireccion,
+          incluir: !repetida,
         };
       }),
     );
@@ -179,7 +177,7 @@ export default function ImportarListado({
         const datos = { ...f.datos, ...cambios };
         const buscada = f.situacion === "localizada" || f.situacion === "editada" || f.situacion === "no-encontrada" || f.situacion === "error";
         if (cambios.direccion === undefined || !buscada) return { ...f, datos };
-        return { ...f, datos: { ...datos, latitud: null, longitud: null, distrito: "" }, situacion: "editada", hallada: "", incluir: false };
+        return { ...f, datos: { ...datos, latitud: null, longitud: null, distrito: "" }, situacion: "editada", hallada: "" };
       }),
     );
   const volverABuscar = (clave: number) =>
@@ -187,7 +185,8 @@ export default function ImportarListado({
       actuales.map((f) => (f.clave === clave ? { ...f, situacion: "pendiente", incluir: true, hallada: "", datos: { ...f.datos, latitud: null, longitud: null, distrito: "" } } : f)),
     );
 
-  const listas = filas.filter((f) => f.incluir && tieneCoordenadas(f.datos) && f.datos.nombre.trim()).map((f) => f.datos as FilaLista);
+  const listas = filas.filter((f) => f.incluir && (f.datos.nombre.trim() || f.datos.direccion.trim())).map((f) => f.datos);
+  const sinUbicar = listas.filter((f) => !tieneCoordenadas(f)).length;
   const pendientes = filas.filter((f) => f.situacion === "pendiente" || f.situacion === "buscando").length;
 
   const guardar = async () => {
@@ -211,9 +210,9 @@ export default function ImportarListado({
     buscando: "Buscando…",
     localizada: "Localizada",
     coordenadas: "Con coordenadas",
-    "no-encontrada": "No encontrada: corrige la dirección",
-    editada: "Dirección cambiada: pulsa Buscar",
-    error: "El mapa no responde: reintenta",
+    "no-encontrada": "No encontrada: se importará pendiente de ubicar",
+    editada: "Dirección cambiada: pulsa Buscar o se importará pendiente de ubicar",
+    error: "El mapa no responde: reintenta o se importará pendiente de ubicar",
   };
 
   return createPortal(
@@ -299,7 +298,7 @@ export default function ImportarListado({
           ) : (
             <>
               <p className="text-xs text-[#6B6962]" role="status">
-                {filas.length} filas · {listas.length} listas para importar
+                {filas.length} filas · {listas.length} listas para importar{sinUbicar > 0 && ` (${sinUbicar} pendientes de ubicar)`}
                 {pendientes > 0 && ` · buscando ${pendientes}…`}
                 {listado.sobrantes > 0 && ` · ${listado.sobrantes} fuera del máximo de ${MAX_IMPORTACION}`}
               </p>
@@ -326,9 +325,9 @@ export default function ImportarListado({
                       <div className="flex gap-2.5">
                         <input
                           aria-label={`Importar ${datos.nombre}`}
-                          checked={fila.incluir && punto !== null}
+                          checked={fila.incluir}
                           className="mt-2 size-4 shrink-0 accent-[#14362B]"
-                          disabled={punto === null || guardando}
+                          disabled={guardando}
                           onChange={(evento) => setFilas((actuales) => actuales.map((f) => (f.clave === fila.clave ? { ...f, incluir: evento.target.checked } : f)))}
                           type="checkbox"
                         />

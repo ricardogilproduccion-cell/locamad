@@ -287,14 +287,20 @@ export default function DossierEditorial({ localizaciones, gestion, notasJefatur
                   <p className="dsr-direccion">{localizacion.direccion || sinValor}</p>
                   <p className="dsr-direccion">
                     {t("Distrito")}: {localizacion.distritoBarrio || sinValor} · {t("Municipio")}: {localizacion.municipio || sinValor}
-                    {" · GPS "}
-                    <a href={mapsCoordenadas} rel="noreferrer" target="_blank">
-                      {localizacion.latitud.toFixed(5)}, {localizacion.longitud.toFixed(5)} ↗
-                    </a>
-                    {" · "}
-                    <a href={urlStreetView(localizacion.latitud, localizacion.longitud)} rel="noreferrer" target="_blank">
-                      Street View ↗
-                    </a>
+                    {g?.ubicacionPendiente ? (
+                      <> · {t("Pendiente de ubicar en el mapa")}</>
+                    ) : (
+                      <>
+                        {" · GPS "}
+                        <a href={mapsCoordenadas} rel="noreferrer" target="_blank">
+                          {localizacion.latitud.toFixed(5)}, {localizacion.longitud.toFixed(5)} ↗
+                        </a>
+                        {" · "}
+                        <a href={urlStreetView(localizacion.latitud, localizacion.longitud)} rel="noreferrer" target="_blank">
+                          Street View ↗
+                        </a>
+                      </>
+                    )}
                   </p>
                 </div>
                 <span className="dsr-estados">

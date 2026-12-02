@@ -3,6 +3,9 @@ export const opcionesEstacionamiento = [
   "Zona SER Azul",
   "Sin estacionamiento regulado",
   "Carga/Descarga",
+  "Garaje o aparcamiento propio",
+  "Explanada o solar",
+  "Aparcamiento prohibido",
 ] as const;
 
 export const opcionesAfeccionTrafico = [
@@ -10,6 +13,9 @@ export const opcionesAfeccionTrafico = [
   "Paso intermitente",
   "Corte puntual",
   "Corte total",
+  "Corte de acera",
+  "Cierre de calle con desvío",
+  "Control de paso con agentes",
 ] as const;
 
 export interface DesgloseVehiculos {

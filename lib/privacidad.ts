@@ -62,7 +62,7 @@ const direccion = (valor: unknown) => (typeof valor === "string" && esDireccionD
 const GESTION_VISIBLE = [
   "sonido", "epoca", "ambito", "accesoCarga", "categoriaFiscal", "estimado", "verificacion", "checklist", "orientacionFachada",
   "horaLuz", "planta", "jornadasRodaje", "jornadasMontaje", "corteTotal", "parquePatrimonio", "departamentos", "camionesOk",
-  "corrienteDisponible", "silencioControlable",
+  "corrienteDisponible", "silencioControlable", "entorno", "ubicacionPendiente",
 ] as const;
 const GESTION_TEXTO = ["notaArte", "cargaDescarga", "vehiculosTecnicos", "parkingBase", "horario"] as const;
 const FICHA_VISIBLE = [

@@ -8,6 +8,9 @@ import { evaluarNormativaMadrid } from "@/lib/madridNormativa";
 import { subirFotoDataUrl, supabaseConfigurado } from "@/lib/supabase";
 import TarjetaNormativaMadrid from "./TarjetaNormativaMadrid";
 import { categoriaFiscalPorDistrito } from "@/lib/tasas-madrid";
+import SelectorLibre from "./SelectorLibre";
+import { GRUPOS_TIPOLOGIA, TIPOLOGIAS } from "@/lib/tipologias";
+import { ETIQUETA_SIN_UBICAR, TIPOLOGIA_POR_DEFECTO, TITULO_POR_DEFECTO, coordenadasOPorDefecto } from "@/lib/ubicacion";
 import { comprimirImagen, placeholderCategoria, type EstadoInicial, type ResultadoFormularioLocalizacion } from "./ModalFormularioLocalizacion";
 import type { CoordenadasPunto } from "./MapaPuntoLocalizacion";
 import { useIdioma } from "./IdiomaContexto";
@@ -46,11 +49,11 @@ const constructorDictado = () => {
   return ventana.SpeechRecognition ?? ventana.webkitSpeechRecognition ?? null;
 };
 
-const TIPOS = ["Exterior / vía pública", "Vivienda", "Local comercial", "Nave industrial", "Edificio institucional", "Azotea", "Parque / jardín"] as const;
 const ESTADOS: ReadonlyArray<readonly [EstadoInicial, string]> = [
   ["PROPUESTA", "Propuesta"],
   ["PENDIENTE", "En gestión"],
   ["APROBADA", "Aprobada"],
+  ["CONTRATADA", "Contratada"],
   ["DESCARTADA", "Descartada"],
 ];
 const MAX_FOTOS = 3;
@@ -87,7 +90,7 @@ export default function CapturaRapida({ proyectoId, proyectos, guardando, onCerr
   const [municipio, setMunicipio] = useState("Madrid");
   const [titulo, setTitulo] = useState("");
   const [tituloEscrito, setTituloEscrito] = useState(false);
-  const [tipo, setTipo] = useState<(typeof TIPOS)[number]>(TIPOS[0]);
+  const [tipo, setTipo] = useState("Vía pública");
   const [estado, setEstado] = useState<EstadoInicial>("PROPUESTA");
   const [proyecto, setProyecto] = useState(proyectoId ?? "");
   const [notas, setNotas] = useState("");
@@ -230,20 +233,23 @@ export default function CapturaRapida({ proyectoId, proyectos, guardando, onCerr
   const normativa = useMemo(() => (punto ? evaluarNormativaMadrid(punto.latitud, punto.longitud, distrito, direccion) : null), [punto, direccion, distrito]);
 
   const subiendo = fotos.some((foto) => foto.estado === "subiendo");
-  const listo = punto !== null && !guardando && !subiendo;
+  // Sin GPS ni pin también se guarda: queda «pendiente de ubicar» y se coloca después.
+  const listo = !guardando && !subiendo;
 
   const guardar = () => {
-    if (!listo || !punto) return;
+    if (!listo) return;
     dictadoRef.current?.stop();
-    const { latitud, longitud } = punto;
-    const direccionFinal = direccion.trim() || `${latitud.toFixed(5)}, ${longitud.toFixed(5)}`;
+    const ubicacion = coordenadasOPorDefecto(punto?.latitud, punto?.longitud);
+    const { latitud, longitud } = ubicacion;
+    const direccionFinal = direccion.trim() || (ubicacion.pendiente ? "" : `${latitud.toFixed(5)}, ${longitud.toFixed(5)}`);
     const distritoFinal = distrito.trim();
     const enMadrid = municipio.trim() === "" || municipio.trim().toLocaleLowerCase("es") === "madrid";
-    const esZbedepCentro = enMadrid && evaluarNormativaMadrid(latitud, longitud, distritoFinal, direccionFinal).enZbedep;
+    const esZbedepCentro = !ubicacion.pendiente && enMadrid && evaluarNormativaMadrid(latitud, longitud, distritoFinal, direccionFinal).enZbedep;
+    const nombreAuto = direccionFinal ? `${t("Visita")} · ${direccionFinal.split(",")[0]}` : TITULO_POR_DEFECTO;
     onGuardar({
       datos: {
-        nombre: titulo.trim() || `${t("Visita")} · ${direccionFinal.split(",")[0]}`,
-        tipoEspacio: tipo,
+        nombre: titulo.trim() || nombreAuto,
+        tipoEspacio: tipo.trim() || TIPOLOGIA_POR_DEFECTO,
         estilo: null,
         direccion: direccionFinal,
         municipio: municipio.trim() || "Madrid",
@@ -261,6 +267,7 @@ export default function CapturaRapida({ proyectoId, proyectos, guardando, onCerr
       gestion: {
         verificacion: "visitado",
         estimado: false,
+        ubicacionPendiente: ubicacion.pendiente,
         categoriaFiscal: categoriaFiscalPorDistrito({ distritoBarrio: distritoFinal, esZbedepCentro }),
       },
       estado,
@@ -388,7 +395,7 @@ export default function CapturaRapida({ proyectoId, proyectos, guardando, onCerr
               <MapaPuntoLocalizacion className="absolute inset-0" coordenadas={punto} onChange={(nuevo) => fijarPunto(nuevo, null)} />
             </div>
             <p className="font-mono text-[11px] text-[#6B6962]">
-              {punto ? `${punto.latitud.toFixed(5)}, ${punto.longitud.toFixed(5)}${precision !== null ? ` · ±${Math.round(precision)} m` : ""}` : t("Sin posición: usa el GPS o toca el mapa.")}
+              {punto ? `${punto.latitud.toFixed(5)}, ${punto.longitud.toFixed(5)}${precision !== null ? ` · ±${Math.round(precision)} m` : ""}` : `${t(ETIQUETA_SIN_UBICAR)} · ${t("usa el GPS o toca el mapa, o guarda sin ubicar.")}`}
             </p>
             <label className={etiqueta}>
               {t("Dirección")} {resolviendo && <LoaderCircle className="ml-1 inline animate-spin" size={11} />}
@@ -431,12 +438,15 @@ export default function CapturaRapida({ proyectoId, proyectos, guardando, onCerr
             </label>
             <div>
               <p className={etiqueta}>{t("Categoría")}</p>
-              <div className="mt-1.5 flex flex-wrap gap-1.5">
-                {TIPOS.map((opcion) => (
-                  <button aria-pressed={tipo === opcion} className={pildora(tipo === opcion)} key={opcion} onClick={() => setTipo(opcion)} type="button">
-                    {t(opcion)}
-                  </button>
-                ))}
+              <div className="mt-1.5">
+                <SelectorLibre
+                  className={campo}
+                  etiqueta={t("Categoría")}
+                  grupos={GRUPOS_TIPOLOGIA.map((grupo) => ({ grupo, opciones: TIPOLOGIAS.filter((tipologia) => tipologia.grupo === grupo).map((tipologia) => tipologia.etiqueta) }))}
+                  onChange={setTipo}
+                  vacio="Sin clasificar"
+                  valor={tipo}
+                />
               </div>
             </div>
             <div>
@@ -497,9 +507,9 @@ export default function CapturaRapida({ proyectoId, proyectos, guardando, onCerr
             type="button"
           >
             {(guardando || subiendo) && <LoaderCircle className="animate-spin" size={18} />}
-            {t(guardando ? "Guardando..." : subiendo ? "Subiendo foto…" : punto ? "Guardar localización" : "Falta la ubicación")}
+            {t(guardando ? "Guardando..." : subiendo ? "Subiendo foto…" : "Guardar localización")}
           </button>
-          <p className="mt-1.5 text-center text-[10px] text-[#8C8A82]">{t("Se guarda como «Visitado (Loc. Manager)»")}</p>
+          <p className="mt-1.5 text-center text-[10px] text-[#8C8A82]">{t("Se guarda como «Visitado (Loc. Manager)»")}{punto ? "" : ` · ${t(ETIQUETA_SIN_UBICAR)}`}</p>
         </footer>
       </div>
     </div>

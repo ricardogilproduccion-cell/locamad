@@ -4,6 +4,7 @@ import { puedeGestionarLocalizaciones } from "@/lib/roles";
 import { prisma } from "@/lib/prisma";
 import { detectarZbedep } from "@/lib/zbedep";
 import { direccionDesdeNominatim, esDireccionDeCoordenadas } from "@/lib/direccion";
+import { TIPOLOGIA_POR_DEFECTO, TITULO_POR_DEFECTO, coordenadasOPorDefecto } from "@/lib/ubicacion";
 
 const localizacionSelect = {
   id: true,
@@ -163,63 +164,27 @@ export async function POST(request: Request) {
     return Response.json({ error: "Los datos de la localización no son válidos." }, { status: 400 });
   }
 
+  // El alta no se bloquea por campos vacíos: lo que falta se completa con valores por defecto (lib/ubicacion.ts).
   const data = payload as Record<string, unknown>;
-  const nombre = typeof data.nombre === "string" ? data.nombre.trim() : "";
-  let direccion = typeof data.direccion === "string" ? data.direccion.trim() : "";
-  let municipio = typeof data.municipio === "string" ? data.municipio.trim() : "";
-  const tipoEspacio =
-    data.tipoEspacio === undefined
-      ? "Exterior"
-      : typeof data.tipoEspacio === "string"
-        ? data.tipoEspacio.trim()
-        : "";
-  let distritoBarrio =
-    typeof data.distritoBarrio === "string" ? data.distritoBarrio.trim() : null;
-  const latitud = data.latitud;
-  const longitud = data.longitud;
+  const texto = (valor: unknown, max: number) => (typeof valor === "string" ? valor.trim().slice(0, max) : "");
+  const nombre = texto(data.nombre, 200) || TITULO_POR_DEFECTO;
+  let direccion = texto(data.direccion, 500);
+  let municipio = texto(data.municipio, 120) || "Madrid";
+  const tipoEspacio = texto(data.tipoEspacio, 120) || TIPOLOGIA_POR_DEFECTO;
+  let distritoBarrio: string | null = texto(data.distritoBarrio, 120) || null;
+  const ubicacion = coordenadasOPorDefecto(data.latitud, data.longitud);
+  const { latitud, longitud } = ubicacion;
 
-  if (
-    !nombre ||
-    nombre.length > 200 ||
-    !direccion ||
-    direccion.length > 500 ||
-    !tipoEspacio ||
-    tipoEspacio.length > 120 ||
-    !municipio ||
-    municipio.length > 120 ||
-    (data.distritoBarrio !== undefined &&
-      data.distritoBarrio !== null &&
-      (typeof data.distritoBarrio !== "string" || data.distritoBarrio.length > 120)) ||
-    typeof latitud !== "number" ||
-    !Number.isFinite(latitud) ||
-    latitud < -90 ||
-    latitud > 90 ||
-    typeof longitud !== "number" ||
-    !Number.isFinite(longitud) ||
-    longitud < -180 ||
-    longitud > 180
-  ) {
-    return Response.json({ error: "Nombre, dirección, zona y coordenadas deben ser válidos." }, { status: 400 });
-  }
-
-  // Campos técnicos opcionales (asistente de alta).
-  const numeroOpcional = (valor: unknown) =>
-    valor === undefined || valor === null || valor === ""
-      ? null
-      : typeof valor === "number" && Number.isFinite(valor) && valor >= 0 && valor < 100000
-        ? valor
-        : Number.NaN;
+  // Campos técnicos opcionales: un valor que no sea un número válido se ignora, no bloquea el alta.
+  const numeroOpcional = (valor: unknown) => (typeof valor === "number" && Number.isFinite(valor) && valor >= 0 && valor < 100000 ? valor : null);
   const potenciaElectricaKw = numeroOpcional(data.potenciaElectricaKw);
   const galiboCamionesM = numeroOpcional(data.galiboCamionesM);
-  if (Number.isNaN(potenciaElectricaKw) || Number.isNaN(galiboCamionesM)) {
-    return Response.json({ error: "La potencia y el gálibo deben ser números iguales o mayores que cero." }, { status: 400 });
-  }
   const estilo = typeof data.estilo === "string" ? data.estilo.trim().slice(0, 200) || null : null;
-  const estadosValidos = ["PROPUESTA", "PENDIENTE", "APROBADA", "DESCARTADA"] as const;
+  const estadosValidos = ["PROPUESTA", "PENDIENTE", "APROBADA", "DESCARTADA", "CONTRATADA"] as const;
   const estado = estadosValidos.find((valor) => valor === data.estado) ?? "PROPUESTA";
 
   // Sin calle en la respuesta inicial (o dirección con coordenadas crudas): se completa con reverse geocoding.
-  if (data.sinCalle === true || esDireccionDeCoordenadas(direccion)) {
+  if (!ubicacion.pendiente && (data.sinCalle === true || esDireccionDeCoordenadas(direccion))) {
     const inversa = await geocodificacionInversa(latitud, longitud);
     if (inversa) {
       direccion = inversa.direccion;
@@ -229,10 +194,11 @@ export async function POST(request: Request) {
   }
 
   try {
-    const existing = await prisma.localizacion.findFirst({
-      where: { nombre, direccion, latitud, longitud },
-      select: localizacionSelect,
-    });
+    // Solo se reutiliza una ficha idéntica cuando hay dirección y ubicación reales: dos fichas sin ubicar son distintas.
+    const existing =
+      direccion && !ubicacion.pendiente
+        ? await prisma.localizacion.findFirst({ where: { nombre, direccion, latitud, longitud }, select: localizacionSelect })
+        : null;
     if (existing) return Response.json({ localizacion: existing, creada: false });
 
     const localizacion = await prisma.localizacion.create({
@@ -254,7 +220,7 @@ export async function POST(request: Request) {
         esZbedepCentro:
           typeof data.esZbedepCentro === "boolean"
             ? data.esZbedepCentro
-            : detectarZbedep({ direccion, distritoBarrio, municipio, latitud, longitud }),
+            : !ubicacion.pendiente && detectarZbedep({ direccion, distritoBarrio, municipio, latitud, longitud }),
       },
       select: localizacionSelect,
     });

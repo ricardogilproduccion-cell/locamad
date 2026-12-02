@@ -20,6 +20,8 @@ export interface LocalizacionPresentacion {
   longitud: number;
   fotos: string[];
   pies: PiesFoto;
+  /** Guardada sin coordenadas: no se pinta en el mapa (ver lib/ubicacion.ts). */
+  sinUbicar: boolean;
   /** Notas sobre plano marcadas como visibles (las internas no viajan). */
   anotaciones: Anotaciones;
   estilo: string | null;
@@ -135,6 +137,7 @@ function construirUna(base: LocalizacionBase | undefined, fila: FilaLocation | u
     longitud,
     fotos,
     pies,
+    sinUbicar: gestion.ubicacionPendiente === true,
     anotaciones: anotacionesPublicas(podarAnotaciones(leerAnotaciones(gestion.anotaciones), fotos), (texto) => depurarProsa(texto, nombres)),
     estilo: prosa(ficha.estilo ?? base?.estilo),
     orientacion: ORIENTACIONES.find((o) => o.id === gestion.orientacionFachada)?.etiqueta ?? null,

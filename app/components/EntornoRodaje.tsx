@@ -263,6 +263,7 @@ export default function BloqueEntorno({
   ambito,
   onGuardarReferencia,
   soloLectura,
+  sinUbicar = false,
 }: {
   lugar: Lugar;
   nombre: string;
@@ -276,11 +277,17 @@ export default function BloqueEntorno({
   onGuardarReferencia: (punto: PuntoReferencia | null) => void;
   /** Vista cliente: sin distancias de producción y sin edición. */
   soloLectura: boolean;
+  /** Sin coordenadas propias: no hay zonas, Catastro ni distancia que calcular. */
+  sinUbicar?: boolean;
 }) {
   const { t } = useIdioma();
   return (
     <div>
       <h3 className={claseTitulo}>{t("Entorno y avisos automáticos")}</h3>
+      {sinUbicar ? (
+        <p className="mt-3 text-[11px] text-[#6B6962]">{t("Ubica la ficha para ver los avisos de zona, la parcela del Catastro y la distancia a la base.")}</p>
+      ) : (
+        <>
       <div className="mt-3 flex flex-wrap gap-1.5">
         <AvisosEntorno diagnostico={diagnostico} />
       </div>
@@ -293,8 +300,10 @@ export default function BloqueEntorno({
             : t("El Catastro no identifica una parcela en este punto.")}
       </p>
       <p className="mt-1 text-[10px] text-[#8C8A82]">{t("Zonas según geometrías aproximadas: confirma con la información oficial.")}</p>
+        </>
+      )}
 
-      {!soloLectura && (
+      {!soloLectura && !sinUbicar && (
         <>
           <h3 className={`${claseTitulo} mt-5`}>{t("Distancia desde la base")}</h3>
           <DistanciaBase ambito={ambito} lugar={lugar} nombreLugar={nombre} onGuardar={onGuardarReferencia} referencia={referencia} tieneBase={tieneBase} />

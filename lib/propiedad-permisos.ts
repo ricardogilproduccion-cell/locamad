@@ -3,7 +3,7 @@
 // Son DATOS PRIVADOS: no se muestran en ?vista=cliente ni están en la lista blanca de la presentación (lib/presentacion-cliente.ts).
 import type { GestionLocalizacion } from "./gestion-localizacion";
 
-export type PermisoTipo = "privado" | "municipal" | "ambos";
+export type PermisoTipo = "privado" | "municipal" | "ambos" | "comunidad" | "patrimonio" | "institucional" | "religioso" | "otro";
 export type PermisoEstado = "PENDIENTE" | "EN_TRAMITE" | "APROBADO" | "CONDICIONADO" | "DENEGADO";
 export type TarifaUnidad = "jornada" | "hora" | "bloque";
 export type TarifaEstado = "orientativa" | "acordada";
@@ -15,12 +15,23 @@ export const ROLES_CONTACTO = [
   "Comunidad de propietarios",
   "Conserje / Portería",
   "Responsable municipal",
+  "Encargado/a del local",
+  "Director/a del centro",
+  "Gerente de hotel",
+  "Párroco / sacristán",
+  "Responsable de patrimonio",
+  "Representante / agente",
 ] as const;
 
 export const PERMISO_TIPOS: ReadonlyArray<readonly [PermisoTipo, string]> = [
   ["privado", "Permiso privado / propiedad"],
   ["municipal", "Permiso municipal / vía pública"],
   ["ambos", "Ambos permisos"],
+  ["comunidad", "Comunidad de propietarios"],
+  ["patrimonio", "Patrimonio / Parques y Jardines"],
+  ["institucional", "Organismo o titular institucional"],
+  ["religioso", "Titular religioso (obispado, orden)"],
+  ["otro", "Otro (detállalo en la nota)"],
 ];
 
 export const PERMISO_ESTADOS: ReadonlyArray<readonly [PermisoEstado, string]> = [

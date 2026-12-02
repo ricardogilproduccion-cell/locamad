@@ -107,6 +107,13 @@
   font-style: italic;
 }
 
+.es-columna-foto .es-foto.es-foto-vacia {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  min-height: 100%;
+}
+
 .es-escena {
   position: relative;
   display: grid;

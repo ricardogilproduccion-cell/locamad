@@ -61,6 +61,10 @@ export interface GestionLocalizacion {
   piesFoto?: Record<string, string>;
   /** Notas sobre plano por fotografía (ver lib/anotaciones.ts); las internas no salen del equipo de gestión. */
   anotaciones?: Anotaciones;
+  /** Entorno de la localización (casco histórico, polígono industrial…). */
+  entorno?: string;
+  /** Guardada sin coordenadas: lleva un punto por defecto y no se pinta en el mapa (ver lib/ubicacion.ts). */
+  ubicacionPendiente?: boolean;
   /** Nota escrita para dirección y arte: SÍ se muestra en el enlace de cliente. */
   notaArte?: string;
 }

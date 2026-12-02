@@ -123,7 +123,7 @@ function Presentacion({ datos }: { datos: DatosPresentacion | null }) {
 
   const puntos = useMemo(
     () =>
-      visibles.map((l) => ({
+      visibles.filter((l) => !l.sinUbicar).map((l) => ({
         id: l.id,
         nombre: l.nombre,
         latitud: l.latitud,

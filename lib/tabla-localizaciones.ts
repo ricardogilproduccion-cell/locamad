@@ -34,9 +34,10 @@ const COLUMNAS: ReadonlyArray<readonly [string, (e: EntradaTabla) => Celda]> = [
   ["Dirección", (e) => e.localizacion.direccion],
   ["Distrito", (e) => e.localizacion.distritoBarrio],
   ["Municipio", (e) => e.localizacion.municipio],
-  ["Latitud", (e) => e.localizacion.latitud],
-  ["Longitud", (e) => e.localizacion.longitud],
-  ["Google Maps", (e) => urlGoogleMaps({ latitud: e.localizacion.latitud, longitud: e.localizacion.longitud })],
+  // Una ficha sin ubicar lleva un punto por defecto que no es suyo: no se exporta como si lo fuera.
+  ["Latitud", (e) => (e.gestion.ubicacionPendiente ? "" : e.localizacion.latitud)],
+  ["Longitud", (e) => (e.gestion.ubicacionPendiente ? "" : e.localizacion.longitud)],
+  ["Google Maps", (e) => (e.gestion.ubicacionPendiente ? "" : urlGoogleMaps({ latitud: e.localizacion.latitud, longitud: e.localizacion.longitud }))],
   ["ZBEDEP", (e) => diagnosticoEntorno(e.localizacion, e.gestion.parquePatrimonio).zbedep ?? "No"],
   ["ZBE", (e) => si(e.localizacion.esZbe)],
   ["Zona SER (interior M-30)", (e) => si(diagnosticoEntorno(e.localizacion).interiorM30)],
