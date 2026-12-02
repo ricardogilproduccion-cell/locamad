@@ -7,6 +7,7 @@ import { puedeGestionarLocalizaciones } from "@/lib/roles";
 import { clienteServicio } from "@/lib/supabase-servidor";
 import { BUCKET_FOTOS, PREFIJO_FOTOS_SUPABASE, TABLA_JORNADAS, TABLA_LOCALIZACIONES } from "@/lib/supabase";
 import { esFotoBlobValida } from "@/lib/fotos-localizacion";
+import { registrarEliminadasServidor } from "@/lib/eliminadas-servidor";
 import { documentoDePlan, planDesdeFila, quitarLocalizacionDePlan } from "@/lib/jornada";
 
 const ID_VALIDO = /^[A-Za-z0-9_-]{1,100}$/;
@@ -74,6 +75,9 @@ export async function DELETE(_request: Request, contexto: { params: Promise<{ id
     }
   }
 
+  // 2b. Confirmado el borrado en Supabase: se anota en el servidor, y aunque algo falle después ningún dispositivo la vuelve a subir.
+  const registradaEnServidor = await registrarEliminadasServidor([id]);
+
   // 3. Base principal.
   if (fichaPrincipal) {
     try {
@@ -135,5 +139,5 @@ export async function DELETE(_request: Request, contexto: { params: Promise<{ id
   }
 
   revalidatePath("/");
-  return respuesta({ ok: true, enSupabase, enBasePrincipal: fichaPrincipal !== null, archivosBorrados, archivosSinBorrar, jornadasActualizadas });
+  return respuesta({ ok: true, registradaEnServidor, enSupabase, enBasePrincipal: fichaPrincipal !== null, archivosBorrados, archivosSinBorrar, jornadasActualizadas });
 }

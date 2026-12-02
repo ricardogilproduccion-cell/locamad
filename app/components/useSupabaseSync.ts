@@ -30,6 +30,8 @@ interface Opciones {
   /** Filas recibidas de Supabase (lectura inicial o consulta periódica). */
   alRecibir: (filas: FilaLocation[]) => void;
   alEliminar: (id: string) => void;
+  /** Ids que el servidor tiene anotados como eliminados: hay que descartarlos también de la copia local. */
+  alEliminadasEnServidor?: (ids: string[]) => void;
   /** Sustituye en el estado local las fotos base64 por sus URLs de Storage. */
   alSubirFotos: (id: string, fotos: string[]) => void;
   avisar: (mensaje: string, tipo?: "exito" | "error" | "aviso" | "info") => void;
@@ -99,6 +101,19 @@ export function useSupabaseSync(opciones: Opciones) {
     [firmasActuales],
   );
 
+  // Lo que el servidor da por eliminado se descarta también de la copia local (y sus firmas).
+  const avisarEliminadas = useCallback(
+    (bruto: unknown) => {
+      if (!Array.isArray(bruto)) return;
+      const ids = bruto.filter((id): id is string => typeof id === "string" && id.length > 0 && id.length <= 100);
+      if (ids.length === 0) return;
+      for (const id of ids) firmasActuales().delete(id);
+      guardarFirmas();
+      ultimas.current.alEliminadasEnServidor?.(ids);
+    },
+    [firmasActuales, guardarFirmas],
+  );
+
   // Aviso único al perder o recuperar la conexión.
   useEffect(() => {
     const previo = estadoPrevio.current;
@@ -153,12 +168,13 @@ export function useSupabaseSync(opciones: Opciones) {
       leyendo = true;
       try {
         const respuesta = await fetch("/api/supabase/localizaciones", { cache: "no-store" });
-        const cuerpo = (await respuesta.json().catch(() => ({}))) as { filas?: unknown[]; error?: string };
+        const cuerpo = (await respuesta.json().catch(() => ({}))) as { filas?: unknown[]; eliminadas?: unknown; error?: string };
         if (!vigente) return;
         if (!respuesta.ok || !Array.isArray(cuerpo.filas)) {
           fallo(cuerpo.error ?? `HTTP ${respuesta.status}`);
           return;
         }
+        avisarEliminadas(cuerpo.eliminadas);
         const filas = cuerpo.filas.map(filaDesdeSupabase).filter((fila): fila is FilaLocation => fila !== null);
         const actuales = new Map(filas.map((fila) => [fila.id, firmaFila(fila)]));
         const previas = vistas.current;
@@ -195,7 +211,7 @@ export function useSupabaseSync(opciones: Opciones) {
       window.removeEventListener("focus", alVolver);
       document.removeEventListener("visibilitychange", alVolver);
     };
-  }, [opciones.activo, intento, firmasActuales, guardarFirmas, pendiente]);
+  }, [opciones.activo, intento, firmasActuales, guardarFirmas, pendiente, avisarEliminadas]);
 
   // Tras aplicar una fila remota, la ficha local puede incluir valores por defecto que la fila no traía: se toma
   // esa vista local como la versión sincronizada, para no reenviarla como si fuera un cambio del usuario.
@@ -273,6 +289,8 @@ export function useSupabaseSync(opciones: Opciones) {
           return;
         }
         if (!respuesta.ok) throw new Error(`HTTP ${respuesta.status}`);
+        const resultado = (await respuesta.json().catch(() => ({}))) as { eliminadas?: unknown };
+        avisarEliminadas(resultado.eliminadas);
 
         for (const fila of filas.slice(0, 25)) firmasActuales().set(fila.id, firmaFila(fila));
         guardarFirmas();
@@ -291,7 +309,7 @@ export function useSupabaseSync(opciones: Opciones) {
     }, RETARDO_ENVIO_MS);
 
     return () => window.clearTimeout(temporizador);
-  }, [opciones.activo, opciones.puedeEscribir, opciones.registros, soloLectura, intento, firmasActuales, guardarFirmas]);
+  }, [opciones.activo, opciones.puedeEscribir, opciones.registros, soloLectura, intento, firmasActuales, guardarFirmas, avisarEliminadas]);
 
   // ---------- Reintentos al volver la red o cada 30 s mientras no haya conexión ----------
   useEffect(() => {

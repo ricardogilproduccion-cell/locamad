@@ -1040,12 +1040,22 @@ function ExploradorInterno({
       .catch(() => undefined);
   }, [sincronizacionRemotaActiva, avisar]);
 
+  /** El servidor tiene anotadas como eliminadas estas fichas (borradas desde otro dispositivo): se limpian aquí. */
+  const descartarEliminadasDelServidor = (ids: string[]) => {
+    for (const id of ids) {
+      if (excluidasRef.current.has(id)) continue;
+      quitarLocalizacionDelEstado(id);
+      registrarEliminada(id, false);
+    }
+  };
+
   const sincronizacion = useSupabaseSync({
     activo: almacenCargado && Boolean(usuario) && !cerrandoSesion,
     puedeEscribir: puedeGestionarReal,
     registros: registrosSync,
     alRecibir: aplicarFilasRemotas,
     alEliminar: eliminarFilaRemota,
+    alEliminadasEnServidor: descartarEliminadasDelServidor,
     alSubirFotos: sustituirFotosSubidas,
     avisar,
   });

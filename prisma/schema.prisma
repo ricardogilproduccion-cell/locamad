@@ -222,3 +222,12 @@ model Gasto {
   localizacion   Localizacion @relation(fields: [localizacionId], references: [id])
   createdAt      DateTime     @default(now())
 }
+
+/// Fichas eliminadas por el usuario ("tombstones"). Evita que una copia local en otro dispositivo
+/// vuelva a subir o a mostrar una localización ya borrada. Solo guarda el id y la fecha.
+model LocalizacionEliminada {
+  id          String   @id
+  eliminadaEn DateTime @default(now())
+
+  @@map("localizaciones_eliminadas")
+}

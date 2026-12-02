@@ -6,6 +6,7 @@ import { TABLA_LOCALIZACIONES } from "@/lib/supabase";
 import { validarFila, type FilaLocation } from "@/lib/supabase-mapeo";
 import { conservarEconomia } from "@/lib/economia";
 import { filaDeConsulta } from "@/lib/privacidad";
+import { leerEliminadas, registrarEliminadasServidor } from "@/lib/eliminadas-servidor";
 
 const MAX_FILAS = 25;
 const MAX_BYTES = 1_000_000;
@@ -21,9 +22,13 @@ export async function GET() {
     console.error("Supabase: no se pudo leer el catálogo.", error.code, error.message);
     return Response.json({ error: `${error.code}: ${error.message}` }, { status: 502 });
   }
+  // Las eliminadas no salen nunca, aunque su fila siga en Supabase; el cliente recibe la lista para limpiar su copia.
+  const eliminadas = await leerEliminadas();
+  const fuera = new Set(eliminadas);
+  const vivas = (data ?? []).filter((fila) => !fuera.has(String((fila as { id?: unknown }).id)));
   // Contactos, tarifas, permisos y notas internas solo salen hacia los roles de gestión.
-  const filas = puedeGestionarLocalizaciones(sesion.user.rol) ? (data ?? []) : (data ?? []).map(filaDeConsulta);
-  return Response.json({ filas }, { headers: { "Cache-Control": "no-store" } });
+  const filas = puedeGestionarLocalizaciones(sesion.user.rol) ? vivas : vivas.map(filaDeConsulta);
+  return Response.json({ filas, eliminadas }, { headers: { "Cache-Control": "no-store" } });
 }
 
 /** Escribe (upsert) localizaciones en Supabase con la clave de servicio, solo para roles de gestión. */
@@ -52,10 +57,15 @@ export async function POST(request: Request) {
   if (!Array.isArray(bruto) || bruto.length === 0 || bruto.length > MAX_FILAS) {
     return Response.json({ error: `Envía entre 1 y ${MAX_FILAS} filas.` }, { status: 400 });
   }
-  const filas = bruto.map(validarFila).filter((fila): fila is FilaLocation => fila !== null);
-  if (filas.length !== bruto.length) {
+  const validas = bruto.map(validarFila).filter((fila): fila is FilaLocation => fila !== null);
+  if (validas.length !== bruto.length) {
     return Response.json({ error: "Alguna localización no es válida." }, { status: 400 });
   }
+  // Una copia local de una ficha ya eliminada no se vuelve a guardar: se avisa al cliente para que la descarte.
+  const eliminadas = new Set(await leerEliminadas());
+  const filas = validas.filter((fila) => !eliminadas.has(fila.id));
+  const descartadas = validas.filter((fila) => eliminadas.has(fila.id)).map((fila) => fila.id);
+  if (filas.length === 0) return Response.json({ ok: true, guardadas: 0, eliminadas: descartadas });
 
   // Sin leer lo guardado no se escribe: podrían perderse tarifas.
   const { data: guardadas, error: errorLectura } = await supabase.from(TABLA_LOCALIZACIONES).select("id,extra").in("id", filas.map((fila) => fila.id));
@@ -74,7 +84,7 @@ export async function POST(request: Request) {
     }
     return Response.json({ error: "No se pudo guardar en Supabase." }, { status: 502 });
   }
-  return Response.json({ ok: true, guardadas: filas.length });
+  return Response.json({ ok: true, guardadas: filas.length, eliminadas: descartadas });
 }
 
 /** Borra localizaciones de Supabase (al eliminar un proyecto cuyas localizaciones eran solo suyas). */
@@ -101,5 +111,7 @@ export async function DELETE(request: Request) {
     console.error("Supabase: no se pudieron borrar localizaciones.", error.message);
     return Response.json({ error: "No se pudo borrar en Supabase." }, { status: 502 });
   }
+  // Quedan anotadas en el servidor para que ningún dispositivo las vuelva a subir.
+  await registrarEliminadasServidor(ids);
   return Response.json({ ok: true, borradas: ids.length });
 }

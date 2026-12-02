@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/auth";
 import { prisma } from "@/lib/prisma";
+import { leerEliminadas } from "@/lib/eliminadas-servidor";
 import { cargarPresentacion } from "@/lib/presentacion-servidor";
 import { localizacionDeConsulta } from "@/lib/privacidad";
 import { puedeGestionarLocalizaciones } from "@/lib/roles";
@@ -52,7 +53,9 @@ async function CatalogoLocalizaciones({ searchParams }: { searchParams: Parametr
     const destino = proyectoPedido ? `/?proyecto=${encodeURIComponent(proyectoPedido)}` : "";
     redirect(destino ? `/login?destino=${encodeURIComponent(destino)}` : "/login");
   }
+  const eliminadas = await leerEliminadas();
   const localizaciones = await prisma.localizacion.findMany({
+    where: eliminadas.length > 0 ? { id: { notIn: eliminadas } } : undefined,
     orderBy: [{ estado: "asc" }, { nombre: "asc" }],
     select: {
       id: true,
