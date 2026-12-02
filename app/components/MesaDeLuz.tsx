@@ -1,9 +1,10 @@
 "use client";
 
-import { useMemo, useState, type PointerEvent, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import ImagenSegura from "./ImagenSegura";
 import * as SunCalc from "suncalc";
-import { BookOpen, Columns2, Columns3, Film, Map as MapIcon, Sun, CalendarClock, SquareKanban } from "lucide-react";
+import { Aperture, BookOpen, Check, Columns2, Columns3, Film, Map as MapIcon, Sun, CalendarClock, SquareKanban } from "lucide-react";
+import PopoverBarra from "./PopoverBarra";
 import { useIdioma } from "./IdiomaContexto";
 import type { VistaPantalla } from "./useVistaPantalla";
 
@@ -48,8 +49,8 @@ const OPCIONES_VISTA: ReadonlyArray<{ id: VistaPantalla | "lookbook"; etiqueta: 
   { id: "galeria", etiqueta: "Mesa de Luz (Grid 16:9)", corta: "Mesa de Luz", icono: Film },
   { id: "comparador", etiqueta: "Comparador (Cara a Cara)", corta: "Comparador", icono: Columns3 },
   { id: "jornada", etiqueta: "Hoja de Jornada (Franjas horarias)", corta: "Jornada", icono: CalendarClock },
-  { id: "mapa", etiqueta: "Mapa", corta: "Mapa", icono: MapIcon },
-  { id: "lookbook", etiqueta: "Lookbook / Presentación en sala", corta: "Lookbook", icono: BookOpen },
+  { id: "mapa", etiqueta: "Mapa Pro (mesa de operaciones de Madrid)", corta: "Mapa Pro", icono: MapIcon },
+  { id: "lookbook", etiqueta: "Sala de Proyección (Lookbook)", corta: "Sala de Proyección", icono: BookOpen },
 ];
 
 export function SelectorVista({
@@ -65,22 +66,50 @@ export function SelectorVista({
   /** Vistas que no se ofrecen (p. ej. el tablero en la vista de cliente). */
   ocultas?: readonly (VistaPantalla | "lookbook")[];
 }) {
-  const { t } = useIdioma();
+  const { t, idioma } = useIdioma();
+  const contenedor = useRef<HTMLDivElement>(null);
+  const indicador = useRef<HTMLSpanElement>(null);
+  const clave = ocultas.join(",");
+
+  // El fondo verde se desliza hasta la vista activa (solo se tocan estilos del DOM: no hay estado ni renders extra).
+  useLayoutEffect(() => {
+    const caja = contenedor.current;
+    const pastilla = indicador.current;
+    if (!caja || !pastilla) return;
+    const ajustar = () => {
+      const activo = caja.querySelector<HTMLElement>('[aria-pressed="true"]');
+      if (!activo) {
+        pastilla.style.opacity = "0";
+        return;
+      }
+      pastilla.style.opacity = "1";
+      pastilla.style.width = `${activo.offsetWidth}px`;
+      pastilla.style.transform = `translateX(${activo.offsetLeft}px)`;
+    };
+    ajustar();
+    // La etiqueta de la vista activa aparece con una transición: se sigue el tamaño hasta que se asienta.
+    const observador = new ResizeObserver(ajustar);
+    caja.querySelectorAll("button").forEach((boton) => observador.observe(boton));
+    return () => observador.disconnect();
+  }, [vista, clave, idioma]);
+
   return (
-    <div aria-label={t("Vista")} className={`items-center rounded-full border border-[#D6D3D1]/70 bg-white p-0.5 ${className}`} role="group">
+    <div aria-label={t("Vista")} className={`selector-vista items-center rounded-full border border-[#D6D3D1]/70 bg-white/90 p-1 backdrop-blur-md ${className}`} ref={contenedor} role="group">
+      <span aria-hidden="true" className="selector-vista-fondo" ref={indicador} />
       {OPCIONES_VISTA.filter(({ id }) => !ocultas.includes(id)).map(({ id, etiqueta, corta, icono: Icono }) => (
         <button
           aria-pressed={vista === id}
-          className={`flex h-7 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[11px] font-semibold transition-all duration-200 ${
-            vista === id ? "bg-[#14362B] text-white" : "text-[#6B6962] hover:text-[#14362B]"
+          aria-label={t(corta)}
+          className={`selector-vista-opcion relative z-10 flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[11px] font-semibold transition-colors duration-300 ${
+            vista === id ? "text-white" : "text-[#6B6962] hover:text-[#14362B]"
           }`}
           key={id}
           onClick={() => onChange(id)}
           title={t(etiqueta)}
           type="button"
         >
-          <Icono aria-hidden="true" size={13} />
-          <span className={vista === id ? "hidden xl:inline" : "hidden min-[1800px]:inline"}>{t(corta)}</span>
+          <Icono aria-hidden="true" size={14} />
+          <span className={`selector-vista-texto ${vista === id ? "selector-vista-texto-activo" : "hidden min-[1600px]:inline"}`}>{t(corta)}</span>
         </button>
       ))}
     </div>
@@ -91,69 +120,90 @@ export function SelectorVista({
 // Barra de controles de cámara y luz
 // =====================================================================================
 
-function Segmentos<T extends string>({ etiqueta, valor, opciones, onChange }: { etiqueta: string; valor: T; opciones: ReadonlyArray<readonly [T, string]>; onChange: (valor: T) => void }) {
+function ListaOpciones<T extends string>({ etiqueta, valor, opciones, onChange }: { etiqueta: string; valor: T; opciones: ReadonlyArray<readonly [T, string, string]>; onChange: (valor: T) => void }) {
   const { t } = useIdioma();
   return (
-    <div className="flex min-w-0 max-w-full items-center gap-2">
-      <span className="text-[9px] font-bold uppercase tracking-[0.14em] text-[#A0784A]">{t(etiqueta)}</span>
-      {/* En móvil las opciones se deslizan en vez de ensanchar la página. */}
-      <div aria-label={t(etiqueta)} className="flex min-w-0 overflow-x-auto rounded-full border border-[#D6D3D1]/70 bg-white p-0.5" role="radiogroup">
-        {opciones.map(([id, texto]) => (
-          <button
-            aria-checked={valor === id}
-            className={`h-7 whitespace-nowrap rounded-full px-2.5 text-[11px] font-semibold transition-all duration-200 ${
-              valor === id ? "bg-[#14362B] text-white" : "text-[#6B6962] hover:text-[#14362B]"
-            }`}
-            key={id}
-            onClick={() => onChange(id)}
-            role="radio"
-            type="button"
-          >
-            {t(texto)}
-          </button>
+    <div aria-label={t(etiqueta)} role="radiogroup">
+      <p className="mb-1.5 text-[9px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">{t(etiqueta)}</p>
+      <ul className="space-y-1">
+        {opciones.map(([id, texto, detalle]) => (
+          <li key={id}>
+            <button
+              aria-checked={valor === id}
+              className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2 text-left transition-colors duration-200 ${
+                valor === id ? "border-[#14362B] bg-[#14362B]/[0.06]" : "border-transparent hover:bg-[#F4F1EA]"
+              }`}
+              onClick={() => onChange(id)}
+              role="radio"
+              type="button"
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block text-xs font-semibold text-[#111111]">{t(texto)}</span>
+                <span className="block text-[11px] leading-4 text-[#6B6962]">{t(detalle)}</span>
+              </span>
+              {valor === id && <Check aria-hidden="true" className="shrink-0 text-[#14362B]" size={15} />}
+            </button>
+          </li>
         ))}
-      </div>
+      </ul>
     </div>
   );
 }
 
+const NOMBRE_ENCUADRE: Record<EncuadreMesa, string> = { "16:9": "16:9", "2.39": "2.39:1", tercios: "Tercios" };
+const NOMBRE_LUZ: Record<LuzMesa, string> = { natural: "Natural", golden: "Golden Hour", bn: "B&N" };
+
+/** Encuadre / Óptica y Luz de la Mesa de Luz: dos botones de la barra contextual que despliegan sus opciones. */
 export function BarraControlesMesa({ ajustes, onChange }: { ajustes: AjustesMesa; onChange: (ajustes: AjustesMesa) => void }) {
   const { t } = useIdioma();
   return (
-    <div aria-label={t("Controles de cámara y luz")} className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2" role="toolbar">
-      <Segmentos
-        etiqueta="Encuadre"
-        onChange={(encuadre) => onChange({ ...ajustes, encuadre })}
-        opciones={[
-          ["16:9", "16:9 (TV / Streaming)"],
-          ["2.39", "2.39:1 Scope"],
-          ["tercios", "Guías de tercios"],
-        ]}
-        valor={ajustes.encuadre}
-      />
-      <Segmentos
-        etiqueta="Luz"
-        onChange={(luz) => onChange({ ...ajustes, luz })}
-        opciones={[
-          ["natural", "Luz Natural"],
-          ["golden", "Golden Hour"],
-          ["bn", "B&N Contraste"],
-        ]}
-        valor={ajustes.luz}
-      />
-      <button
-        aria-checked={ajustes.cinta}
-        className="flex items-center gap-2 text-[11px] font-semibold text-[#465344]"
-        onClick={() => onChange({ ...ajustes, cinta: !ajustes.cinta })}
-        role="switch"
-        type="button"
+    <>
+      <PopoverBarra
+        ancho={340}
+        contador={(ajustes.encuadre !== "16:9" ? 1 : 0) + (ajustes.cinta ? 0 : 1)}
+        etiqueta={t("Encuadre / Óptica")}
+        icono={<Aperture aria-hidden="true" size={13} />}
+        resumen={NOMBRE_ENCUADRE[ajustes.encuadre]}
       >
-        <span className={`relative h-5 w-9 rounded-full transition-colors ${ajustes.cinta ? "bg-[#14362B]" : "bg-[#CFD5CB]"}`}>
-          <span className={`absolute top-0.5 size-4 rounded-full bg-white shadow transition-all ${ajustes.cinta ? "left-[18px]" : "left-0.5"}`} />
-        </span>
-        {t("Cinta de contacto")}
-      </button>
-    </div>
+        <ListaOpciones
+          etiqueta="Encuadre"
+          onChange={(encuadre) => onChange({ ...ajustes, encuadre })}
+          opciones={[
+            ["16:9", "16:9 (TV / Streaming)", "Panorámica estándar de televisión y plataformas"],
+            ["2.39", "2.39:1 Scope", "Formato cine con barras superior e inferior"],
+            ["tercios", "Guías de tercios", "Rejilla de composición sobre la fotografía"],
+          ]}
+          valor={ajustes.encuadre}
+        />
+        <button
+          aria-checked={ajustes.cinta}
+          className="mt-3 flex w-full items-center justify-between gap-3 rounded-xl border-t border-[#E7E5E0] px-3 pt-3 text-left text-xs font-semibold text-[#111111]"
+          onClick={() => onChange({ ...ajustes, cinta: !ajustes.cinta })}
+          role="switch"
+          type="button"
+        >
+          <span>
+            {t("Cinta de contacto")}
+            <span className="block text-[11px] font-normal leading-4 text-[#6B6962]">{t("El ratón recorre las fotos de cada localización")}</span>
+          </span>
+          <span className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${ajustes.cinta ? "bg-[#14362B]" : "bg-[#CFD5CB]"}`}>
+            <span className={`absolute top-0.5 size-4 rounded-full bg-white shadow transition-all ${ajustes.cinta ? "left-[18px]" : "left-0.5"}`} />
+          </span>
+        </button>
+      </PopoverBarra>
+      <PopoverBarra ancho={320} contador={ajustes.luz !== "natural" ? 1 : 0} etiqueta={t("Luz")} icono={<Sun aria-hidden="true" size={13} />} resumen={NOMBRE_LUZ[ajustes.luz]}>
+        <ListaOpciones
+          etiqueta="Luz"
+          onChange={(luz) => onChange({ ...ajustes, luz })}
+          opciones={[
+            ["natural", "Luz Natural", "Las fotografías tal y como se tomaron"],
+            ["golden", "Golden Hour", "Calidez de la hora dorada de la tarde"],
+            ["bn", "B&N Contraste", "Blanco y negro para juzgar volúmenes y texturas"],
+          ]}
+          valor={ajustes.luz}
+        />
+      </PopoverBarra>
+    </>
   );
 }
 

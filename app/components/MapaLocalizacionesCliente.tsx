@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import type { IdCapa } from "./MapaLocalizaciones";
+import type { IdCapa, RutaMapa } from "./MapaLocalizaciones";
 
 interface LocalizacionMapItem {
   id: string;
@@ -17,6 +17,10 @@ interface LocalizacionMapItem {
   tipoEspacio: string;
   fotoPortada?: string | null;
   estadoProyecto?: string | null;
+  /** Datos técnicos de la tarjeta flotante. */
+  potenciaKw?: number | null;
+  luz?: string | null;
+  baseProduccion?: boolean;
 }
 
 export interface ConoSolarMapa {
@@ -37,6 +41,8 @@ interface MapaLocalizacionesClienteProps {
   onHover: (id: string | null) => void;
   onPinSelect: (id: string) => void;
   rutaIds?: string[];
+  rutasDisponibles?: readonly RutaMapa[];
+  herramientasPro?: boolean;
   soloCapas?: readonly IdCapa[];
   etiquetaFicha?: string;
 }
@@ -60,6 +66,8 @@ export default function MapaLocalizacionesCliente({
   onHover,
   onPinSelect,
   rutaIds,
+  rutasDisponibles,
+  herramientasPro,
   solarCone,
   soloCapas,
   etiquetaFicha,
@@ -75,6 +83,8 @@ export default function MapaLocalizacionesCliente({
       onHover={onHover}
       onPinSelect={onPinSelect}
       rutaIds={rutaIds}
+      rutasDisponibles={rutasDisponibles}
+      herramientasPro={herramientasPro}
       solarCone={solarCone}
       soloCapas={soloCapas}
       etiquetaFicha={etiquetaFicha}

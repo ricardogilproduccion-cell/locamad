@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { cardinalDeAzimut } from '@/lib/solar';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import { AlertTriangle, ChevronDown, Layers, MapPin, Route as RutaIcono } from 'lucide-react';
 import {
   ANILLO_M30,
   PERIMETRO_ZBEDEP_CENTRO,
@@ -12,15 +13,26 @@ import {
   TEXTO_ZBEDEP,
   ZONAS_VERDES,
 } from '@/lib/capas-madrid';
+import { RADIOS_KM, PERIMETRO_ZBEDEP_ELIPTICA, dentroDelRadio, enPlazaEliptica, etiquetaTramo, formatoDuracion, puntoAlNorte, tramosDeRuta, type RadioKm } from '@/lib/geo-mapa';
+import { formatearKm } from '@/lib/direccion';
+import FichaFlotanteMapa from './FichaFlotanteMapa';
+import { useIdioma } from './IdiomaContexto';
 
-export type IdCapa = 'zbedep' | 'm30' | 'parques' | 'ruta';
+export type IdCapa = 'zbedep' | 'eliptica' | 'm30' | 'parques' | 'ruta';
 
-const CAPAS: ReadonlyArray<{ id: IdCapa; etiqueta: string; color: string }> = [
-  { id: 'zbedep', etiqueta: 'Perímetro ZBEDEP Distrito Centro', color: '#c0392b' },
-  { id: 'm30', etiqueta: 'Anillo M-30 / Zona SER Fiscal', color: '#4f46e5' },
-  { id: 'parques', etiqueta: 'Parques Históricos y Patrimonio', color: '#2e8b57' },
-  { id: 'ruta', etiqueta: 'Ruta de Scouting / Dossier', color: '#1769aa' },
+const COLOR_ZBEDEP = '#b23a2b';
+const COLOR_ELIPTICA = '#C27A2C';
+const COLOR_RUTA = '#1B3B2B';
+
+const CAPAS: ReadonlyArray<{ id: IdCapa; etiqueta: string; color: string; grupo: 'zonas' | 'referencias' }> = [
+  { id: 'zbedep', etiqueta: 'ZBEDEP Distrito Centro', color: COLOR_ZBEDEP, grupo: 'zonas' },
+  { id: 'eliptica', etiqueta: 'ZBEDEP Plaza Elíptica', color: COLOR_ELIPTICA, grupo: 'zonas' },
+  { id: 'm30', etiqueta: 'Anillo M-30 / Zona SER', color: '#4f46e5', grupo: 'referencias' },
+  { id: 'parques', etiqueta: 'Parques y patrimonio', color: '#2e8b57', grupo: 'referencias' },
 ];
+
+const TEXTO_ELIPTICA =
+  'ZBEDEP Plaza Elíptica: requiere gestionar el permiso de acceso (matrículas de los vehículos de rodaje) antes de entrar.';
 
 interface LocalizacionMapProps {
   id: string;
@@ -33,6 +45,10 @@ interface LocalizacionMapProps {
   tipoEspacio: string;
   fotoPortada?: string | null;
   estadoProyecto?: string | null;
+  /** Datos técnicos de la tarjeta flotante (opcionales; la vista de cliente no los envía). */
+  potenciaKw?: number | null;
+  luz?: string | null;
+  baseProduccion?: boolean;
 }
 
 // Localización tal y como llega al mapa: admite latitud/longitud (app) o lat/lng (formato Supabase),
@@ -46,8 +62,15 @@ type ItemMapaBruto = Omit<LocalizacionMapProps, 'latitud' | 'longitud'> & {
   coordenadas?: unknown;
 };
 
+export interface RutaMapa {
+  id: string;
+  etiqueta: string;
+  ids: string[];
+}
+
 const CENTRO_MADRID: L.LatLngTuple = [40.4168, -3.7038];
 const ZOOM_INICIAL = 12;
+const ID_GPS = 'gps-posicion-usuario';
 
 // Convierte a número solo valores que lo son de verdad: null, '' o booleanos no valen (Number(null) sería 0).
 function aCoordenada(valor: unknown): number {
@@ -90,6 +113,25 @@ export function normalizarItemsMapa(items: readonly ItemMapaBruto[]): Localizaci
   return validos;
 }
 
+const COLORES_ESTADO: Record<string, { etiqueta: string; color: string }> = {
+  EN_VALORACION: { etiqueta: 'En valoración', color: 'ficha-mapa-estado-azul' },
+  PROPUESTA: { etiqueta: 'Propuesta', color: 'ficha-mapa-estado-ambar' },
+  PERMISO_SOLICITADO: { etiqueta: 'Permiso solicitado', color: 'ficha-mapa-estado-rojo' },
+  APROBADA: { etiqueta: 'Aprobada', color: 'ficha-mapa-estado-verde' },
+  PRESELECCIONADA: { etiqueta: 'Preseleccionada', color: 'ficha-mapa-estado-azul' },
+  SCOUTING: { etiqueta: 'Scouting', color: 'ficha-mapa-estado-ambar' },
+  TRAMITANDO_PERMISO: { etiqueta: 'Tramitando permiso', color: 'ficha-mapa-estado-rojo' },
+  CONFIRMADA: { etiqueta: 'Confirmada', color: 'ficha-mapa-estado-verde' },
+  DESCARTADA: { etiqueta: 'Descartada', color: 'ficha-mapa-estado-gris' },
+};
+
+const zonaDe = (item: LocalizacionMapProps): string | null => {
+  if (item.esZbedepCentro) return 'ZBEDEP Distrito Centro';
+  return item.id !== ID_GPS && enPlazaEliptica({ latitud: item.latitud, longitud: item.longitud }) ? 'ZBEDEP Plaza Elíptica' : null;
+};
+
+type OrigenRadio = 'activa' | 'punto' | `base:${string}`;
+
 export default function MapaLocalizaciones({
   items: itemsBrutos,
   activeId,
@@ -100,14 +142,20 @@ export default function MapaLocalizaciones({
   onHover,
   onPinSelect,
   rutaIds = [],
+  rutasDisponibles,
   solarCone = null,
   soloCapas,
+  herramientasPro = false,
   etiquetaFicha = 'Ver ficha técnica',
 }: {
   /** Limita el panel a estas capas, todas activas de inicio. */
   soloCapas?: readonly IdCapa[];
+  /** Radios desde la base y tiempos de traslado: solo para quien gestiona (nunca en la vista de cliente). */
+  herramientasPro?: boolean;
   etiquetaFicha?: string;
   rutaIds?: string[];
+  /** Rutas entre las que elegir (selección, jornadas del proyecto…); sin ellas se usa `rutaIds`. */
+  rutasDisponibles?: readonly RutaMapa[];
   /** Cono de luz solar sobre la localización indicada (azimut desde el Norte y elevación en grados). */
   solarCone?: { id: string; azimut: number; elevacion: number; hora: string } | null;
   items: ItemMapaBruto[];
@@ -115,11 +163,12 @@ export default function MapaLocalizaciones({
   focusedId: string | null;
   focusRequest: number;
   onSelect: (id: string) => void;
-  /** Localización bajo el cursor (en el listado o en el mapa): solo se resalta, sin mover el zoom. */
+  /** Localización bajo el cursor (en el listado o en el mapa): se resalta y el mapa la acerca con suavidad. */
   hoverId?: string | null;
   onHover: (id: string | null) => void;
   onPinSelect: (id: string) => void;
 }) {
+  const { t } = useIdioma();
   // Solo se pintan localizaciones con coordenadas válidas: un dato incompleto no debe romper el mapa.
   const items = useMemo(() => normalizarItemsMapa(itemsBrutos), [itemsBrutos]);
   const mapContainerRef = useRef<HTMLDivElement>(null);
@@ -127,22 +176,67 @@ export default function MapaLocalizaciones({
   const markerLayerRef = useRef<L.LayerGroup | null>(null);
   const markersRef = useRef(new Map<string, L.Marker>());
   const capasRef = useRef<Partial<Record<IdCapa, L.LayerGroup>>>({});
+  const radiosRef = useRef<L.LayerGroup | null>(null);
   const conoSolarRef = useRef<L.Polygon | null>(null);
   const [capasActivas, setCapasActivas] = useState<Record<IdCapa, boolean>>(() =>
     soloCapas
-      ? { zbedep: soloCapas.includes('zbedep'), m30: soloCapas.includes('m30'), parques: soloCapas.includes('parques'), ruta: soloCapas.includes('ruta') }
-      : { zbedep: true, m30: false, parques: false, ruta: true },
+      ? { zbedep: soloCapas.includes('zbedep'), eliptica: soloCapas.includes('eliptica'), m30: soloCapas.includes('m30'), parques: soloCapas.includes('parques'), ruta: soloCapas.includes('ruta') }
+      : { zbedep: true, eliptica: true, m30: false, parques: false, ruta: true },
   );
   const [panelAbierto, setPanelAbierto] = useState(() => typeof window === 'undefined' || window.innerWidth >= 1024);
+
+  // ---------- Tarjeta flotante: se abre al pulsar un pin o al seleccionar una tarjeta del catálogo ----------
+  const [fichaAbierta, setFichaAbierta] = useState<string | null>(null);
+  const claveFoco = `${focusedId ?? activeId ?? ''}|${focusRequest}`;
+  const [claveVista, setClaveVista] = useState(claveFoco);
+  if (claveFoco !== claveVista) {
+    setClaveVista(claveFoco);
+    setFichaAbierta(focusedId ?? activeId ?? null);
+  }
+  const itemFicha = fichaAbierta ? items.find((item) => item.id === fichaAbierta) ?? null : null;
+
+  // ---------- Radios desde la base o un punto de referencia ----------
+  const [radios, setRadios] = useState<readonly RadioKm[]>([]);
+  const [origen, setOrigen] = useState<OrigenRadio>('activa');
+  const [puntoReferencia, setPuntoReferencia] = useState<{ latitud: number; longitud: number } | null>(null);
+  const bases = useMemo(() => items.filter((item) => item.baseProduccion).slice(0, 8), [items]);
+  const itemOrigenActiva = items.find((item) => item.id === (focusedId ?? activeId ?? fichaAbierta));
+  const centroRadios = useMemo(() => {
+    if (origen === 'punto') return puntoReferencia ? { id: '', ...puntoReferencia } : null;
+    if (origen === 'activa') return itemOrigenActiva ? { id: itemOrigenActiva.id, latitud: itemOrigenActiva.latitud, longitud: itemOrigenActiva.longitud } : null;
+    const base = bases.find((candidata) => `base:${candidata.id}` === origen);
+    return base ? { id: base.id, latitud: base.latitud, longitud: base.longitud } : null;
+  }, [origen, puntoReferencia, itemOrigenActiva, bases]);
+  const puntosConsulta = useMemo(() => items.filter((item) => item.id !== ID_GPS).map((item) => ({ id: item.id, latitud: item.latitud, longitud: item.longitud })), [items]);
+  const origenRef = useRef(origen);
+  useEffect(() => {
+    origenRef.current = origen;
+  }, [origen]);
+
+  // ---------- Ruta (selección o jornada) con tiempos de traslado ----------
+  const opcionesRuta = useMemo<readonly RutaMapa[]>(
+    () => (rutasDisponibles && rutasDisponibles.length > 0 ? rutasDisponibles : [{ id: 'seleccion', etiqueta: 'Selección', ids: rutaIds }]),
+    [rutasDisponibles, rutaIds],
+  );
+  const [rutaElegida, setRutaElegida] = useState('seleccion');
+  const rutaActual = opcionesRuta.find((opcion) => opcion.id === rutaElegida) ?? opcionesRuta[0];
+  const resumenRuta = useMemo(() => {
+    const puntos = (rutaActual?.ids ?? []).flatMap((id) => {
+      const item = items.find((candidato) => candidato.id === id);
+      return item ? [{ id, latitud: item.latitud, longitud: item.longitud }] : [];
+    });
+    return { puntos, ...tramosDeRuta(puntos) };
+  }, [rutaActual, items]);
 
   useEffect(() => {
     if (!mapContainerRef.current || mapInstanceRef.current) return;
 
     // Centro inicial en Madrid
     // Siempre arranca con un centro y zoom válidos (Madrid), antes de cualquier fitBounds o flyTo.
-    const map = L.map(mapContainerRef.current, { center: CENTRO_MADRID, zoom: ZOOM_INICIAL }).setView(CENTRO_MADRID, ZOOM_INICIAL);
+    const map = L.map(mapContainerRef.current, { center: CENTRO_MADRID, zoom: ZOOM_INICIAL, zoomSnap: 0.5, zoomDelta: 0.5 }).setView(CENTRO_MADRID, ZOOM_INICIAL);
     mapInstanceRef.current = map;
     markerLayerRef.current = L.layerGroup().addTo(map);
+    radiosRef.current = L.layerGroup().addTo(map);
 
     // El contenedor puede ocultarse y mostrarse (cambio de vista): Leaflet necesita recalcular su tamaño.
     const observador = new ResizeObserver(() => map.invalidateSize());
@@ -150,11 +244,21 @@ export default function MapaLocalizaciones({
 
     const zbedep = L.layerGroup([
       L.polygon(PERIMETRO_ZBEDEP_CENTRO, {
-        color: '#b23a2b',
+        color: COLOR_ZBEDEP,
         weight: 2,
         fillColor: '#d9534f',
-        fillOpacity: 0.18,
+        fillOpacity: 0.16,
       }).bindTooltip(TEXTO_ZBEDEP, { sticky: true, className: 'locamad-capa-tooltip' }),
+    ]);
+
+    const eliptica = L.layerGroup([
+      L.polygon(PERIMETRO_ZBEDEP_ELIPTICA, {
+        color: COLOR_ELIPTICA,
+        weight: 2,
+        dashArray: '6 4',
+        fillColor: '#E0A04E',
+        fillOpacity: 0.2,
+      }).bindTooltip(TEXTO_ELIPTICA, { sticky: true, className: 'locamad-capa-tooltip' }),
     ]);
 
     const m30 = L.layerGroup([
@@ -192,21 +296,28 @@ export default function MapaLocalizaciones({
       figura.addTo(parques);
     });
 
-    capasRef.current = { zbedep, m30, parques, ruta: L.layerGroup() };
+    capasRef.current = { zbedep, eliptica, m30, parques, ruta: L.layerGroup() };
 
-    // Teselas OSM estándar (sin clave ni marcas de agua) con filtro editorial cálido y desaturado,
-    // aplicado solo a la capa base para que pines y capas de rodaje conserven su color.
+    // Teselas OSM estándar (sin clave ni marcas de agua) con filtro editorial cálido y desaturado (claro) o
+    // invertido y apagado (Sala Oscura), aplicado solo a la capa base para que pines y capas conserven su color.
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap contributors',
       className: 'locamad-tiles',
       maxZoom: 19,
     }).addTo(map);
 
+    // Un clic en el mapa cierra la tarjeta flotante o, en modo «punto de referencia», fija el origen de los radios.
+    map.on('click', (evento: L.LeafletMouseEvent) => {
+      if (origenRef.current === 'punto') setPuntoReferencia({ latitud: evento.latlng.lat, longitud: evento.latlng.lng });
+      else setFichaAbierta(null);
+    });
+
     return () => {
       observador.disconnect();
       map.remove();
       mapInstanceRef.current = null;
       markerLayerRef.current = null;
+      radiosRef.current = null;
       capasRef.current = {};
     };
   }, []);
@@ -226,35 +337,66 @@ export default function MapaLocalizaciones({
     });
   }, [capasActivas]);
 
-  // Ruta de scouting: línea discontinua con el orden exacto de selección y números junto a cada marcador.
+  // Cursor de cruz mientras se elige un punto de referencia.
+  useEffect(() => {
+    const contenedor = mapContainerRef.current;
+    if (!contenedor) return;
+    contenedor.classList.toggle('locamad-mapa-eligiendo', herramientasPro && origen === 'punto' && radios.length > 0);
+  }, [herramientasPro, origen, radios.length]);
+
+  // Radios de 1, 3 y 5 km desde la base o el punto de referencia (círculos con su etiqueta).
+  useEffect(() => {
+    const capa = radiosRef.current;
+    if (!capa) return;
+    capa.clearLayers();
+    if (!herramientasPro || !centroRadios || radios.length === 0) return;
+    const centro: L.LatLngTuple = [centroRadios.latitud, centroRadios.longitud];
+    L.circleMarker(centro, { radius: 5, color: '#fff', weight: 2, fillColor: '#C27A2C', fillOpacity: 1, interactive: false }).addTo(capa);
+    [...radios].sort((a, b) => a - b).forEach((km) => {
+      L.circle(centro, { radius: km * 1000, color: '#C27A2C', weight: 1.6, dashArray: '3 7', fillColor: '#C27A2C', fillOpacity: 0.035, interactive: false }).addTo(capa);
+      L.marker(puntoAlNorte(centroRadios, km), {
+        interactive: false,
+        keyboard: false,
+        icon: L.divIcon({ className: 'locamad-radio-etiqueta', html: `<span>${km} km</span>`, iconSize: [44, 18], iconAnchor: [22, 9] }),
+      }).addTo(capa);
+    });
+  }, [herramientasPro, centroRadios, radios]);
+
+  // Ruta: línea punteada en el orden elegido, números en los pines y, para quien gestiona, tiempo y distancia de cada tramo.
   useEffect(() => {
     const capa = capasRef.current.ruta;
     if (!capa) return;
     capa.clearLayers();
-    const puntos = rutaIds.flatMap((id, indice) => {
-      const item = items.find((candidato) => candidato.id === id);
-      const coordenadas = leerCoordenadas(item);
-      return coordenadas ? [{ orden: indice + 1, posicion: [coordenadas.lat, coordenadas.lng] as L.LatLngTuple }] : [];
-    });
+    const { puntos, tramos } = resumenRuta;
     if (puntos.length < 2) return;
     L.polyline(
-      puntos.map((punto) => punto.posicion),
-      { color: '#1769aa', weight: 3, opacity: 0.85, dashArray: '9 8', interactive: false },
+      puntos.map((punto) => [punto.latitud, punto.longitud] as L.LatLngTuple),
+      { color: COLOR_RUTA, weight: 3, opacity: 0.85, dashArray: '9 8', interactive: false },
     ).addTo(capa);
-    puntos.forEach(({ orden, posicion }) => {
-      L.marker(posicion, {
+    puntos.forEach((punto, indice) => {
+      L.marker([punto.latitud, punto.longitud], {
         interactive: false,
         keyboard: false,
         zIndexOffset: 1000,
         icon: L.divIcon({
           className: 'locamad-ruta-numero',
-          html: `<span style="display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:#1769aa;color:#fff;border:2px solid #fff;font:700 11px Arial,sans-serif;box-shadow:0 1px 4px #0006">${orden}</span>`,
+          html: `<span class="locamad-ruta-chip">${indice + 1}</span>`,
           iconSize: [20, 20],
           iconAnchor: [-2, 44],
         }),
       }).addTo(capa);
     });
-  }, [items, rutaIds]);
+    if (herramientasPro) {
+      tramos.forEach((tramo) => {
+        L.marker(tramo.medio, {
+          interactive: false,
+          keyboard: false,
+          zIndexOffset: 900,
+          icon: L.divIcon({ className: 'locamad-tramo', html: `<span>${etiquetaTramo(tramo)}</span>`, iconSize: [96, 22], iconAnchor: [48, 11] }),
+        }).addTo(capa);
+      });
+    }
+  }, [resumenRuta, herramientasPro]);
 
   useEffect(() => {
     const map = mapInstanceRef.current;
@@ -267,81 +409,23 @@ export default function MapaLocalizaciones({
     items.forEach((loc) => {
       const coordenadas = leerCoordenadas(loc);
       if (!coordenadas) return;
+      const resaltado = loc.id === activeId || loc.id === focusedId;
       const marker = L.marker([coordenadas.lat, coordenadas.lng], {
         icon: L.divIcon({
           className: 'locamad-marker-icon',
-          html: `<span style="position:absolute;left:7px;top:3px;width:19px;height:19px;background:${loc.id === activeId || loc.id === focusedId ? '#C27A2C' : '#14362B'};border:2px solid white;border-radius:50% 50% 50% 0;transform:rotate(-45deg);box-shadow:0 2px 5px #17201b66"></span>`,
+          html: `<span style="position:absolute;left:7px;top:3px;width:19px;height:19px;background:${resaltado ? '#C27A2C' : '#14362B'};border:2px solid white;border-radius:50% 50% 50% 0;transform:rotate(-45deg);box-shadow:0 2px 5px #17201b66"></span>`,
           iconSize: [32, 38],
           iconAnchor: [16, 36],
-          popupAnchor: [0, -32],
         }),
+        title: loc.nombre,
+        alt: loc.nombre,
       }).addTo(markerLayer);
 
-      const popup = document.createElement('div');
-      popup.style.minWidth = '170px';
-      if (loc.fotoPortada) {
-        const cover = document.createElement('img');
-        cover.src = loc.fotoPortada;
-        cover.alt = `Foto de portada: ${loc.nombre}`;
-        cover.loading = 'lazy';
-        cover.style.cssText = 'display:block;width:100%;height:92px;margin-bottom:7px;object-fit:cover;border:1px solid #dfe3db';
-        popup.append(cover);
-      }
-      const title = document.createElement('strong');
-      title.textContent = loc.nombre;
-      const detail = document.createElement('p');
-      detail.style.cssText = 'margin:3px 0 0;font-size:11px;color:#64748b';
-      detail.textContent = loc.distritoBarrio || loc.tipoEspacio;
-      popup.append(title, detail);
-      const detailsButton = document.createElement('button');
-      detailsButton.type = 'button';
-      detailsButton.textContent = etiquetaFicha;
-      detailsButton.style.cssText = 'display:block;margin-top:8px;padding:5px 8px;border:0;background:#14362B;color:white;font-size:11px;font-weight:600;cursor:pointer';
-      detailsButton.addEventListener('click', (event) => {
-        event.stopPropagation();
-        onSelect(loc.id);
+      marker.on('click', (evento: L.LeafletMouseEvent) => {
+        L.DomEvent.stopPropagation(evento);
+        setFichaAbierta(loc.id);
+        onPinSelect(loc.id);
       });
-      popup.append(detailsButton);
-
-      const zone = loc.esZbedepCentro ? 'ZBEDEP Centro' : loc.esZbe ? 'ZBE Madrid' : '';
-      if (zone) {
-        const badge = document.createElement('p');
-        badge.style.cssText = 'margin:5px 0 0;font-size:10px;font-weight:700;color:#8a5832';
-        badge.textContent = zone;
-        popup.append(badge);
-      }
-
-      if (loc.estadoProyecto) {
-        const statusColors: Record<string, string> = {
-          EN_VALORACION: '#3d5d84',
-          PROPUESTA: '#806b2f',
-          PERMISO_SOLICITADO: '#a24e32',
-          APROBADA: '#38684a',
-          PRESELECCIONADA: '#3d5d84',
-          SCOUTING: '#806b2f',
-          TRAMITANDO_PERMISO: '#a24e32',
-          CONFIRMADA: '#38684a',
-          DESCARTADA: '#666a64',
-        };
-        const statusLabels: Record<string, string> = {
-          EN_VALORACION: 'En valoración',
-          PROPUESTA: 'Propuesta',
-          PERMISO_SOLICITADO: 'Permiso solicitado',
-          APROBADA: 'Aprobada',
-          PRESELECCIONADA: 'Preseleccionada',
-          SCOUTING: 'Scouting',
-          TRAMITANDO_PERMISO: 'Tramitando permiso',
-          CONFIRMADA: 'Confirmada',
-          DESCARTADA: 'Descartada',
-        };
-        const badge = document.createElement('span');
-        badge.style.cssText = `display:inline-block;margin-top:5px;padding:2px 6px;border-radius:3px;background:#eef2f5;color:${statusColors[loc.estadoProyecto] ?? '#596158'};font-size:10px;font-weight:700`;
-        badge.textContent = statusLabels[loc.estadoProyecto] ?? loc.estadoProyecto;
-        popup.append(badge);
-      }
-
-      marker.bindPopup(popup);
-      marker.on('click', () => onPinSelect(loc.id));
       marker.on('mouseover', () => onHover(loc.id));
       marker.on('mouseout', () => onHover(null));
       markersRef.current.set(loc.id, marker);
@@ -357,10 +441,8 @@ export default function MapaLocalizaciones({
       );
     }
 
-    const idEnfocado = itemEnfocado?.id ?? itemActivo?.id;
     const activa = itemEnfocado ?? itemActivo;
-    const marcadorActivo = idEnfocado ? markersRef.current.get(idEnfocado) : null;
-    if (activa && marcadorActivo) {
+    if (activa && markersRef.current.get(activa.id)) {
       // Guard estricto: sin coordenadas finitas reales (ni (0, 0)) Leaflet no se toca.
       const punto = leerCoordenadas(activa);
       if (!punto) return;
@@ -371,31 +453,33 @@ export default function MapaLocalizaciones({
       // Ni el zoom ni el centro previo del mapa pueden ser NaN: flyTo los usa para interpolar la animación.
       const zoomActual = Number(map.getZoom());
       const zoomSeguro = Number.isFinite(zoomActual) ? zoomActual : 13;
-      const zoom = activa.id === "gps-posicion-usuario" ? 17 : Math.max(zoomSeguro, 14);
+      const zoom = activa.id === ID_GPS ? 17 : Math.max(zoomSeguro, 14);
       try {
         const centro = map.getCenter();
         if (!centro || !Number.isFinite(centro.lat) || !Number.isFinite(centro.lng)) {
           map.setView([latNum, lngNum], zoom, { animate: false });
         } else {
-          map.flyTo([latNum, lngNum], zoom, { animate: true, duration: 0.6 });
+          map.flyTo([latNum, lngNum], zoom, { animate: true, duration: 0.7, easeLinearity: 0.2 });
+          // En pantallas estrechas la tarjeta flotante ocupa la parte baja: el pin queda un poco más arriba.
+          if (window.innerWidth < 640) map.once('moveend', () => map.panBy([0, 110], { animate: true, duration: 0.3 }));
         }
       } catch {
         map.setView([latNum, lngNum], zoom, { animate: false });
       }
-      marcadorActivo.openPopup();
     }
-  }, [activeId, etiquetaFicha, focusedId, focusRequest, items, onHover, onPinSelect, onSelect]);
+  }, [activeId, focusedId, focusRequest, items, onHover, onPinSelect]);
 
-  // Resalte del pin bajo el cursor sin reconstruir los marcadores. Va después del efecto que los crea.
+  // Resalte del pin bajo el cursor y desplazamiento suave hasta él si queda fuera de la zona central del mapa.
   useEffect(() => {
     const marcador = hoverId ? markersRef.current.get(hoverId) : null;
     if (!marcador) return;
     const elemento = marcador.getElement();
     elemento?.classList.add('locamad-pin-resaltado');
     marcador.setZIndexOffset(2000);
-    // Solo se desplaza (con el mismo zoom) si el pin queda fuera de la vista.
     const map = mapInstanceRef.current;
-    if (map && map.getSize().x > 0 && !map.getBounds().contains(marcador.getLatLng())) map.panTo(marcador.getLatLng());
+    if (map && map.getSize().x > 0 && !map.getBounds().pad(-0.18).contains(marcador.getLatLng())) {
+      map.panTo(marcador.getLatLng(), { animate: true, duration: 0.55, easeLinearity: 0.25 });
+    }
     return () => {
       elemento?.classList.remove('locamad-pin-resaltado');
       marcador.setZIndexOffset(0);
@@ -452,43 +536,146 @@ export default function MapaLocalizaciones({
     };
   }, [solarCone, items]);
 
+  const capasVisibles = CAPAS.filter((capa) => !soloCapas || soloCapas.includes(capa.id));
+  const activasContadas = capasVisibles.filter((capa) => capasActivas[capa.id]).length + (herramientasPro && radios.length > 0 ? 1 : 0);
+  const mostrarRuta = !soloCapas || soloCapas.includes('ruta');
+  const alternarCapa = (id: IdCapa) => setCapasActivas((actuales) => ({ ...actuales, [id]: !actuales[id] }));
+  const alternarRadio = (km: RadioKm) => setRadios((actuales) => (actuales.includes(km) ? actuales.filter((r) => r !== km) : [...actuales, km]));
+  const grupos: ReadonlyArray<{ id: 'zonas' | 'referencias'; titulo: string }> = [
+    { id: 'zonas', titulo: 'Zonas restringidas' },
+    { id: 'referencias', titulo: 'Referencias' },
+  ];
+
+  const datosFicha = itemFicha
+    ? {
+        id: itemFicha.id,
+        nombre: itemFicha.nombre,
+        tipoEspacio: itemFicha.tipoEspacio,
+        distritoBarrio: itemFicha.distritoBarrio,
+        fotoPortada: itemFicha.fotoPortada,
+        potenciaKw: itemFicha.potenciaKw,
+        luz: itemFicha.luz,
+        baseProduccion: itemFicha.baseProduccion,
+        zona: zonaDe(itemFicha),
+        estado: itemFicha.estadoProyecto && COLORES_ESTADO[itemFicha.estadoProyecto] ? { ...COLORES_ESTADO[itemFicha.estadoProyecto], etiqueta: t(COLORES_ESTADO[itemFicha.estadoProyecto].etiqueta) } : null,
+      }
+    : null;
+
   return (
     <div className="relative h-full min-h-0 w-full">
-      <div
-        ref={mapContainerRef}
-        className="z-0 h-full min-h-0 w-full rounded-sm border border-stone-300/40"
-      />
-      <div className="absolute right-3 top-3 z-[1000] w-56 border border-[#dfe2db] bg-white/95 shadow-md backdrop-blur-sm md:right-[5rem]">
-        <button
-          aria-expanded={panelAbierto}
-          className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-[11px] font-bold uppercase tracking-[0.08em] text-[#31382f]"
-          onClick={() => setPanelAbierto((abierto) => !abierto)}
-          type="button"
-        >
-          Capas de Rodaje (Madrid)
-          <span aria-hidden="true">{panelAbierto ? '▴' : '▾'}</span>
+      <div ref={mapContainerRef} className="z-0 h-full min-h-0 w-full rounded-sm border border-stone-300/40" />
+
+      <div className="mapa-capas">
+        <button aria-expanded={panelAbierto} className="mapa-capas-boton" onClick={() => setPanelAbierto((abierto) => !abierto)} type="button">
+          <Layers aria-hidden="true" size={14} />
+          <span>{t('Capas de Madrid')}</span>
+          {activasContadas > 0 && <b className="mapa-capas-contador">{activasContadas}</b>}
+          <ChevronDown aria-hidden="true" className={`ml-auto transition-transform duration-200 ${panelAbierto ? 'rotate-180' : ''}`} size={14} />
         </button>
         {panelAbierto && (
-          <ul className="space-y-0.5 border-t border-[#edf0e9] px-3 py-2">
-            {CAPAS.filter((capa) => !soloCapas || soloCapas.includes(capa.id)).map((capa) => (
-              <li key={capa.id}>
-                <label className="flex cursor-pointer items-center gap-2 py-1 text-[11px] text-[#31382f]">
-                  <input
-                    checked={capasActivas[capa.id]}
-                    className="size-3.5"
-                    onChange={() => setCapasActivas((actuales) => ({ ...actuales, [capa.id]: !actuales[capa.id] }))}
-                    style={{ accentColor: capa.color }}
-                    type="checkbox"
-                  />
-                  <span aria-hidden="true" className="size-2.5 shrink-0 rounded-sm" style={{ background: capa.color }} />
-                  {capa.etiqueta}
+          <div className="mapa-capas-cuerpo">
+            {grupos.map((grupo) => {
+              const delGrupo = capasVisibles.filter((capa) => capa.grupo === grupo.id);
+              if (delGrupo.length === 0) return null;
+              return (
+                <section key={grupo.id}>
+                  <p className="mapa-capas-grupo">{t(grupo.titulo)}</p>
+                  <ul>
+                    {delGrupo.map((capa) => (
+                      <li key={capa.id}>
+                        <label className="mapa-capas-fila">
+                          <input checked={capasActivas[capa.id]} onChange={() => alternarCapa(capa.id)} style={{ accentColor: capa.color }} type="checkbox" />
+                          <span aria-hidden="true" className="mapa-capas-punto" style={{ background: capa.color }} />
+                          {t(capa.etiqueta)}
+                        </label>
+                        {(capa.id === 'zbedep' || capa.id === 'eliptica') && capasActivas[capa.id] && (
+                          <p className="mapa-capas-aviso">
+                            <AlertTriangle aria-hidden="true" size={11} /> {t('Requiere gestionar el permiso de acceso')}
+                          </p>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              );
+            })}
+
+            {mostrarRuta && (
+              <section>
+                <p className="mapa-capas-grupo">{t('Producción')}</p>
+                <label className="mapa-capas-fila">
+                  <input checked={capasActivas.ruta} onChange={() => alternarCapa('ruta')} style={{ accentColor: COLOR_RUTA }} type="checkbox" />
+                  <span aria-hidden="true" className="mapa-capas-punto" style={{ background: COLOR_RUTA }} />
+                  {herramientasPro ? t('Ruta y tiempos de traslado') : t('Ruta de scouting')}
                 </label>
-              </li>
-            ))}
-            <li className="pt-1 text-[9px] leading-3 text-[#7b8179]">Trazados aproximados; no sustituyen a la cartografía oficial.</li>
-          </ul>
+                {herramientasPro && capasActivas.ruta && (
+                  <div className="mapa-capas-sub">
+                    {opcionesRuta.length > 1 && (
+                      <select aria-label={t('Ruta a mostrar')} className="mapa-capas-select" onChange={(evento) => setRutaElegida(evento.target.value)} value={rutaActual?.id}>
+                        {opcionesRuta.map((opcion) => (
+                          <option key={opcion.id} value={opcion.id}>
+                            {opcion.etiqueta} ({opcion.ids.length})
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                    {resumenRuta.tramos.length > 0 ? (
+                      <p className="mapa-capas-resumen" role="status">
+                        <RutaIcono aria-hidden="true" size={12} /> {resumenRuta.puntos.length} {t('paradas')} · {formatearKm(resumenRuta.km)} · ≈ {formatoDuracion(resumenRuta.minutos)}
+                      </p>
+                    ) : (
+                      <p className="mapa-capas-nota">{t('Marca dos o más localizaciones, o elige una jornada, para ver la ruta.')}</p>
+                    )}
+                  </div>
+                )}
+                {herramientasPro && (
+                  <div className="mapa-capas-sub">
+                    <p className="mapa-capas-subtitulo">{t('Radio de distancia desde')}</p>
+                    <select aria-label={t('Origen de los radios')} className="mapa-capas-select" onChange={(evento) => setOrigen(evento.target.value as OrigenRadio)} value={origen}>
+                      {bases.map((base) => (
+                        <option key={base.id} value={`base:${base.id}`}>
+                          {t('Base de producción')}: {base.nombre}
+                        </option>
+                      ))}
+                      <option value="activa">{t('Localización seleccionada')}</option>
+                      <option value="punto">{t('Punto en el mapa (haz clic)')}</option>
+                    </select>
+                    <div aria-label={t('Radios')} className="mapa-radios" role="group">
+                      {RADIOS_KM.map((km) => (
+                        <button aria-pressed={radios.includes(km)} className="mapa-radio" key={km} onClick={() => alternarRadio(km)} type="button">
+                          {km} km
+                        </button>
+                      ))}
+                    </div>
+                    {radios.length > 0 &&
+                      (centroRadios ? (
+                        <ul className="mapa-radios-cuenta" role="status">
+                          {[...radios].sort((a, b) => a - b).map((km) => (
+                            <li key={km}>
+                              <MapPin aria-hidden="true" size={11} /> {km} km · {dentroDelRadio(centroRadios, puntosConsulta, km).length} {t('localizaciones')}
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className="mapa-capas-nota">{origen === 'punto' ? t('Haz clic en el mapa para fijar el punto de referencia.') : t('Selecciona una localización para medir desde ella.')}</p>
+                      ))}
+                  </div>
+                )}
+              </section>
+            )}
+            <p className="mapa-capas-pie">{t('Trazados y tiempos aproximados; no sustituyen a la cartografía oficial ni al tráfico real.')}</p>
+          </div>
         )}
       </div>
+
+      {datosFicha && (
+        <FichaFlotanteMapa
+          datos={datosFicha}
+          onCerrar={() => setFichaAbierta(null)}
+          onVer={() => onSelect(datosFicha.id)}
+          textos={{ verFicha: etiquetaFicha, cerrar: t('Cerrar'), baseProd: t('Base prod.'), permisoAcceso: t('gestionar permiso de acceso'), sinFoto: t('Pendiente de foto') }}
+        />
+      )}
     </div>
   );
 }
