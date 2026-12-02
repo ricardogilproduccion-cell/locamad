@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { ArrowUpRight, Building2, ShieldAlert, Sun, X, Zap } from "lucide-react";
+import { ArrowUpRight, Building2, CalendarPlus, ShieldAlert, Sun, X, Zap } from "lucide-react";
 import ImagenSegura from "./ImagenSegura";
 
 /**
@@ -23,6 +23,12 @@ export interface DatosFichaMapa {
   estado?: { etiqueta: string; color: string } | null;
 }
 
+/** Acción de producción (solo para quien gestiona), por ejemplo «Enviar a jornada». */
+export interface AccionFichaMapa {
+  etiqueta: string;
+  alPulsar: () => void;
+}
+
 export interface TextosFichaMapa {
   verFicha: string;
   cerrar: string;
@@ -31,7 +37,7 @@ export interface TextosFichaMapa {
   sinFoto: string;
 }
 
-export default function FichaFlotanteMapa({ datos, textos, onVer, onCerrar }: { datos: DatosFichaMapa; textos: TextosFichaMapa; onVer: () => void; onCerrar: () => void }) {
+export default function FichaFlotanteMapa({ datos, textos, onVer, onCerrar, accion }: { datos: DatosFichaMapa; textos: TextosFichaMapa; onVer: () => void; onCerrar: () => void; accion?: AccionFichaMapa }) {
   const meta: Array<{ icono: ReactNode; texto: string }> = [];
   if (datos.luz) meta.push({ icono: <Sun aria-hidden="true" size={12} />, texto: datos.luz });
   if (typeof datos.potenciaKw === "number") meta.push({ icono: <Zap aria-hidden="true" size={12} />, texto: `${datos.potenciaKw} kW` });
@@ -69,9 +75,16 @@ export default function FichaFlotanteMapa({ datos, textos, onVer, onCerrar }: { 
             <ShieldAlert aria-hidden="true" size={13} /> {datos.zona} · {textos.permisoAcceso}
           </p>
         )}
-        <button className="ficha-mapa-ver" onClick={onVer} type="button">
-          {textos.verFicha} <ArrowUpRight aria-hidden="true" size={14} />
-        </button>
+        <div className="ficha-mapa-pie">
+          <button className="ficha-mapa-ver" onClick={onVer} type="button">
+            {textos.verFicha} <ArrowUpRight aria-hidden="true" size={14} />
+          </button>
+          {accion && (
+            <button className="ficha-mapa-accion" onClick={accion.alPulsar} type="button">
+              <CalendarPlus aria-hidden="true" size={13} /> {accion.etiqueta}
+            </button>
+          )}
+        </div>
       </div>
     </article>
   );

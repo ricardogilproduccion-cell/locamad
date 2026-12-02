@@ -47,6 +47,7 @@ import { limpiarPaginasOffline } from "./RegistroServiceWorker";
 import CapturaRapida from "./CapturaRapida";
 import DossierEditorial, { type AlcanceDossier, type TemaDossier } from "./DossierEditorial";
 import { DossierLujoAjustado } from "./DossierLujo";
+import EnviarAJornada, { type ResultadoEnvio } from "./EnviarAJornada";
 import TarjetaNormativaMadrid, { evaluarLocalizacion } from "./TarjetaNormativaMadrid";
 import { AJUSTES_MESA_INICIALES, BarraControlesMesa, FotoCinematografica, SelectorVista, type AjustesMesa } from "./MesaDeLuz";
 import ComparadorCaraACara, { MAX_COMPARADAS } from "./ComparadorCaraACara";
@@ -91,6 +92,7 @@ import {
   ClipboardCopy,
   Calculator,
   CalendarClock,
+  CalendarPlus,
   ChevronDown,
   Crosshair,
   Download,
@@ -546,6 +548,9 @@ function ExploradorInterno({
   // Asistente IA con clave propia: solo Administración, Producción y Localizaciones, nunca en vista de cliente ni para invitados.
   const asistenteIA = useAsistenteIA({ rol: usuario?.rol, vistaCliente });
   const [modalIA, setModalIA] = useState(false);
+  // Enviar localizaciones a una jornada (ids) y jornada que se abre al terminar.
+  const [envioJornada, setEnvioJornada] = useState<string[] | null>(null);
+  const [jornadaFoco, setJornadaFoco] = useState<{ id: string; clave: number } | null>(null);
   const [pestanaFormulario, setPestanaFormulario] = useState<"A" | "B" | "C">("A");
   const [cerrandoSesion, setCerrandoSesion] = useState(false);
   const [avisoCierre, setAvisoCierre] = useState<string[] | null>(null);
@@ -1965,8 +1970,20 @@ function ExploradorInterno({
         permisoEstado: ocultarInterno ? "" : (gestionLocal[localizacion.id]?.permisoEstado ?? ""),
         permisoTipo: ocultarInterno ? "" : (gestionLocal[localizacion.id]?.permisoTipo ?? ""),
         permisoFecha: ocultarInterno ? "" : (gestionLocal[localizacion.id]?.permisoFecha ?? ""),
+        // Datos operativos de preparación: internos, solo para quien gestiona.
+        operativa: ocultarInterno
+          ? undefined
+          : {
+              estado: estadosLocales[localizacion.id] ?? localizacion.estado,
+              potenciaKw: localizacion.potenciaElectricaKw,
+              galiboM: localizacion.galiboCamionesM,
+              baseProd: localizacion.espacioBaseProd,
+              motivoPermiso: motivoPlazo(localizacion, { corteTotal: gestionLocal[localizacion.id]?.corteTotal, parquePatrimonio: gestionLocal[localizacion.id]?.parquePatrimonio }),
+              verificacion: nivelVerificacion(gestionLocal[localizacion.id]?.verificacion),
+              tieneContacto: Boolean(gestionLocal[localizacion.id]?.contacto || telefonoPrincipal(gestionLocal[localizacion.id] ?? {}) || emailPrincipal(gestionLocal[localizacion.id] ?? {}) || localizacion.contactos.length > 0),
+            },
       })),
-    [localizacionesCatalogo, gestionLocal, ocultarInterno],
+    [localizacionesCatalogo, gestionLocal, ocultarInterno, estadosLocales],
   );
   const idsProyectoJornada = useMemo(
     () =>
@@ -1976,6 +1993,31 @@ function ExploradorInterno({
     [localizacionesCatalogo, proyectoActivoId],
   );
   const planActual = rutas[proyectoActivoId] ?? planVacio();
+  // Enviar a jornada: producción y administración; nunca en la vista de cliente ni para invitados.
+  const puedeEnviarAJornada = puedeGestionar && !ocultarInterno && !vistaCliente;
+  const abrirEnvioJornada = (ids: string[]) => {
+    if (puedeEnviarAJornada && ids.length > 0) setEnvioJornada(ids);
+  };
+  const confirmarEnvioJornada = (resultado: ResultadoEnvio) => {
+    setRutas((actuales) => ({ ...actuales, [proyectoActivoId]: resultado.plan }));
+    setEnvioJornada(null);
+    setNotificacion(
+      `${resultado.anadidas === 1 ? "Localización añadida" : `${resultado.anadidas} localizaciones añadidas`} a «${resultado.titulo}»${resultado.yaEstaban > 0 ? ` (${resultado.yaEstaban} ya estaba${resultado.yaEstaban === 1 ? "" : "n"} en la jornada)` : ""}.`,
+    );
+    if (resultado.abrir) {
+      setJornadaFoco({ id: resultado.jornadaId, clave: Date.now() });
+      fijarVista("jornada");
+    }
+  };
+  // Jornadas en las que ya está cada localización (indicador de las tarjetas, solo producción).
+  const jornadasPorLocalizacion = useMemo(() => {
+    const mapa = new Map<string, Array<{ id: string; fecha: string; titulo: string }>>();
+    if (ocultarInterno) return mapa;
+    for (const jornada of planActual.jornadas) {
+      for (const parada of jornada.paradas) mapa.set(parada.id, [...(mapa.get(parada.id) ?? []), { id: jornada.id, fecha: jornada.fecha, titulo: jornada.titulo }]);
+    }
+    return mapa;
+  }, [planActual, ocultarInterno]);
   const idsProyectosServidor = useMemo(() => proyectosServidor.map((proyecto) => proyecto.id), [proyectosServidor]);
   const avisarPresupuestoLocal = useCallback(() => avisar("No se pudo guardar el presupuesto en el proyecto: queda en este navegador.", "aviso"), [avisar]);
   const presupuestoRemoto = usePresupuestoRemoto({
@@ -3502,7 +3544,7 @@ function ExploradorInterno({
       {localizacionesSeleccionadas.length > 0 && (
         <div
           aria-label={t("Acciones sobre la selección")}
-          className={`fixed bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] left-1/2 z-[950] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-1.5 overflow-x-auto rounded-full border border-[#D6D3D1]/70 bg-white/95 p-1.5 shadow-xl backdrop-blur-sm md:bottom-[4.75rem] print:hidden ${vista === "dividida" ? "md:left-[22.5vw]" : "md:left-1/2"}`}
+          className={`fixed bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] left-1/2 z-[950] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-1.5 overflow-x-auto rounded-full border border-[#D6D3D1]/70 bg-white/95 p-1.5 shadow-xl backdrop-blur-sm md:bottom-[4.75rem] print:hidden ${vista === "dividida" ? "md:left-[22.5vw] md:max-w-[calc(45vw-1.5rem)]" : "md:left-1/2"}`}
           role="toolbar"
         >
           <span className="hidden shrink-0 pl-3 pr-1 text-[10px] font-bold uppercase tracking-[0.14em] text-[#A0784A] sm:inline">
@@ -3535,6 +3577,15 @@ function ExploradorInterno({
               <Route size={14} /> {t("Ruta Scouting")} ({localizacionesSeleccionadas.length})
             </button>
           )}
+          {puedeEnviarAJornada && (
+            <button
+              className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#14362B]/25 bg-white px-3.5 text-xs font-semibold text-[#14362B] transition-colors hover:bg-[#F1F4F1]"
+              onClick={() => abrirEnvioJornada(localizacionesSeleccionadas)}
+              type="button"
+            >
+              <CalendarPlus size={14} /> {t("A jornada")} ({localizacionesSeleccionadas.length})
+            </button>
+          )}
         </div>
       )}
 
@@ -3546,7 +3597,7 @@ function ExploradorInterno({
             <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                  <h1 className="font-serif text-[1.9rem] font-normal leading-none tracking-tight text-[#14362B]">{t("Localizaciones")}</h1>
+                  <h1 className="font-serif text-[1.6rem] font-normal leading-none tracking-tight text-[#14362B] sm:text-[1.9rem]">{t("Localizaciones")}</h1>
                   <span className="font-mono text-xs text-[#8C8A82]">
                     {ambitoBusqueda === "internet"
                       ? String(resultadosInternet.length).padStart(2, "0")
@@ -3861,13 +3912,15 @@ function ExploradorInterno({
                   </div>
                 </PopoverBarra>
                 {(vista === "galeria" || vista === "comparador") && <BarraControlesMesa ajustes={ajustesMesa} onChange={setAjustesMesa} />}
-                <span aria-live="polite" className="flex h-8 shrink-0 items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.08em] text-[#8C8A82]">
+                <span aria-live="polite" className={`h-8 shrink-0 items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.08em] text-[#8C8A82] ${buscando ? "flex" : "hidden sm:flex"}`}>
                   {buscando && <LoaderCircle className="animate-spin text-[#14362B]" size={12} />}
-                  {ambitoBusqueda === "todo"
-                    ? "Catálogo + internet"
-                    : ambitoBusqueda === "internet"
-                      ? "Internet"
-                      : "Catálogo"}
+                  <span className={buscando ? "hidden sm:inline" : ""}>
+                    {ambitoBusqueda === "todo"
+                      ? "Catálogo + internet"
+                      : ambitoBusqueda === "internet"
+                        ? "Internet"
+                        : "Catálogo"}
+                  </span>
                 </span>
               </div>
             </div>
@@ -3939,7 +3992,8 @@ function ExploradorInterno({
                 editable={puedeGestionar}
                 idsProyecto={idsProyectoJornada}
                 idsSeleccion={localizacionesSeleccionadas}
-                key={proyectoActivoId}
+                jornadaInicialId={jornadaFoco?.id ?? null}
+                key={`${proyectoActivoId}-${jornadaFoco?.clave ?? 0}`}
                 onAbrirFicha={seleccionarLocalizacion}
                 onCambiar={(plan) => setRutas((actuales) => ({ ...actuales, [proyectoActivoId]: plan }))}
                 onReintentar={syncJornadas.reintentar}
@@ -4214,11 +4268,11 @@ function ExploradorInterno({
                                 {botonAnadirFoto}
 
                                 {fotosCard.length > 1 && (
-                                  <span className={`absolute bottom-2 left-2 flex max-w-[60%] gap-1 ${visibleAlHover}`}>
+                                  <span className={`absolute bottom-2 left-2 flex max-w-[60%] gap-1 [@media(pointer:coarse)]:max-w-[88%] ${visibleAlHover}`}>
                                     {fotosCard.slice(0, 5).map((foto, indice) => (
                                       <button
                                         aria-label={`Ver foto ${indice + 1} de ${localizacion.nombre}`}
-                                        className={`h-7 w-10 shrink-0 overflow-hidden rounded-md ring-2 transition-all duration-150 ${
+                                        className={`h-7 w-10 shrink-0 overflow-hidden rounded-md ring-2 transition-all duration-150 [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:w-12 ${
                                           indice === indiceMini ? "ring-white" : "opacity-80 ring-transparent hover:opacity-100 hover:ring-white/70"
                                         }`}
                                         key={`${indice}-${foto.slice(-16)}`}
@@ -4257,6 +4311,11 @@ function ExploradorInterno({
                                       },
                                     ],
                                     [
+                                      "Enviar a jornada",
+                                      <CalendarPlus key="jornada" size={14} />,
+                                      () => abrirEnvioJornada([localizacion.id]),
+                                    ],
+                                    [
                                       "Marcar para Dossier/Ruta",
                                       seleccionada ? <Check key="marcar" size={14} /> : <ListPlus key="marcar" size={14} />,
                                       () =>
@@ -4266,10 +4325,10 @@ function ExploradorInterno({
                                             : [...seleccionadas, localizacion.id],
                                         ),
                                     ],
-                                  ] as const).map(([etiquetaBoton, icono, accion]) => (
+                                  ] as const).filter(([etiquetaBoton]) => etiquetaBoton !== "Enviar a jornada" || puedeEnviarAJornada).map(([etiquetaBoton, icono, accion]) => (
                                     <button
                                       aria-label={t(etiquetaBoton)}
-                                      className="grid size-8 place-items-center rounded-[2px] bg-white/90 text-[#14362B] transition-colors duration-200 hover:bg-white"
+                                      className="grid size-8 place-items-center rounded-[2px] bg-white/90 text-[#14362B] transition-colors duration-200 hover:bg-white [@media(pointer:coarse)]:size-11"
                                       key={etiquetaBoton}
                                       onClick={(event) => {
                                         event.stopPropagation();
@@ -4288,7 +4347,7 @@ function ExploradorInterno({
                           )}
 
                           <label
-                            className={`absolute left-2.5 top-2.5 flex h-7 cursor-pointer items-center gap-1.5 rounded-[2px] px-2.5 transition-colors ${
+                            className={`absolute left-2.5 top-2.5 flex h-7 cursor-pointer items-center gap-1.5 rounded-[2px] px-2.5 transition-colors [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:px-3.5 ${
                               seleccionada ? "bg-[#14362B] text-white" : "bg-white/90 text-[#2B2F2A] hover:bg-white"
                             }`}
                             onClick={(event) => event.stopPropagation()}
@@ -4326,7 +4385,7 @@ function ExploradorInterno({
                                 aria-expanded={menuEstadoId === localizacion.id}
                                 aria-haspopup="menu"
                                 aria-label={`Cambiar estado de ${localizacion.nombre}`}
-                                className={`flex h-7 items-center gap-1 rounded-[2px] px-2.5 font-mono text-[10px] font-medium uppercase tracking-wider ${colorEstadoLocalizacion(estadoActual(localizacion))}`}
+                                className={`flex h-7 items-center gap-1 rounded-[2px] px-2.5 font-mono text-[10px] font-medium uppercase tracking-wider [@media(pointer:coarse)]:h-10 ${colorEstadoLocalizacion(estadoActual(localizacion))}`}
                                 onClick={(event) => {
                                   event.stopPropagation();
                                   setMenuEstadoId((abierto) => (abierto === localizacion.id ? null : localizacion.id));
@@ -4453,6 +4512,12 @@ function ExploradorInterno({
                                 {t(estadoProyectoLabel[asignacionActiva.estadoScouting] ?? asignacionActiva.estadoScouting)}
                               </span>
                             )}
+                            {(jornadasPorLocalizacion.get(localizacion.id) ?? []).slice(0, 2).map((jornada) => (
+                              <span className="flex items-center gap-1 rounded-sm bg-[#e8efe9] px-2 py-0.5 text-[10px] font-semibold text-[#2c5b43]" key={jornada.id} title={t("Está en la hoja de jornada")}>
+                                <CalendarClock size={11} /> {jornada.fecha.split("-").reverse().join("/")}
+                                {jornada.titulo ? ` · ${jornada.titulo}` : ""}
+                              </span>
+                            ))}
                           </div>
 
                           {/* Pie: accesos a cartografía y ficha */}
@@ -4576,6 +4641,7 @@ function ExploradorInterno({
               onSelect={seleccionarLocalizacion}
               onPinSelect={seleccionarPinMapa}
               herramientasPro={!ocultarInterno}
+              onEnviarAJornada={puedeEnviarAJornada ? (id) => abrirEnvioJornada([id]) : undefined}
               rutaIds={rutaMapa}
               rutasDisponibles={rutasDelMapa}
               solarCone={conoSolar && (!localizacionActivaId || conoSolar.id === localizacionActivaId) ? conoSolar : null}
@@ -4776,6 +4842,16 @@ function ExploradorInterno({
                   type="button"
                 >
                   <Sparkles aria-hidden="true" size={13} /> {t("Analizar fotos con IA")}
+                </button>
+              )}
+              {puedeEnviarAJornada && (
+                <button
+                  className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#14362B]/20 bg-white px-3.5 text-xs font-semibold text-[#14362B] transition-all duration-200 hover:bg-[#F4F1EA]"
+                  onClick={() => abrirEnvioJornada([localizacionActiva.id])}
+                  title={t("Añade la localización a una hoja de jornada")}
+                  type="button"
+                >
+                  <CalendarPlus aria-hidden="true" size={13} /> {t("Enviar a jornada")}
                 </button>
               )}
               <button
@@ -5817,6 +5893,17 @@ function ExploradorInterno({
           onDescargar={() => void exportarRespaldo("todos").then(salir)}
           onSinCopia={salir}
           soloAqui={avisoCierre}
+        />
+      )}
+
+      {envioJornada && puedeEnviarAJornada && (
+        <EnviarAJornada
+          catalogo={catalogoJornada}
+          ids={envioJornada}
+          onCerrar={() => setEnvioJornada(null)}
+          onConfirmar={confirmarEnvioJornada}
+          plan={planActual}
+          proyecto={proyectos.find((candidato) => candidato.id === proyectoActivoId)?.nombre ?? "Todos los proyectos"}
         />
       )}
 

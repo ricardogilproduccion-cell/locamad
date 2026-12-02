@@ -146,12 +146,15 @@ export default function MapaLocalizaciones({
   solarCone = null,
   soloCapas,
   herramientasPro = false,
+  onEnviarAJornada,
   etiquetaFicha = 'Ver ficha técnica',
 }: {
   /** Limita el panel a estas capas, todas activas de inicio. */
   soloCapas?: readonly IdCapa[];
   /** Radios desde la base y tiempos de traslado: solo para quien gestiona (nunca en la vista de cliente). */
   herramientasPro?: boolean;
+  /** Envía una localización a una hoja de jornada (solo para quien gestiona). */
+  onEnviarAJornada?: (id: string) => void;
   etiquetaFicha?: string;
   rutaIds?: string[];
   /** Rutas entre las que elegir (selección, jornadas del proyecto…); sin ellas se usa `rutaIds`. */
@@ -672,6 +675,7 @@ export default function MapaLocalizaciones({
         <FichaFlotanteMapa
           datos={datosFicha}
           onCerrar={() => setFichaAbierta(null)}
+          accion={onEnviarAJornada && datosFicha.id !== ID_GPS ? { etiqueta: t('Enviar a jornada'), alPulsar: () => onEnviarAJornada(datosFicha.id) } : undefined}
           onVer={() => onSelect(datosFicha.id)}
           textos={{ verFicha: etiquetaFicha, cerrar: t('Cerrar'), baseProd: t('Base prod.'), permisoAcceso: t('gestionar permiso de acceso'), sinFoto: t('Pendiente de foto') }}
         />

@@ -43,6 +43,7 @@ interface MapaLocalizacionesClienteProps {
   rutaIds?: string[];
   rutasDisponibles?: readonly RutaMapa[];
   herramientasPro?: boolean;
+  onEnviarAJornada?: (id: string) => void;
   soloCapas?: readonly IdCapa[];
   etiquetaFicha?: string;
 }
@@ -68,6 +69,7 @@ export default function MapaLocalizacionesCliente({
   rutaIds,
   rutasDisponibles,
   herramientasPro,
+  onEnviarAJornada,
   solarCone,
   soloCapas,
   etiquetaFicha,
@@ -85,6 +87,7 @@ export default function MapaLocalizacionesCliente({
       rutaIds={rutaIds}
       rutasDisponibles={rutasDisponibles}
       herramientasPro={herramientasPro}
+      onEnviarAJornada={onEnviarAJornada}
       solarCone={solarCone}
       soloCapas={soloCapas}
       etiquetaFicha={etiquetaFicha}

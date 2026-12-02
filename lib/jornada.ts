@@ -5,6 +5,7 @@
 import { formatearKm, trasladoUrbano } from "./direccion";
 import { diagnosticoEntorno } from "./entorno-rodaje";
 import { calcularLuzSolar, fechaIsoMadrid, formatoHoraMadrid } from "./solar";
+import type { MotivoPlazo } from "./plazos-tramitacion";
 
 export const DURACION_POR_DEFECTO_MIN = 45;
 export const HORA_INICIO_POR_DEFECTO = "09:00";
@@ -237,6 +238,19 @@ export interface LocalizacionJornada {
   permisoEstado: string;
   permisoTipo: string;
   permisoFecha: string;
+  /**
+   * Datos operativos para preparar la jornada (estado, potencia, gálibo, base, permiso, visita, contacto). Son INTERNOS:
+   * solo se rellenan para quien gestiona; invitados y vista de cliente no los reciben.
+   */
+  operativa?: {
+    estado: string;
+    potenciaKw: number | null;
+    galiboM: number | null;
+    baseProd: boolean;
+    motivoPermiso: MotivoPlazo;
+    verificacion: string;
+    tieneContacto: boolean;
+  };
 }
 
 export interface AvisoRuta {
@@ -253,6 +267,8 @@ export interface ParadaCalculada {
   fin: number;
   /** Traslado desde la parada anterior con coordenadas (null en la primera). */
   traslado: { km: number; minutos: number } | null;
+  /** Id de la parada desde la que se mide ese traslado. */
+  desdeId: string | null;
   avisos: AvisoRuta[];
 }
 
@@ -308,7 +324,7 @@ export function calcularRuta(jornada: Jornada, localizaciones: readonly Localiza
     if (libreDesde !== null && llegada < posible) {
       avisos.unshift({ tono: "alerta", texto: `No llegas a las ${hhmm(llegada)}: contando el traslado, no antes de las ${hhmm(posible)}.` });
     }
-    resultado.push({ parada, loc, llegada, fin, traslado, avisos });
+    resultado.push({ parada, loc, llegada, fin, traslado, desdeId: traslado ? (anterior?.id ?? null) : null, avisos });
     libreDesde = fin;
     if (tieneCoordenadas(loc)) anterior = loc;
   }

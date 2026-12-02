@@ -30,6 +30,8 @@ import {
 } from "@/lib/jornada";
 import { PERMISO_ESTADOS, PERMISO_TIPOS, enlaceLlamada, enlaceWhatsApp, mensajeContacto } from "@/lib/propiedad-permisos";
 import { fechaIsoMadrid } from "@/lib/solar";
+import { ETIQUETA_NIVEL, resumenNiveles } from "@/lib/preparacion";
+import { DatosOperativos, IndicadorPreparacion, InsigniaEstado, preparacionDe } from "./OperativaParada";
 import { InsigniaPermiso } from "./PropiedadPermisos";
 import { useToast } from "./ToastContext";
 
@@ -50,6 +52,21 @@ const etiquetaPermiso = (loc: LocalizacionJornada) =>
     .filter(Boolean)
     .join(" · ");
 const direccionDe = (loc: LocalizacionJornada) => [loc.direccion, loc.distrito || loc.municipio].filter(Boolean).join(" · ");
+
+/** Línea operativa para la hoja impresa (solo quien gestiona): base, potencia, gálibo y preparación. */
+const textoOperativo = (loc: LocalizacionJornada, fecha: string) => {
+  const o = loc.operativa;
+  if (!o) return "";
+  const preparacion = preparacionDe(loc, fecha);
+  return [
+    o.baseProd ? "base de producción" : "sin base",
+    o.potenciaKw !== null ? `${o.potenciaKw} kW` : "kW sin confirmar",
+    o.galiboM !== null ? `gálibo ${o.galiboM} m` : "gálibo sin medir",
+    preparacion ? `preparación ${preparacion.hechos}/${preparacion.total} (${ETIQUETA_NIVEL[preparacion.nivel].toLowerCase()})` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+};
 
 interface Resumen {
   km: number;
@@ -129,6 +146,11 @@ function HojaImpresa({ proyecto, jornada, paradas, resumen, enlaces, ocultarInte
                             <p>
                               <b>Permiso:</b> {etiquetaPermiso(p.loc)}
                             </p>
+                            {p.loc.operativa && (
+                              <p>
+                                <b>Operativa:</b> {textoOperativo(p.loc, jornada.fecha)}
+                              </p>
+                            )}
                           </>
                         )}
                       </>
@@ -194,7 +216,10 @@ export default function PlanJornada({
   onCambiar,
   onReintentar,
   onAbrirFicha,
+  jornadaInicialId = null,
 }: {
+  /** Jornada que se abre primero (por ejemplo, la que acaba de recibir una localización). */
+  jornadaInicialId?: string | null;
   proyecto: string;
   catalogo: readonly LocalizacionJornada[];
   idsProyecto: readonly string[];
@@ -210,7 +235,7 @@ export default function PlanJornada({
   onAbrirFicha: (id: string) => void;
 }) {
   const { avisar } = useToast();
-  const [elegida, setElegida] = useState<string | null>(null);
+  const [elegida, setElegida] = useState<string | null>(jornadaInicialId);
   const [creando, setCreando] = useState(false);
   const [arrastrada, setArrastrada] = useState<number | null>(null);
   const [destino, setDestino] = useState<number | null>(null);
@@ -344,6 +369,26 @@ export default function PlanJornada({
             {resumen.ocaso !== null ? ` · ocaso ${hhmm(resumen.ocaso)}` : ""}
           </p>
 
+          {!ocultarInterno && (() => {
+            const niveles = paradas.flatMap((p) => {
+              const resultado = preparacionDe(p.loc, jornada.fecha);
+              return resultado ? [resultado.nivel] : [];
+            });
+            if (niveles.length === 0) return null;
+            const cuenta = resumenNiveles(niveles);
+            return (
+              <p aria-label="Preparación de la jornada" className="prep-resumen" role="status">
+                {(["lista", "casi", "pendiente", "bloqueada"] as const)
+                  .filter((nivel) => cuenta[nivel] > 0)
+                  .map((nivel) => (
+                    <span data-nivel={nivel} key={nivel}>
+                      {cuenta[nivel]} {ETIQUETA_NIVEL[nivel].toLowerCase()}
+                    </span>
+                  ))}
+              </p>
+            );
+          })()}
+
           {/* Salida a calle */}
           <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
             {tramos.length > 0 ? (
@@ -386,6 +431,8 @@ export default function PlanJornada({
               const nombre = p.loc?.nombre ?? "Localización no disponible";
               const llamada = p.loc ? enlaceLlamada(p.loc.telefono) : null;
               const whatsapp = p.loc ? enlaceWhatsApp(p.loc.telefono, mensajeContacto(p.loc.contacto, p.loc.nombre, p.loc.direccion)) : null;
+              const desdeNombre = p.desdeId ? paradas.find((otra) => otra.parada.id === p.desdeId)?.loc?.nombre : undefined;
+              const preparacion = preparacionDe(p.loc, jornada.fecha);
               return (
                 <li
                   className={`${arrastrada === indice ? "opacity-50" : ""} ${destino === indice && arrastrada !== indice ? "parada-destino" : ""}`}
@@ -403,6 +450,7 @@ export default function PlanJornada({
                   {p.traslado && (
                     <p className="flex items-center gap-1.5 py-2 pl-12 font-mono text-[11px] uppercase tracking-wider text-stone-500" data-traslado>
                       <CornerDownRight size={12} /> {p.traslado.minutos} min en coche · {formatearKm(p.traslado.km)}
+                      {desdeNombre ? <span className="normal-case tracking-normal"> · desde «{desdeNombre}»</span> : null}
                     </p>
                   )}
                   <article className="border-b border-[#D6D3D1]/70 py-4">
@@ -447,6 +495,13 @@ export default function PlanJornada({
                               <p className="font-serif text-xl leading-tight text-stone-500">{nombre}</p>
                             )}
                             {p.loc && <p className="mt-1 text-xs text-[#6B6962]">{direccionDe(p.loc)}</p>}
+                            {p.loc?.operativa && (
+                              <div className="mt-2 flex flex-wrap items-center gap-2">
+                                <InsigniaEstado estado={p.loc.operativa.estado} />
+                                {preparacion && <IndicadorPreparacion resultado={preparacion} />}
+                              </div>
+                            )}
+                            {p.loc?.operativa && <DatosOperativos fechaJornada={jornada.fecha} loc={p.loc} />}
                           </div>
                           {editable && (
                             <div className="flex shrink-0 gap-1">

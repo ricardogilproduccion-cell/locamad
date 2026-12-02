@@ -2010,3 +2010,62 @@ body {
     box-shadow: 0 6px 16px -6px rgb(0 0 0 / 0.7);
   }
 }
+
+/* ---------- Tarjeta flotante del mapa: acción de producción ---------- */
+.ficha-mapa-pie {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+  margin-top: 0.7rem;
+}
+
+.ficha-mapa-pie .ficha-mapa-ver {
+  margin-top: 0;
+}
+
+.ficha-mapa-accion {
+  display: inline-flex;
+  height: 2rem;
+  align-items: center;
+  gap: 0.3rem;
+  border: 1px solid rgb(27 59 43 / 0.3);
+  border-radius: 999px;
+  background: #ffffff;
+  padding: 0 0.8rem;
+  font: 600 11px system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+  color: #14362b;
+  transition: background-color 0.2s;
+}
+
+.ficha-mapa-accion:hover {
+  background: #f4f1ea;
+}
+
+@media screen {
+  html[data-theme="dark"] .ficha-mapa-accion {
+    border-color: #3a3631;
+    background: #1e1e1c;
+    color: #e5e1d8;
+  }
+  html[data-theme="dark"] .ficha-mapa-accion:hover {
+    background: #262321;
+  }
+}
+
+/* ---------- Mapa Pro en móvil: capas y tarjeta flotante sin solaparse con los controles ---------- */
+@media (max-width: 639px) {
+  /* El indicador «N localizaciones» ocupa la esquina superior izquierda: las capas bajan una fila. */
+  .mapa-capas {
+    top: 3.4rem;
+    right: 0.75rem;
+  }
+  /* La columna de GPS y cámara queda a la derecha: la tarjeta flotante no la tapa. */
+  .ficha-mapa {
+    width: calc(100% - 5.5rem);
+  }
+  .ficha-mapa-titulo {
+    font-size: 1.2rem;
+  }
+}
