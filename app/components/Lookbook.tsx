@@ -603,7 +603,7 @@ export default function Lookbook({
             )}
           </article>
         )}
-        {comparando && fotos.length > 1 && <ComparadorTomas fotos={fotos} key={actual.id} nombre={actual.nombre} onCerrar={() => setComparando(false)} pies={actual.pies} />}
+        {comparando && fotos.length > 1 && <ComparadorTomas fotos={fotos} key={actual.id} etiquetas={actual.etiquetas} nombre={actual.nombre} onCerrar={() => setComparando(false)} pies={actual.pies} />}
         {flechas}
       </div>
 

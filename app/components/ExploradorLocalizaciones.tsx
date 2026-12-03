@@ -93,6 +93,7 @@ import {
   Calculator,
   CalendarClock,
   CalendarPlus,
+  Copy,
   ChevronDown,
   Crosshair,
   Download,
@@ -191,6 +192,10 @@ import GestorFotos from "./GestorFotos";
 import TableroEstados from "./TableroEstados";
 import VisorFotos from "./VisorFotos";
 import { migrarPies, podarPies, type PiesFoto } from "@/lib/pies-foto";
+import TechScout from "./TechScout";
+import { fotosTrasAnadir, notaConApunte } from "@/lib/captura-campo";
+import { construirSubset } from "@/lib/tech-scout";
+import { etiquetasPublicas, leerEtiquetas, leyendasFotos, migrarEtiquetas, podarEtiquetas, type EtiquetasFoto } from "@/lib/etiquetas-foto";
 import MapaLocalizacionesCliente from "./MapaLocalizacionesCliente";
 import CalculadoraLogistica, { categoriaFiscalPorDistrito } from "./CalculadoraLogistica";
 import DocumentacionOperativa, { type PestanaDocumento } from "./DocumentacionOperativa";
@@ -968,12 +973,13 @@ function ExploradorInterno({
     // Los pies y las notas sobre plano acompañan a la foto a su nueva dirección.
     setGestionLocal((actuales) => {
       const gestion = actuales[id];
-      if (!gestion?.piesFoto && !gestion?.anotaciones) return actuales;
+      if (!gestion?.piesFoto && !gestion?.anotaciones && !gestion?.etiquetasFoto) return actuales;
       return {
         ...actuales,
         [id]: {
           ...gestion,
           ...(gestion.piesFoto ? { piesFoto: migrarPies(gestion.piesFoto, antes, urls) } : {}),
+          ...(gestion.etiquetasFoto ? { etiquetasFoto: migrarEtiquetas(gestion.etiquetasFoto, antes, urls) } : {}),
           ...(gestion.anotaciones ? { anotaciones: migrarAnotaciones(leerAnotaciones(gestion.anotaciones), antes, urls) } : {}),
         },
       };
@@ -2598,6 +2604,24 @@ function ExploradorInterno({
     }
   };
 
+  /** Sub-set: otro decorado en el mismo emplazamiento. Hereda ubicación y logística base, y arranca sin fotos, contactos, tarifas ni notas. */
+  const duplicarComoSubset = async (origen: Localizacion) => {
+    if (!puedeGestionar || ocultarInterno || guardandoFormulario) return;
+    const nombre = window.prompt(t("Nombre del sub-set"), `${origen.nombre} · ${t("Sub-set")}`);
+    if (nombre === null) return;
+    const { datos, gestion } = construirSubset(origen, gestionLocal[origen.id], nombre, placeholderCategoria(origen.tipoEspacio));
+    const proyectoId = proyectoActivoId === "todos" ? (origen.asignaciones[0]?.proyectoId ?? null) : proyectoActivoId;
+    setGuardandoFormulario(true);
+    try {
+      const alta = await darDeAlta(datos, gestion, "PROPUESTA", proyectoId, "");
+      setLocalizacionActivaId(alta.id);
+      setNotificacion(alta.enServidor ? "Sub-set creado en el mismo emplazamiento." : "Sub-set guardado solo en este navegador (no se pudo guardar en el servidor).");
+      if (alta.enServidor) router.refresh();
+    } finally {
+      setGuardandoFormulario(false);
+    }
+  };
+
   const estadoActual = (localizacion: Localizacion) => estadosLocales[localizacion.id] ?? localizacion.estado;
 
   // Datos de una localización para el control de plazos y presupuesto del proyecto.
@@ -2933,6 +2957,9 @@ function ExploradorInterno({
   const fotosRealesDe = (id: string) =>
     (localizacionesCatalogo.find((item) => item.id === id)?.fotos ?? []).filter((foto) => !esPlaceholder(foto));
   const piesDe = (id: string): PiesFoto => gestionLocal[id]?.piesFoto ?? {};
+  // Etiquetas de toma: el equipo de gestión ve todas; quien solo consulta, únicamente las públicas.
+  const etiquetasDeFicha = (id: string): EtiquetasFoto => (ocultarInterno ? etiquetasPublicas(gestionLocal[id]?.etiquetasFoto) : leerEtiquetas(gestionLocal[id]?.etiquetasFoto));
+  const leyendasDe = (id: string): PiesFoto => leyendasFotos(fotosRealesDe(id), piesDe(id), etiquetasDeFicha(id));
   const fijarFotosLocalizacion = (id: string, fotos: string[]) => {
     setEdicionesLocales((actuales) => ({ ...actuales, [id]: { ...actuales[id], fotos: fotos.slice(0, MAX_FOTOS_LOCALIZACION) } }));
     // La tarjeta vuelve a enseñar la portada.
@@ -2951,7 +2978,16 @@ function ExploradorInterno({
     // Escribir un pie no cambia las fotos: no se reescribe la lista en cada pulsación.
     if (fotos.join("\n") !== antes.join("\n")) fijarFotosLocalizacion(id, fotos);
     const notasFoto = gestionLocal[id]?.anotaciones;
-    actualizarGestion(id, { piesFoto: podarPies(pies, fotos), ...(notasFoto ? { anotaciones: podarAnotaciones(leerAnotaciones(notasFoto), fotos) } : {}) });
+    actualizarGestion(id, { piesFoto: podarPies(pies, fotos), ...(gestionLocal[id]?.etiquetasFoto ? { etiquetasFoto: podarEtiquetas(gestionLocal[id]?.etiquetasFoto, fotos) } : {}), ...(notasFoto ? { anotaciones: podarAnotaciones(leerAnotaciones(notasFoto), fotos) } : {}) });
+  };
+  /** Captura rápida sobre una localización existente: suma las tomas a su galería y el apunte a las notas de jefatura. */
+  const anadirTomasCaptura = (id: string, datos: { fotos: string[]; nota: string }) => {
+    if (!puedeGestionar) return;
+    const { fotos, anadidas } = fotosTrasAnadir(fotosRealesDe(id), datos.fotos, MAX_FOTOS_LOCALIZACION);
+    if (anadidas > 0) fijarFotosLocalizacion(id, fotos);
+    if (datos.nota) setNotasJefatura((actual) => ({ ...actual, [id]: notaConApunte(actual[id], datos.nota, new Date()) }));
+    setCapturaRapida(false);
+    setNotificacion(anadidas > 0 ? `${anadidas} ${anadidas === 1 ? "toma añadida" : "tomas añadidas"} a la localización.` : datos.nota ? "Nota añadida a la localización." : "No había tomas nuevas que añadir.");
   };
   const incorporarFoto = (id: string, foto: string, aviso: string) => {
     const reales = fotosRealesDe(id);
@@ -4689,7 +4725,7 @@ function ExploradorInterno({
                 key={localizacionActiva.id}
                 onAmpliar={(indice) => setVisor({ id: localizacionActiva.id, indice })}
                 onAnotar={puedeGestionar ? (foto, lista) => guardarAnotaciones(localizacionActiva.id, foto, lista) : undefined}
-                pies={piesDe(localizacionActiva.id)}
+                pies={leyendasDe(localizacionActiva.id)}
                 titulo={localizacionActiva.nombre}
                 vacio={
                   <>
@@ -4842,6 +4878,17 @@ function ExploradorInterno({
                   type="button"
                 >
                   <Sparkles aria-hidden="true" size={13} /> {t("Analizar fotos con IA")}
+                </button>
+              )}
+              {puedeGestionar && !ocultarInterno && (
+                <button
+                  className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#14362B]/20 bg-white px-3.5 text-xs font-semibold text-[#14362B] transition-all duration-200 hover:bg-[#F4F1EA] disabled:opacity-50"
+                  disabled={guardandoFormulario}
+                  onClick={() => void duplicarComoSubset(localizacionActiva)}
+                  title={t("Crea otra localización en el mismo emplazamiento, con su ubicación y logística base")}
+                  type="button"
+                >
+                  <Copy aria-hidden="true" size={13} /> {t("Duplicar como sub-set")}
                 </button>
               )}
               {puedeEnviarAJornada && (
@@ -5069,7 +5116,9 @@ function ExploradorInterno({
                         editable={puedeGestionar}
                         fotos={fotosGaleria}
                         onAmpliar={(indice) => setVisor({ id, indice })}
+                        etiquetas={etiquetasDeFicha(id)}
                         onCambiar={(fotos, pies) => guardarGaleria(id, fotos, pies)}
+                        onEtiquetas={puedeGestionar ? (nuevas) => actualizarGestion(id, { etiquetasFoto: nuevas }) : undefined}
                         pies={piesDe(id)}
                       />
                       {puedeGestionar && (
@@ -5396,6 +5445,15 @@ function ExploradorInterno({
                         valor={notasJefatura[localizacionActiva.id] ?? ""}
                       />
                     </section>
+                    <TechScout
+                      editable={puedeGestionar}
+                      key={`tech-${localizacionActiva.id}`}
+                      notas={gestionLocal[localizacionActiva.id]?.notasDepartamento}
+                      onNotas={(notasDepartamento) => actualizarGestion(localizacionActiva.id, { notasDepartamento })}
+                      onTechScout={(techScout) => actualizarGestion(localizacionActiva.id, { techScout })}
+                      prefijo={`ficha-${localizacionActiva.id}`}
+                      techScout={gestionLocal[localizacionActiva.id]?.techScout}
+                    />
                   </>
                 )}
 
@@ -5488,6 +5546,8 @@ function ExploradorInterno({
                             );
                           })}
                         </div>
+                        {/* El checklist técnico es interno: quien solo consulta no lo recibe ni lo ve. */}
+                        {!ocultarInterno && (
                         <div>
                           <div className="flex items-center justify-between text-[11px] font-semibold text-[#31382f]">
                             <span>Scouting técnico: {marcadas.length}/{CHECKLIST_SCOUTING.length} completado</span>
@@ -5512,6 +5572,7 @@ function ExploradorInterno({
                             ))}
                           </ul>
                         </div>
+                        )}
                       </div>
                     );
                   })()}
@@ -5657,13 +5718,23 @@ function ExploradorInterno({
         const localizacion = localizacionesCatalogo.find((item) => item.id === visor.id);
         const fotos = localizacion?.fotos.filter((foto) => !esPlaceholder(foto)) ?? [];
         return localizacion && fotos.length > 0 ? (
-          <VisorFotos fotos={fotos} inicio={visor.indice} key={`${visor.id}-${visor.indice}`} onCerrar={() => setVisor(null)} pies={piesDe(visor.id)} titulo={localizacion.nombre} />
+          <VisorFotos fotos={fotos} inicio={visor.indice} key={`${visor.id}-${visor.indice}`} onCerrar={() => setVisor(null)} pies={leyendasDe(visor.id)} titulo={localizacion.nombre} />
         ) : null;
       })()}
 
       {capturaRapida && puedeGestionar && (
         <CapturaRapida
+          existentes={localizacionesCatalogo.map((localizacion) => ({
+            id: localizacion.id,
+            nombre: localizacion.nombre,
+            direccion: localizacion.direccion,
+            latitud: localizacion.latitud,
+            longitud: localizacion.longitud,
+            sinUbicar: estaSinUbicar(gestionLocal[localizacion.id]),
+            fotos: localizacion.fotos.filter((foto) => !esPlaceholder(foto)).length,
+          }))}
           guardando={guardandoFormulario}
+          onAnadirTomas={anadirTomasCaptura}
           onCerrar={() => setCapturaRapida(false)}
           onGuardar={(resultado) => void guardarFormulario(resultado, { rapido: true })}
           proyectoId={proyectoActivoId === "todos" ? null : proyectoActivoId}

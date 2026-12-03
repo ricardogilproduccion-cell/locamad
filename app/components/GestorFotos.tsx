@@ -3,6 +3,7 @@
 import { useId } from "react";
 import { ArrowLeft, ArrowRight, Star, Trash2 } from "lucide-react";
 import ImagenSegura from "./ImagenSegura";
+import { ETIQUETAS_FOTO, alternarEtiqueta, etiquetasDe, textoEtiquetas, type EtiquetasFoto } from "@/lib/etiquetas-foto";
 import { EJEMPLOS_PIE, MAX_PIE, conPie, pieDe, podarPies, type PiesFoto } from "@/lib/pies-foto";
 import { PREFIJO_FOTOS_SUPABASE } from "@/lib/supabase";
 import { useIdioma } from "./IdiomaContexto";
@@ -14,14 +15,19 @@ const origenDe = (foto: string) =>
 export default function GestorFotos({
   fotos,
   pies,
+  etiquetas,
   editable,
   onCambiar,
+  onEtiquetas,
   onAmpliar,
 }: {
   fotos: readonly string[];
   pies?: PiesFoto;
+  /** Etiquetas de toma por foto; en solo lectura debe llegar ya filtrada a las públicas. */
+  etiquetas?: EtiquetasFoto;
   editable: boolean;
   onCambiar: (fotos: string[], pies: PiesFoto) => void;
+  onEtiquetas?: (etiquetas: EtiquetasFoto) => void;
   onAmpliar: (indice: number) => void;
 }) {
   const { t } = useIdioma();
@@ -69,6 +75,26 @@ export default function GestorFotos({
                     placeholder={t("Pie de foto / tiro")}
                     value={pie}
                   />
+                  {onEtiquetas && (
+                    <div aria-label={`${t("Etiquetas de la toma")} ${indice + 1}`} className="flex flex-wrap gap-1" role="group">
+                      {ETIQUETAS_FOTO.map((etiqueta) => {
+                        const activa = etiquetasDe(etiquetas, foto).includes(etiqueta.id);
+                        return (
+                          <button
+                            aria-pressed={activa}
+                            className="gestor-etiqueta"
+                            data-activa={activa}
+                            key={etiqueta.id}
+                            onClick={() => onEtiquetas(alternarEtiqueta(etiquetas, foto, etiqueta.id))}
+                            title={etiqueta.publica ? undefined : t("Solo equipo interno")}
+                            type="button"
+                          >
+                            {t(etiqueta.etiqueta)}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
                   <button
                     className="flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-[#14362B]/25 bg-white text-[11px] font-semibold text-[#14362B] transition-colors hover:bg-[#F4F1EA] disabled:opacity-50"
                     disabled={indice === 0}
@@ -92,7 +118,12 @@ export default function GestorFotos({
                   </div>
                 </div>
               ) : (
-                pie && <p className="mt-1.5 font-serif text-xs italic text-[#6B6962]">{pie}</p>
+                (pie || etiquetasDe(etiquetas, foto).length > 0) && (
+                  <p className="mt-1.5 font-serif text-xs italic text-[#6B6962]">
+                    {etiquetasDe(etiquetas, foto).length > 0 && <span className="mr-1 not-italic font-sans text-[10px] font-semibold uppercase tracking-[0.08em] text-[#1B3B2B]">{textoEtiquetas(etiquetasDe(etiquetas, foto))}</span>}
+                    {pie}
+                  </p>
+                )
               )}
             </li>
           );

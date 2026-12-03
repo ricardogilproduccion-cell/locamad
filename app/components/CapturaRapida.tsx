@@ -10,6 +10,16 @@ import TarjetaNormativaMadrid from "./TarjetaNormativaMadrid";
 import { categoriaFiscalPorDistrito } from "@/lib/tasas-madrid";
 import SelectorLibre from "./SelectorLibre";
 import { GRUPOS_TIPOLOGIA, TIPOLOGIAS } from "@/lib/tipologias";
+import { MAX_FOTOS_LOCALIZACION } from "@/lib/fotos-url";
+import {
+  MAX_NOTA_CAPTURA,
+  NOTAS_RAPIDAS,
+  añadirNotaRapida,
+  buscarEnCatalogo,
+  formatoDistancia,
+  localizacionesCercanas,
+  type CandidataCercana,
+} from "@/lib/captura-campo";
 import { ETIQUETA_SIN_UBICAR, TIPOLOGIA_POR_DEFECTO, TITULO_POR_DEFECTO, coordenadasOPorDefecto } from "@/lib/ubicacion";
 import { comprimirImagen, placeholderCategoria, type EstadoInicial, type ResultadoFormularioLocalizacion } from "./ModalFormularioLocalizacion";
 import type { CoordenadasPunto } from "./MapaPuntoLocalizacion";
@@ -56,7 +66,8 @@ const ESTADOS: ReadonlyArray<readonly [EstadoInicial, string]> = [
   ["CONTRATADA", "Contratada"],
   ["DESCARTADA", "Descartada"],
 ];
-const MAX_FOTOS = 3;
+/** Captura múltiple: tantas tomas como admite una ficha. */
+const MAX_FOTOS = MAX_FOTOS_LOCALIZACION;
 /** Con datos móviles lentos, pasado este tiempo la foto se queda en el teléfono y se sube más tarde. */
 const ESPERA_SUBIDA_MS = 40000;
 
@@ -66,16 +77,28 @@ const conLimite = <T,>(promesa: Promise<T>, ms: number) =>
     promesa.then(resolve, reject).finally(() => window.clearTimeout(reloj));
   });
 
+/** Localización del catálogo a la que se pueden añadir tomas desde la calle. */
+export interface DestinoCaptura extends CandidataCercana {
+  /** Fotos reales que ya tiene (las nuevas se suman hasta el máximo de la ficha). */
+  fotos: number;
+}
+
 interface Props {
   proyectoId: string | null;
   proyectos: ReadonlyArray<{ id: string; nombre: string }>;
   guardando: boolean;
+  /** Catálogo para sugerir localizaciones cercanas y añadirles tomas en lugar de crear otra ficha. */
+  existentes?: readonly DestinoCaptura[];
   onCerrar: () => void;
   onGuardar: (resultado: ResultadoFormularioLocalizacion) => void;
+  /** Añade las tomas (y un apunte opcional) a una localización existente. */
+  onAnadirTomas?: (id: string, datos: { fotos: string[]; nota: string }) => void;
 }
 
+const CATEGORIAS_RAPIDAS = TIPOLOGIAS.filter((tipologia) => tipologia.rapida);
+
 /** Captura en calle, en una sola pantalla: foto, GPS con mapa, datos esenciales y nota dictada. */
-export default function CapturaRapida({ proyectoId, proyectos, guardando, onCerrar, onGuardar }: Props) {
+export default function CapturaRapida({ proyectoId, proyectos, guardando, existentes = [], onCerrar, onGuardar, onAnadirTomas }: Props) {
   const { t, locale } = useIdioma();
   const camaraRef = useRef<HTMLInputElement | null>(null);
   const galeriaRef = useRef<HTMLInputElement | null>(null);
@@ -97,6 +120,11 @@ export default function CapturaRapida({ proyectoId, proyectos, guardando, onCerr
   const [fotos, setFotos] = useState<FotoCaptura[]>([]);
   const [dictando, setDictando] = useState(false);
   const [fotoIlegible, setFotoIlegible] = useState(false);
+  // «Nueva localización» o «Añadir tomas a una existente» (sugeridas por cercanía al GPS o buscadas por nombre).
+  const [modo, setModo] = useState<"nueva" | "existente">("nueva");
+  const [destinoId, setDestinoId] = useState<string | null>(null);
+  const [busquedaDestino, setBusquedaDestino] = useState("");
+  const puedeAnadir = existentes.length > 0 && Boolean(onAnadirTomas);
   const [puedeDictar] = useState(() => constructorDictado() !== null);
   const dictadoRef = useRef<Dictado | null>(null);
   const consultaRef = useRef(0);
@@ -162,17 +190,17 @@ export default function CapturaRapida({ proyectoId, proyectos, guardando, onCerr
     );
   }, [fijarPunto]);
 
-  // Si el permiso ya estaba concedido, la posición se toma al abrir (sin preguntar nada).
+  // La posición se toma al abrir: en móvil y en escritorio. Si el permiso está denegado se avisa y se puede tocar el mapa.
   const gpsAutomatico = useRef(false);
   useEffect(() => {
     if (gpsAutomatico.current) return;
     gpsAutomatico.current = true;
-    navigator.permissions
-      ?.query({ name: "geolocation" })
+    Promise.resolve(navigator.permissions?.query({ name: "geolocation" }))
       .then((permiso) => {
-        if (permiso.state === "granted") usarGps();
+        if (permiso?.state === "denied") setGps("denegado");
+        else usarGps();
       })
-      .catch(() => undefined);
+      .catch(() => usarGps());
   }, [usarGps]);
 
   const cambiarFoto = (id: number, cambios: Partial<FotoCaptura>) =>
@@ -198,7 +226,7 @@ export default function CapturaRapida({ proyectoId, proyectos, guardando, onCerr
   const anadirFotos = (evento: ChangeEvent<HTMLInputElement>) => {
     const archivos = Array.from(evento.target.files ?? []).filter((archivo) => archivo.type.startsWith("image/"));
     evento.target.value = "";
-    for (const archivo of archivos.slice(0, Math.max(0, MAX_FOTOS - fotos.length))) void procesarFoto(archivo);
+    for (const archivo of archivos.slice(0, Math.max(0, limiteFotos - fotos.length))) void procesarFoto(archivo);
   };
 
   const alternarDictado = () => {
@@ -233,12 +261,22 @@ export default function CapturaRapida({ proyectoId, proyectos, guardando, onCerr
   const normativa = useMemo(() => (punto ? evaluarNormativaMadrid(punto.latitud, punto.longitud, distrito, direccion) : null), [punto, direccion, distrito]);
 
   const subiendo = fotos.some((foto) => foto.estado === "subiendo");
+  const cercanas = useMemo(() => localizacionesCercanas(punto, existentes), [punto, existentes]);
+  const encontradas = useMemo(() => buscarEnCatalogo(busquedaDestino, existentes), [busquedaDestino, existentes]);
+  const destino = modo === "existente" ? (existentes.find((item) => item.id === destinoId) ?? null) : null;
+  const huecoDestino = destino ? Math.max(0, MAX_FOTOS - destino.fotos) : MAX_FOTOS;
+  const limiteFotos = Math.min(MAX_FOTOS, huecoDestino);
   // Sin GPS ni pin también se guarda: queda «pendiente de ubicar» y se coloca después.
-  const listo = !guardando && !subiendo;
+  // Para añadir tomas hay que elegir antes la localización, y debe quedar sitio en su galería.
+  const listo = !guardando && !subiendo && (modo === "nueva" || (destino !== null && fotos.length > 0 && huecoDestino > 0));
 
   const guardar = () => {
     if (!listo) return;
     dictadoRef.current?.stop();
+    if (modo === "existente" && destino && onAnadirTomas) {
+      onAnadirTomas(destino.id, { fotos: fotos.slice(0, huecoDestino).map((foto) => foto.url), nota: notas.trim() });
+      return;
+    }
     const ubicacion = coordenadasOPorDefecto(punto?.latitud, punto?.longitud);
     const { latitud, longitud } = ubicacion;
     const direccionFinal = direccion.trim() || (ubicacion.pendiente ? "" : `${latitud.toFixed(5)}, ${longitud.toFixed(5)}`);
@@ -304,17 +342,100 @@ export default function CapturaRapida({ proyectoId, proyectos, guardando, onCerr
         </header>
 
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-4 py-4">
+          {/* 0 · Destino: ficha nueva o tomas para una localización que ya existe */}
+          {puedeAnadir && (
+            <section aria-label={t("Destino de la captura")} data-captura-destino="">
+              <div aria-label={t("Destino de la captura")} className="grid grid-cols-2 gap-1.5" role="radiogroup">
+                {(["nueva", "existente"] as const).map((valor) => (
+                  <button aria-checked={modo === valor} className={`${pildora(modo === valor)} h-11`} data-modo={valor} key={valor} onClick={() => setModo(valor)} role="radio" type="button">
+                    {t(valor === "nueva" ? "Nueva localización" : "Añadir a una existente")}
+                  </button>
+                ))}
+              </div>
+              {modo === "nueva" && cercanas.length > 0 && (
+                <div className="mt-1.5 rounded-xl border border-[#E4CFA0] bg-[#FBF3DC] px-3 py-2" data-captura-aviso-cercana="" role="status">
+                  <p className="text-[11px] text-[#7A4E14]">
+                    {t("Ya hay localizaciones a menos de 250 m:")} {cercanas[0].localizacion.nombre} ({formatoDistancia(cercanas[0].metros)}).
+                  </p>
+                  <button
+                    className="mt-1 min-h-11 w-full rounded-full border border-[#7A4E14]/40 bg-white px-3 text-xs font-semibold text-[#7A4E14] active:bg-[#F6EBC9]"
+                    onClick={() => {
+                      setModo("existente");
+                      setDestinoId(cercanas[0].localizacion.id);
+                    }}
+                    type="button"
+                  >
+                    {t("Añadir las tomas a esa ficha")}
+                  </button>
+                </div>
+              )}
+              {modo === "existente" && (
+                <div className="mt-2 space-y-2">
+                  {cercanas.length > 0 && (
+                    <div>
+                      <p className={etiqueta}>{t("Cerca de ti")}</p>
+                      <ul className="mt-1 space-y-1" data-captura-cercanas="">
+                        {cercanas.map(({ localizacion, metros }) => (
+                          <li key={localizacion.id}>
+                            <button
+                              aria-pressed={destinoId === localizacion.id}
+                              className={`flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border px-3 text-left text-xs ${destinoId === localizacion.id ? "border-[#14362B] bg-[#14362B] text-white" : "border-[#D6D3D1]/70 bg-white text-[#14362B]"}`}
+                              data-destino={localizacion.id}
+                              onClick={() => setDestinoId(localizacion.id)}
+                              type="button"
+                            >
+                              <span className="min-w-0 truncate font-semibold">{localizacion.nombre}</span>
+                              <span className="shrink-0 font-mono text-[11px] opacity-80">{formatoDistancia(metros)}</span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  {cercanas.length === 0 && <p className="text-[11px] text-[#7A4E14]">{t(punto ? "No hay localizaciones a menos de 250 m. Búscala por nombre:" : "Activa el GPS para ver las cercanas, o búscala por nombre:")}</p>}
+                  <label className={etiqueta}>
+                    {t("Buscar localización")}
+                    <input className={campo} onChange={(evento) => setBusquedaDestino(evento.target.value)} placeholder={t("Nombre o dirección")} value={busquedaDestino} />
+                  </label>
+                  {encontradas.length > 0 && (
+                    <ul className="space-y-1" data-captura-resultados="">
+                      {encontradas.map((localizacion) => (
+                        <li key={localizacion.id}>
+                          <button
+                            aria-pressed={destinoId === localizacion.id}
+                            className={`flex min-h-11 w-full items-center rounded-xl border px-3 text-left text-xs font-semibold ${destinoId === localizacion.id ? "border-[#14362B] bg-[#14362B] text-white" : "border-[#D6D3D1]/70 bg-white text-[#14362B]"}`}
+                            data-destino={localizacion.id}
+                            onClick={() => setDestinoId(localizacion.id)}
+                            type="button"
+                          >
+                            <span className="truncate">{localizacion.nombre}</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {destino && (
+                    <p className="text-[11px] text-[#31382f]" data-captura-destino-elegido="" role="status">
+                      {t("Se añadirán las tomas a")} <strong>{destino.nombre}</strong> · {destino.fotos}/{MAX_FOTOS} {t("fotos")}
+                      {huecoDestino === 0 && <span className="text-[#9A3B2C]"> · {t("Su galería está llena.")}</span>}
+                    </p>
+                  )}
+                </div>
+              )}
+            </section>
+          )}
+
           {/* 1 · Foto */}
           <section aria-live="polite">
             <p className={etiqueta}>
-              {t("Fotografía")} ({fotos.length}/{MAX_FOTOS})
+              {t("Fotografía")} ({fotos.length}/{limiteFotos})
             </p>
             <input accept="image/*" capture="environment" className="sr-only" onChange={anadirFotos} ref={camaraRef} type="file" />
             <input accept="image/*" className="sr-only" multiple onChange={anadirFotos} ref={galeriaRef} type="file" />
             <div className="mt-1.5 grid grid-cols-[2fr_1fr] gap-2">
               <button
                 className="flex h-14 items-center justify-center gap-2 rounded-2xl bg-[#14362B] text-sm font-semibold text-white shadow-sm active:scale-[0.98] disabled:opacity-50"
-                disabled={fotos.length >= MAX_FOTOS}
+                disabled={fotos.length >= limiteFotos}
                 onClick={() => camaraRef.current?.click()}
                 type="button"
               >
@@ -322,7 +443,7 @@ export default function CapturaRapida({ proyectoId, proyectos, guardando, onCerr
               </button>
               <button
                 className="flex h-14 items-center justify-center gap-2 rounded-2xl border border-[#14362B]/25 bg-white text-sm font-semibold text-[#14362B] active:scale-[0.98] disabled:opacity-50"
-                disabled={fotos.length >= MAX_FOTOS}
+                disabled={fotos.length >= limiteFotos}
                 onClick={() => galeriaRef.current?.click()}
                 type="button"
               >
@@ -363,7 +484,7 @@ export default function CapturaRapida({ proyectoId, proyectos, guardando, onCerr
             )}
           </section>
 
-          {/* 2 · Ubicación */}
+          {/* 2 · Ubicación (ayuda a encontrar la ficha cercana; no se modifica la de la localización existente) */}
           <section aria-live="polite" className="space-y-2.5">
             <button
               className={`flex h-14 w-full items-center justify-center gap-2 rounded-2xl text-sm font-semibold active:scale-[0.98] disabled:opacity-60 ${
@@ -422,6 +543,8 @@ export default function CapturaRapida({ proyectoId, proyectos, guardando, onCerr
 
           {/* 3 · Datos esenciales */}
           <section className="space-y-3">
+            {modo === "nueva" && (
+            <>
             <label className={etiqueta}>
               {t("Título")}
               <input
@@ -438,6 +561,13 @@ export default function CapturaRapida({ proyectoId, proyectos, guardando, onCerr
             </label>
             <div>
               <p className={etiqueta}>{t("Categoría")}</p>
+              <div aria-label={t("Categorías habituales")} className="mt-1.5 flex gap-1.5 overflow-x-auto pb-1" data-captura-categorias="" role="group">
+                {CATEGORIAS_RAPIDAS.map((categoria) => (
+                  <button aria-pressed={tipo === categoria.etiqueta} className={`${pildora(tipo === categoria.etiqueta)} shrink-0 whitespace-nowrap`} key={categoria.etiqueta} onClick={() => setTipo(categoria.etiqueta)} type="button">
+                    {t(categoria.etiqueta)}
+                  </button>
+                ))}
+              </div>
               <div className="mt-1.5">
                 <SelectorLibre
                   className={campo}
@@ -459,6 +589,8 @@ export default function CapturaRapida({ proyectoId, proyectos, guardando, onCerr
                 ))}
               </div>
             </div>
+            </>
+            )}
             <div>
               <div className="flex items-center justify-between gap-2">
                 <label className={etiqueta} htmlFor="captura-nota">
@@ -478,24 +610,38 @@ export default function CapturaRapida({ proyectoId, proyectos, guardando, onCerr
               <textarea
                 className="mt-1 min-h-20 w-full rounded-xl border border-[#D6D3D1]/70 bg-white p-3 text-base text-[#111111] outline-none focus:border-[#14362B]"
                 id="captura-nota"
-                maxLength={500}
+                maxLength={MAX_NOTA_CAPTURA}
                 onChange={(evento) => setNotas(evento.target.value)}
                 placeholder={t("Accesos, luz, ruido, contacto visto…")}
                 value={notas}
               />
+              <div aria-label={t("Notas rápidas de campo")} className="mt-1.5 flex flex-wrap gap-1.5" data-captura-notas-rapidas="" role="group">
+                {NOTAS_RAPIDAS.map((nota) => (
+                  <button
+                    className="min-h-9 rounded-full border border-[#D6D3D1]/70 bg-white px-3 text-[11px] font-semibold text-[#4A4842] active:bg-[#F1F0EC]"
+                    key={nota}
+                    onClick={() => setNotas((actual) => añadirNotaRapida(actual, t(nota)))}
+                    type="button"
+                  >
+                    + {t(nota)}
+                  </button>
+                ))}
+              </div>
               {puedeDictar && <p className="text-[10px] text-[#8C8A82]">{t("El dictado usa el servicio de voz de tu navegador.")}</p>}
             </div>
-            <label className={etiqueta}>
-              {t("Proyecto")}
-              <select className={campo} onChange={(evento) => setProyecto(evento.target.value)} value={proyecto}>
-                <option value="">{t("Sin proyecto")}</option>
-                {proyectos.map((opcion) => (
-                  <option key={opcion.id} value={opcion.id}>
-                    {opcion.nombre}
-                  </option>
-                ))}
-              </select>
-            </label>
+            {modo === "nueva" && (
+              <label className={etiqueta}>
+                {t("Proyecto")}
+                <select className={campo} onChange={(evento) => setProyecto(evento.target.value)} value={proyecto}>
+                  <option value="">{t("Sin proyecto")}</option>
+                  {proyectos.map((opcion) => (
+                    <option key={opcion.id} value={opcion.id}>
+                      {opcion.nombre}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
           </section>
         </div>
 
@@ -507,9 +653,12 @@ export default function CapturaRapida({ proyectoId, proyectos, guardando, onCerr
             type="button"
           >
             {(guardando || subiendo) && <LoaderCircle className="animate-spin" size={18} />}
-            {t(guardando ? "Guardando..." : subiendo ? "Subiendo foto…" : "Guardar localización")}
+            {t(guardando ? "Guardando..." : subiendo ? "Subiendo foto…" : modo === "existente" ? "Añadir tomas a la ficha" : "Guardar localización")}
           </button>
-          <p className="mt-1.5 text-center text-[10px] text-[#8C8A82]">{t("Se guarda como «Visitado (Loc. Manager)»")}{punto ? "" : ` · ${t(ETIQUETA_SIN_UBICAR)}`}</p>
+          <p className="mt-1.5 text-center text-[10px] text-[#8C8A82]">
+            {modo === "existente" ? t("Las fotos se suman a su galería y la nota queda en las notas de jefatura.") : t("Se guarda como «Visitado (Loc. Manager)»")}
+            {modo === "nueva" && !punto ? ` · ${t(ETIQUETA_SIN_UBICAR)}` : ""}
+          </p>
         </footer>
       </div>
     </div>

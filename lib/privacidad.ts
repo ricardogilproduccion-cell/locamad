@@ -2,6 +2,7 @@
 // Lógica pura: se aplica en el servidor para que lo privado no llegue al navegador.
 import { anotacionesPublicas, leerAnotaciones } from "./anotaciones";
 import { esDireccionDeCoordenadas } from "./direccion";
+import { etiquetasPublicas } from "./etiquetas-foto";
 import type { PlanProyecto } from "./jornada";
 
 // ---------- Textos libres ----------
@@ -60,7 +61,7 @@ const direccion = (valor: unknown) => (typeof valor === "string" && esDireccionD
 
 /** De la gestión de una localización solo sale lo que está en estas listas: lo nuevo queda oculto por defecto. */
 const GESTION_VISIBLE = [
-  "sonido", "epoca", "ambito", "accesoCarga", "categoriaFiscal", "estimado", "verificacion", "checklist", "orientacionFachada",
+  "sonido", "epoca", "ambito", "accesoCarga", "categoriaFiscal", "estimado", "verificacion", "orientacionFachada",
   "horaLuz", "planta", "jornadasRodaje", "jornadasMontaje", "corteTotal", "parquePatrimonio", "departamentos", "camionesOk",
   "corrienteDisponible", "silencioControlable", "entorno", "ubicacionPendiente",
 ] as const;
@@ -85,6 +86,9 @@ export function filaDeConsulta(fila: Registro): Registro {
   const gestion = recortar(gestionCompleta, GESTION_VISIBLE, GESTION_TEXTO, nombres);
   const pies = Object.entries(objeto(gestionCompleta.piesFoto)).flatMap(([clave, pie]) => (typeof pie === "string" ? [[clave, depurarProsa(pie, nombres)]] : []));
   if (pies.length > 0) gestion.piesFoto = Object.fromEntries(pies);
+  // Etiquetas de toma: solo las públicas (Exterior, Día…); «Acceso / Base» es logística interna.
+  const etiquetas = etiquetasPublicas(gestionCompleta.etiquetasFoto);
+  if (Object.keys(etiquetas).length > 0) gestion.etiquetasFoto = etiquetas;
   // Notas sobre plano: solo las marcadas como visibles, y filtradas.
   const anotaciones = anotacionesPublicas(leerAnotaciones(gestionCompleta.anotaciones), (texto) => depurarProsa(texto, nombres));
   if (Object.keys(anotaciones).length > 0) gestion.anotaciones = anotaciones;
@@ -96,6 +100,8 @@ export function filaDeConsulta(fila: Registro): Registro {
     address: direccion(fila.address),
     municipality: corto(fila.municipality),
     notes: null,
+    // El checklist de scouting técnico es trabajo interno del equipo.
+    checklist: [],
     extra: { ficha: recortar(objeto(extra.ficha), FICHA_VISIBLE, FICHA_TEXTO, nombres), gestion },
   };
 }

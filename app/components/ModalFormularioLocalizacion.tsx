@@ -26,6 +26,9 @@ import { useIdioma } from "./IdiomaContexto";
 import { CamposPropiedadPermisos } from "./PropiedadPermisos";
 import { CamposLogisticaRodaje } from "./EntornoRodaje";
 import GestorFotos from "./GestorFotos";
+import TechScout from "./TechScout";
+import { leerEtiquetas, leyendasFotos, podarEtiquetas, type EtiquetasFoto } from "@/lib/etiquetas-foto";
+import { leerNotasDepartamento, leerTechScout } from "@/lib/tech-scout";
 import VisorFotos from "./VisorFotos";
 import { podarPies, type PiesFoto } from "@/lib/pies-foto";
 import { MAX_NOTA_ARTE } from "@/lib/presentacion-cliente";
@@ -284,6 +287,9 @@ export default function ModalFormularioLocalizacion({
   // --- Sección C
   const [fotos, setFotos] = useState<string[]>((base?.fotos ?? []).filter((foto) => !esPlaceholder(foto)));
   const [pies, setPies] = useState<PiesFoto>(gestionInicial.piesFoto ?? {});
+  const [etiquetasFoto, setEtiquetasFoto] = useState<EtiquetasFoto>(leerEtiquetas(gestionInicial.etiquetasFoto));
+  const [notasDepartamento, setNotasDepartamento] = useState(leerNotasDepartamento(gestionInicial.notasDepartamento));
+  const [techScout, setTechScout] = useState(leerTechScout(gestionInicial.techScout));
   const [visorIndice, setVisorIndice] = useState<number | null>(null);
   const [procesandoFotos, setProcesandoFotos] = useState(false);
   const [arrastrando, setArrastrando] = useState(false);
@@ -598,6 +604,8 @@ export default function ModalFormularioLocalizacion({
         ...(ocultarPrivado ? {} : { contacto: "", telefono: "", tarifaRodaje: "", tarifaMontaje: "", horario: "", seguro: SEGUROS_RC[0], ...propiedad }),
         ...logistica,
         piesFoto: podarPies(pies, fotos),
+        etiquetasFoto: podarEtiquetas(etiquetasFoto, fotos),
+        ...(ocultarPrivado ? {} : { notasDepartamento, techScout }),
         notaArte: notaArte.trim(),
         sonido,
         epoca,
@@ -1134,11 +1142,13 @@ export default function ModalFormularioLocalizacion({
                       <GestorFotos
                         editable
                         fotos={fotos}
+                        etiquetas={etiquetasFoto}
                         onAmpliar={setVisorIndice}
                         onCambiar={(nuevas, nuevosPies) => {
                           setFotos(nuevas);
                           setPies(nuevosPies);
                         }}
+                        onEtiquetas={setEtiquetasFoto}
                         pies={pies}
                       />
                     ) : (
@@ -1148,12 +1158,17 @@ export default function ModalFormularioLocalizacion({
                       </figure>
                     )}
                   </div>
-                  {visorIndice !== null && <VisorFotos fotos={fotos} inicio={visorIndice} onCerrar={() => setVisorIndice(null)} pies={pies} titulo={nombre || "Localización"} />}
+                  {visorIndice !== null && <VisorFotos fotos={fotos} inicio={visorIndice} onCerrar={() => setVisorIndice(null)} pies={leyendasFotos(fotos, pies, etiquetasFoto)} titulo={nombre || "Localización"} />}
                 </div>
                 <div className="grid content-start grid-cols-2 gap-3">
                   {!ocultarPrivado && (
                     <div className="col-span-2">
                       <CamposPropiedadPermisos onChange={(cambios) => setPropiedad((actual) => ({ ...actual, ...cambios }))} prefijo="formulario" valor={propiedad} />
+                    </div>
+                  )}
+                  {!ocultarPrivado && (
+                    <div className="col-span-2">
+                      <TechScout editable notas={notasDepartamento} onNotas={setNotasDepartamento} onTechScout={setTechScout} prefijo="formulario" techScout={techScout} />
                     </div>
                   )}
                   <label className={`col-span-2 ${etiqueta}`}>

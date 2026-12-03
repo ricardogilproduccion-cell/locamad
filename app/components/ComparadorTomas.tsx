@@ -5,6 +5,7 @@ import { ArrowLeftRight, ChevronsLeftRight, X } from "lucide-react";
 import ImagenSegura from "./ImagenSegura";
 import { useIdioma } from "./IdiomaContexto";
 import { pieDe, type PiesFoto } from "@/lib/pies-foto";
+import { fotoConEtiqueta, type EtiquetasFoto } from "@/lib/etiquetas-foto";
 
 const PASO = 3;
 const PASO_GRANDE = 10;
@@ -14,10 +15,19 @@ const limitar = (valor: number) => Math.min(100, Math.max(0, valor));
  * «Comparar tomas»: dos fotografías de una misma localización (día/noche, antes/después, ángulo abierto/cerrado…)
  * superpuestas con un deslizador horizontal. Se maneja con ratón, con el dedo o con el teclado.
  */
-export default function ComparadorTomas({ fotos, pies, nombre, onCerrar }: { fotos: readonly string[]; pies: PiesFoto; nombre: string; onCerrar: () => void }) {
+export default function ComparadorTomas({ fotos, pies, etiquetas, nombre, onCerrar }: { fotos: readonly string[]; pies: PiesFoto; etiquetas?: EtiquetasFoto; nombre: string; onCerrar: () => void }) {
   const { t } = useIdioma();
-  const [izquierda, setIzquierda] = useState(0);
-  const [derecha, setDerecha] = useState(Math.min(1, fotos.length - 1));
+  // Con tomas etiquetadas como Día y Noche, la comparación arranca con ellas (A = día, B = noche).
+  const [izquierda, setIzquierda] = useState(() => {
+    const dia = fotoConEtiqueta(fotos, etiquetas, "dia");
+    const noche = fotoConEtiqueta(fotos, etiquetas, "noche");
+    return dia && noche ? fotos.indexOf(dia) : 0;
+  });
+  const [derecha, setDerecha] = useState(() => {
+    const dia = fotoConEtiqueta(fotos, etiquetas, "dia");
+    const noche = fotoConEtiqueta(fotos, etiquetas, "noche");
+    return dia && noche ? fotos.indexOf(noche) : Math.min(1, fotos.length - 1);
+  });
   const [posicion, setPosicion] = useState(50);
   const [arrastrando, setArrastrando] = useState(false);
   const marco = useRef<HTMLDivElement>(null);

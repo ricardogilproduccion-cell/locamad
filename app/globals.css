@@ -1340,6 +1340,36 @@ body {
   color: #8f3226;
 }
 
+/* Etiquetas de toma (Exterior, Interior, Día, Noche…). */
+.gestor-etiqueta {
+  min-height: 28px;
+  padding: 0 9px;
+  border: 1px solid rgb(27 59 43 / 0.25);
+  border-radius: 999px;
+  background: #ffffff;
+  color: #1b3b2b;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.gestor-etiqueta[data-activa="true"] {
+  border-color: #1b3b2b;
+  background: #1b3b2b;
+  color: #f5f3ee;
+}
+
+html[data-theme="dark"] .gestor-etiqueta {
+  border-color: rgb(111 162 132 / 0.45);
+  background: #1a211d;
+  color: #d9e4dc;
+}
+
+html[data-theme="dark"] .gestor-etiqueta[data-activa="true"] {
+  border-color: #6fa284;
+  background: #6fa284;
+  color: #0f1612;
+}
+
 /* ---------- Tablero por estado de producción ---------- */
 .tablero {
   display: grid;

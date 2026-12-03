@@ -4,6 +4,7 @@
 import { anotacionesPublicas, leerAnotaciones, podarAnotaciones, type Anotaciones } from "./anotaciones";
 import { diagnosticoEntorno } from "./entorno-rodaje";
 import { ORIENTACIONES } from "./luz-solar";
+import { etiquetasDe, etiquetasPublicas, textoEtiquetas, type EtiquetasFoto } from "./etiquetas-foto";
 import { pieDe, claveFoto, type PiesFoto } from "./pies-foto";
 import { depurarProsa, depurarTexto } from "./privacidad";
 import { esFotoSincronizable, type FilaLocation } from "./supabase-mapeo";
@@ -19,7 +20,10 @@ export interface LocalizacionPresentacion {
   latitud: number;
   longitud: number;
   fotos: string[];
+  /** Pie de cada toma, precedido por sus etiquetas públicas («Exterior · Noche · Fachada»). */
   pies: PiesFoto;
+  /** Etiquetas públicas por toma (Exterior, Interior, Día, Noche, Contraplano). «Acceso / Base» no viaja. */
+  etiquetas: EtiquetasFoto;
   /** Guardada sin coordenadas: no se pinta en el mapa (ver lib/ubicacion.ts). */
   sinUbicar: boolean;
   /** Notas sobre plano marcadas como visibles (las internas no viajan). */
@@ -106,9 +110,11 @@ function construirUna(base: LocalizacionBase | undefined, fila: FilaLocation | u
   const fotos = remotas.length > 0 ? [...remotas, ...propias.filter((foto) => !esFotoSincronizable(foto) && !remotas.includes(foto))] : propias;
 
   const pies: PiesFoto = {};
+  const etiquetas = etiquetasPublicas(gestion.etiquetasFoto);
   for (const foto of fotos) {
     const pie = prosa(pieDe(objeto(gestion.piesFoto) as PiesFoto, foto), 80);
-    if (pie) pies[claveFoto(foto)] = pie;
+    const leyenda = [textoEtiquetas(etiquetasDe(etiquetas, foto)), pie].filter(Boolean).join(" · ");
+    if (leyenda) pies[claveFoto(foto)] = leyenda;
   }
 
   const entorno = diagnosticoEntorno(
@@ -137,6 +143,7 @@ function construirUna(base: LocalizacionBase | undefined, fila: FilaLocation | u
     longitud,
     fotos,
     pies,
+    etiquetas: Object.fromEntries(fotos.flatMap((foto) => { const ids = etiquetasDe(etiquetas, foto); return ids.length > 0 ? [[claveFoto(foto), ids]] : []; })),
     sinUbicar: gestion.ubicacionPendiente === true,
     anotaciones: anotacionesPublicas(podarAnotaciones(leerAnotaciones(gestion.anotaciones), fotos), (texto) => depurarProsa(texto, nombres)),
     estilo: prosa(ficha.estilo ?? base?.estilo),

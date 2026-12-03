@@ -67,6 +67,14 @@ export interface GestionLocalizacion {
   ubicacionPendiente?: boolean;
   /** Nota escrita para dirección y arte: SÍ se muestra en el enlace de cliente. */
   notaArte?: string;
+  /** Etiquetas de toma por foto (ver lib/etiquetas-foto.ts); solo las públicas salen del equipo de gestión. */
+  etiquetasFoto?: Record<string, string[]>;
+  /** Notas por departamento (ver lib/tech-scout.ts). INTERNAS: nunca salen del equipo de gestión. */
+  notasDepartamento?: Partial<Record<"direccion" | "fotografia" | "arte" | "produccion", string>>;
+  /** Checklist de viabilidad técnica (ver lib/tech-scout.ts). INTERNO. */
+  techScout?: { checks: Partial<Record<"camiones" | "corriente" | "ruido" | "permiso", "ok" | "revisar" | "no">>; permisoTipo?: PermisoTipo };
+  /** Id de la localización de la que se duplicó como sub-set (mismo emplazamiento, otro decorado). */
+  subsetDe?: string;
 }
 
 export const DEPARTAMENTOS_SCOUTING = ["Dirección", "Fotografía", "Arte", "Sonido", "Producción"] as const;

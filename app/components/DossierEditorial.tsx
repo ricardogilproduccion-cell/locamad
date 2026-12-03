@@ -411,8 +411,10 @@ export default function DossierEditorial({ localizaciones, gestion, notasJefatur
                   </div>
 
                   <div className="dsr-caja dsr-caja-notas">
-                    <h3>{t("Notas de scouting y checklist")}</h3>
+                    <h3>{t(ocultarInterno ? "Notas de scouting" : "Notas de scouting y checklist")}</h3>
                     {notas && <p className="dsr-notas">{notas}</p>}
+                    {/* El checklist técnico es interno: no sale en el dossier de quien solo consulta. */}
+                    {!ocultarInterno && (
                     <ul className="dsr-checklist">
                       {CHECKLIST_SCOUTING.map((item) => (
                         <li data-hecho={marcadas.includes(item.id)} key={item.id}>
@@ -421,6 +423,7 @@ export default function DossierEditorial({ localizaciones, gestion, notasJefatur
                         </li>
                       ))}
                     </ul>
+                    )}
                   </div>
                 </div>
               </div>
