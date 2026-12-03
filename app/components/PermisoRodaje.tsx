@@ -1,17 +1,28 @@
 "use client";
 
 import { useId } from "react";
-import { CircleAlert, FileCheck2 } from "lucide-react";
+import { ArrowUpRight, CircleAlert, FileCheck2 } from "lucide-react";
 import { useIdioma } from "./IdiomaContexto";
 import { BotonTramitarPermiso, type ContextoVentanilla } from "./VentanillaPermisos";
 import { BotonFilmCommissions } from "./FilmCommissions";
-import { cambiosDeSugerencia } from "@/lib/ventanilla-permisos";
+import ChecklistDocumentacion from "./ChecklistDocumentacion";
+import {
+  accesosDeEntrada,
+  cambiosDeSugerencia,
+  enlaceBusquedaSede,
+  enlaceSolicitud,
+  nombreMunicipioFicha,
+  organismosEspecialesSugeridos,
+  resolverMunicipio,
+} from "@/lib/ventanilla-permisos";
+import { territorioDe } from "@/lib/territorio";
 import type { GestionLocalizacion } from "@/lib/gestion-localizacion";
 import {
   ESTADOS_TRAMITE,
   MAX_EXPEDIENTE,
   ORGANISMOS_TRAMITE,
   cambiosDeTramite,
+  conDocumento,
   conTramite,
   evaluarTramite,
   leerTramite,
@@ -63,7 +74,7 @@ export default function PermisoRodaje({
   editable: boolean;
   prefijo?: string;
   /** Municipio de la ficha: activa el botón «Tramitar permiso en [Municipio]» de la Ventanilla de Permisos. */
-  ubicacion?: Pick<ContextoVentanilla, "municipio" | "direccion" | "latitud" | "longitud" | "fechaRodaje" | "corteOEstacionamiento">;
+  ubicacion?: Pick<ContextoVentanilla, "municipio" | "direccion" | "latitud" | "longitud" | "fechaRodaje" | "corteOEstacionamiento" | "textoFicha">;
 }) {
   const { t } = useIdioma();
   const base = useId();
@@ -71,6 +82,17 @@ export default function PermisoRodaje({
   const tramite = leerTramite(gestion.tramite);
   const alerta = evaluarTramite(tramite);
   const cambiar = (cambios: Parameters<typeof conTramite>[1]) => onChange(cambiosDeTramite(conTramite(tramite, cambios), gestion));
+  const marcarDocumento = (documento: Parameters<typeof conDocumento>[1], marcado: boolean) => onChange(cambiosDeTramite(conDocumento(tramite, documento, marcado), gestion));
+
+  // Detección inteligente (solo reglas sobre texto, sin red): accesos del municipio y organismos especiales que corresponden.
+  const entradaMunicipio = ubicacion ? resolverMunicipio(ubicacion.municipio, ubicacion.direccion) : null;
+  const accesos = entradaMunicipio ? accesosDeEntrada(entradaMunicipio) : null;
+  const territorio = ubicacion ? territorioDe(ubicacion) : null;
+  const sugerencias = ubicacion
+    ? organismosEspecialesSugeridos({ texto: ubicacion.textoFicha, organismoElegido: tramite.organismo, comunidad: territorio?.comunidad.id, unidad: territorio?.unidad.id })
+    : [];
+  const claseAcceso = "inline-flex min-h-9 items-center gap-1.5 border border-[#14362B]/30 bg-white px-2.5 text-[11px] font-semibold text-[#14362B] transition-colors hover:bg-[#F4F1EA]";
+  const rotuloAcceso = "font-mono text-[9px] font-medium uppercase tracking-[0.1em] text-[#7D5A30]";
 
   return (
     <section aria-label={t("Gestor de permisos de rodaje")} className="locamad-no-print border border-[#D6D3D1]/70 bg-white p-3.5" data-permiso-rodaje="">
@@ -124,8 +146,78 @@ export default function PermisoRodaje({
 
       {ubicacion && (
         <div className="mt-3 flex flex-wrap items-center gap-2" data-tramitar-contexto="">
-          <BotonTramitarPermiso contexto={{ ...ubicacion, onAplicar: editable ? (sugerencia) => cambiar(cambiosDeSugerencia(sugerencia)) : undefined }} />
+          <BotonTramitarPermiso
+            contexto={{
+              ...ubicacion,
+              onAplicar: editable ? (sugerencia) => cambiar(cambiosDeSugerencia(sugerencia)) : undefined,
+              documentos: tramite.documentos ?? [],
+              onDocumento: editable ? marcarDocumento : undefined,
+            }}
+          />
           <BotonFilmCommissions contexto={ubicacion} />
+        </div>
+      )}
+
+      {ubicacion && (
+        <div className="mt-3 space-y-2.5 border-t border-[#D6D3D1]/60 pt-3" data-permisos-accesos="">
+          <div className="grid gap-2.5 sm:grid-cols-2" data-permisos-municipio={entradaMunicipio?.id ?? "generico"}>
+            <div>
+              <p className={rotuloAcceso}>{t("Film Office / Atención a rodajes")}</p>
+              {accesos?.filmOffice ? (
+                <>
+                  <a className={`mt-1 ${claseAcceso}`} data-acceso-film-office="" href={accesos.filmOffice.url} rel="noopener noreferrer" target="_blank">
+                    {t(accesos.filmOffice.etiqueta)} <ArrowUpRight aria-hidden="true" size={12} />
+                  </a>
+                  {!accesos.filmOffice.propia && <p className="mt-1 text-[10px] leading-4 text-[#8a6410]">{t("Sin film office municipal propia")}</p>}
+                </>
+              ) : (
+                <p className="mt-1 text-[11px] leading-4 text-[#5D645B]">{t("Sin film office municipal conocida: consulta la web del Ayuntamiento.")}</p>
+              )}
+            </div>
+            <div>
+              <p className={rotuloAcceso}>{t("Formulario / Sede Electrónica de Permisos")}</p>
+              {accesos?.sede ? (
+                <a className={`mt-1 ${claseAcceso}`} data-acceso-sede="" href={accesos.sede.url} rel="noopener noreferrer" target="_blank">
+                  {t(accesos.sede.etiqueta)} <ArrowUpRight aria-hidden="true" size={12} />
+                </a>
+              ) : (
+                <a className={`mt-1 ${claseAcceso} border-dashed`} data-acceso-sede="busqueda" href={enlaceBusquedaSede(entradaMunicipio?.nombre ?? (nombreMunicipioFicha(ubicacion.municipio) || "Madrid"))} rel="noopener noreferrer" target="_blank">
+                  {t("Buscar su Sede Electrónica")} <ArrowUpRight aria-hidden="true" size={12} />
+                </a>
+              )}
+            </div>
+          </div>
+
+          {sugerencias.map((sugerencia) => (
+            <div className="border-l-4 border-[#b68a3a] bg-[#FBF6E8] p-2.5" data-organismo-sugerido={sugerencia.titular} key={sugerencia.titular}>
+              <p className="text-xs font-semibold text-[#14362B]">
+                {t("Organismo especial sugerido")}: {t(sugerencia.etiqueta)}
+              </p>
+              <p className="mt-0.5 text-[11px] leading-4 text-[#5D645B]">
+                {sugerencia.origen === "ficha" ? `${t("Detectado en la ficha")}: «${sugerencia.palabra}»` : t("Según el organismo elegido en el selector")}
+              </p>
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {sugerencia.entradas.map((entrada) => {
+                  const enlace = enlaceSolicitud(entrada);
+                  return enlace ? (
+                    <a className={claseAcceso} data-organismo-sugerido-enlace={entrada.id} href={enlace.url} key={entrada.id} rel="noopener noreferrer" target="_blank">
+                      {entrada.nombre} <ArrowUpRight aria-hidden="true" size={12} />
+                    </a>
+                  ) : null;
+                })}
+              </div>
+              {editable && sugerencia.entradas[0] && tramite.organismo !== sugerencia.entradas[0].organismoTramite && (
+                <button
+                  className="mt-1.5 text-[11px] font-semibold text-[#14362B] underline decoration-[#14362B]/30 underline-offset-2"
+                  data-organismo-sugerido-aplicar={sugerencia.titular}
+                  onClick={() => cambiar({ organismo: sugerencia.entradas[0].organismoTramite })}
+                  type="button"
+                >
+                  {t("Usar como organismo tramitador")}
+                </button>
+              )}
+            </div>
+          ))}
         </div>
       )}
 
@@ -148,6 +240,10 @@ export default function PermisoRodaje({
             </button>
           );
         })}
+      </div>
+
+      <div className="mt-3">
+        <ChecklistDocumentacion deshabilitado={!editable} marcados={tramite.documentos ?? []} onCambiar={marcarDocumento} />
       </div>
     </section>
   );

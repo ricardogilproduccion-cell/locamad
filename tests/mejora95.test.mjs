@@ -423,7 +423,8 @@ describe("Ventanilla de Permisos: solo equipo interno", () => {
 
   test("los enlaces externos de la Ventanilla abren en pestaña nueva sin referrer ni opener", () => {
     const s = fuente("app/components/VentanillaPermisos.tsx");
-    const anclas = s.match(/<a\b[\s\S]*?<\/a>/g) ?? [];
+    // Los enlaces mailto: (correo de contacto del servicio municipal) no abren una web externa.
+    const anclas = (s.match(/<a\b[\s\S]*?<\/a>/g) ?? []).filter((ancla) => !/mailto:/.test(ancla));
     assert.ok(anclas.length >= 2);
     for (const a of anclas) {
       assert.ok(/target="_blank"/.test(a) && /rel="noopener noreferrer"/.test(a), a.slice(0, 80));

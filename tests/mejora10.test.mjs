@@ -353,8 +353,11 @@ describe("Film Commissions: enlace contextual desde la ficha", () => {
     assert.deepEqual(ids({ municipio: "Madrid", ...PUNTOS.madrid }), ["madrid-film-office", "film-madrid"]);
   });
 
-  test("un municipio de la Comunidad de Madrid ve Film Madrid, no la oficina de la capital", () => {
-    assert.deepEqual(ids({ municipio: "Alcobendas", latitud: 40.5475, longitud: -3.6419 }), ["film-madrid"]);
+  test("un municipio de la Comunidad de Madrid ve Film Madrid y, si la tiene, su oficina municipal, nunca la de la capital", () => {
+    // Alcobendas tiene oficina de rodajes propia (Mejora 11): va primero, y luego Film Madrid.
+    assert.deepEqual(ids({ municipio: "Alcobendas", latitud: 40.5475, longitud: -3.6419 }), ["oficina-alcobendas", "film-madrid"]);
+    // Alcorcón no está entre las oficinas municipales del directorio: solo Film Madrid.
+    assert.deepEqual(ids({ municipio: "Alcorcón", latitud: 40.3458, longitud: -3.8249 }), ["film-madrid"]);
   });
 
   test("Valladolid: su oficina y la de Castilla y León, sin otras provincias", () => {
@@ -532,7 +535,8 @@ describe("Film Commissions: solo equipo interno", () => {
     const s = fuente("app/components/FilmCommissions.tsx");
     const anclas = s.match(/<a\b[\s\S]*?<\/a>/g) ?? [];
     assert.ok(anclas.length >= 1);
-    for (const a of anclas) assert.ok(/target="_blank"/.test(a) && /rel="noopener noreferrer"/.test(a), a.slice(0, 80));
+    // Los enlaces mailto: (correo de contacto de una oficina municipal) no abren una web externa.
+    for (const a of anclas.filter((ancla) => !/href={`mailto:/.test(ancla))) assert.ok(/target="_blank"/.test(a) && /rel="noopener noreferrer"/.test(a), a.slice(0, 80));
   });
 });
 

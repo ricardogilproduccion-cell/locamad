@@ -20,6 +20,8 @@ import { etiquetaTerritorio, territorioDe, type DatosTerritorio } from "@/lib/te
 const fechaCorta = (iso: string) => iso.split("-").reverse().join("/");
 const rotuloMono = "font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500";
 
+const claseEnlace = "inline-flex min-h-10 items-center gap-1.5 border border-[#14362B]/30 bg-white px-3 text-xs font-semibold text-[#14362B] transition-colors hover:bg-[#F4F1EA]";
+
 const claseAmbito: Record<FilmCommission["ambito"], string> = {
   autonomico: "bg-[#e1f0e5] text-[#2c6b44]",
   provincial: "bg-[#e6ecf4] text-[#2d4f7c]",
@@ -54,15 +56,46 @@ function Tarjeta({ fc, destacada = false }: { fc: FilmCommission; destacada?: bo
           </li>
         ))}
       </ul>
-      <a
-        className="mt-3 inline-flex min-h-10 items-center gap-1.5 border border-[#14362B]/30 bg-white px-3 text-xs font-semibold text-[#14362B] transition-colors hover:bg-[#F4F1EA]"
-        data-film-commission-enlace=""
-        href={fc.enlace.url}
-        rel="noopener noreferrer"
-        target="_blank"
-      >
-        {fc.enlaceDeRed ? t("Ver en la red de film offices") : t("Web oficial")} <ArrowUpRight aria-hidden="true" size={13} />
-      </a>
+      {fc.permisos ? (
+        // Dos acciones distintas: la oficina que asesora y la sede donde se presenta la solicitud.
+        <div className="mt-3 grid gap-2.5 sm:grid-cols-2" data-film-commission-acciones="">
+          <div>
+            <p className="font-mono text-[9px] font-medium uppercase tracking-[0.1em] text-[#7D5A30]">{t("Film Office / Atención a rodajes")}</p>
+            <a className={`mt-1 ${claseEnlace}`} data-film-commission-enlace="" href={fc.enlace.url} rel="noopener noreferrer" target="_blank">
+              {fc.filmOffice ? t("Ir a la Film Office") : t("Atención a rodajes (web municipal)")} <ArrowUpRight aria-hidden="true" size={13} />
+            </a>
+            {fc.filmOffice === false && <p className="mt-1 text-[10px] leading-4 text-[#8a6410]">{t("Sin film office municipal propia")}</p>}
+          </div>
+          <div>
+            <p className="font-mono text-[9px] font-medium uppercase tracking-[0.1em] text-[#7D5A30]">{t("Formulario / Sede Electrónica de Permisos")}</p>
+            <a className={`mt-1 ${claseEnlace}`} data-film-commission-permisos="" href={fc.permisos.url} rel="noopener noreferrer" target="_blank">
+              {t("Abrir la sede de permisos")} <ArrowUpRight aria-hidden="true" size={13} />
+            </a>
+          </div>
+        </div>
+      ) : (
+        <a className={`mt-3 ${claseEnlace}`} data-film-commission-enlace="" href={fc.enlace.url} rel="noopener noreferrer" target="_blank">
+          {fc.enlaceDeRed ? t("Ver en la red de film offices") : t("Web oficial")} <ArrowUpRight aria-hidden="true" size={13} />
+        </a>
+      )}
+      {fc.contacto && (
+        <p className="mt-2.5 text-[11px] leading-4 text-[#5D645B]" data-film-commission-contacto="">
+          <span className="font-semibold">{t("Contacto")}:</span> {fc.contacto.departamento} · {fc.contacto.telefono}
+          {fc.contacto.email && (
+            <>
+              {" · "}
+              <a className="underline decoration-[#14362B]/30 underline-offset-2 hover:text-[#14362B]" href={`mailto:${fc.contacto.email}`}>
+                {fc.contacto.email}
+              </a>
+            </>
+          )}
+        </p>
+      )}
+      {fc.normativa && (
+        <a className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-[#14362B] underline decoration-[#14362B]/30 underline-offset-2" data-film-commission-normativa="" href={fc.normativa.url} rel="noopener noreferrer" target="_blank">
+          {t(fc.normativa.etiqueta)} <ArrowUpRight aria-hidden="true" size={11} />
+        </a>
+      )}
     </article>
   );
 }
@@ -100,7 +133,7 @@ export function ModalFilmCommissions({ contexto, onCerrar }: { contexto?: DatosT
         entradas: grupo.entradas.filter(
           (fc) =>
             !consulta ||
-            `${fc.nombre} ${fc.territorio} ${fc.puntos.map((punto) => punto.texto).join(" ")}`
+            `${fc.nombre} ${fc.territorio} ${fc.municipios?.join(" ") ?? ""} ${fc.contacto?.departamento ?? ""} ${fc.puntos.map((punto) => punto.texto).join(" ")}`
               .normalize("NFD")
               .replace(/[̀-ͯ]/g, "")
               .toLowerCase()

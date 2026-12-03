@@ -9,6 +9,8 @@ export const ORGANISMOS_TRAMITE = [
   { id: "ayuntamiento", etiqueta: "Ayuntamiento de Madrid" },
   { id: "comunidad", etiqueta: "Comunidad de Madrid" },
   { id: "patrimonio", etiqueta: "Patrimonio" },
+  { id: "transporte", etiqueta: "Transporte (ADIF, Metro, AENA)" },
+  { id: "naturaleza", etiqueta: "Naturaleza y costas (Parques, Costas, Cuencas)" },
   { id: "privado", etiqueta: "Privado" },
   { id: "otros", etiqueta: "Otros" },
 ] as const;
@@ -20,6 +22,16 @@ export const ESTADOS_TRAMITE = [
   { id: "concedido", etiqueta: "Concedido" },
 ] as const;
 
+/** Documentación habitual para preparar el expediente antes de entrar al formulario (checklist rápido de la ficha de trámite). */
+export const DOCUMENTOS_TRAMITE = [
+  { id: "memoria", etiqueta: "Memoria descriptiva y plan de rodaje" },
+  { id: "seguro", etiqueta: "Seguro de Responsabilidad Civil y recibo al corriente" },
+  { id: "plano", etiqueta: "Plano acotado de ocupación / reserva de estacionamiento" },
+  { id: "identidad", etiqueta: "Escrituras/poderes o DNI del solicitante" },
+  { id: "tasa", etiqueta: "Justificante de autoliquidación de tasa" },
+] as const;
+
+export type DocumentoTramite = (typeof DOCUMENTOS_TRAMITE)[number]["id"];
 export type OrganismoTramite = (typeof ORGANISMOS_TRAMITE)[number]["id"];
 export type EstadoTramite = (typeof ESTADOS_TRAMITE)[number]["id"];
 
@@ -29,6 +41,8 @@ export interface TramitePermiso {
   expediente?: string;
   /** Fecha límite de tramitación, YYYY-MM-DD. */
   fechaLimite?: string;
+  /** Documentos del checklist ya preparados (ids de DOCUMENTOS_TRAMITE, sin repetir y en el orden del checklist). */
+  documentos?: DocumentoTramite[];
 }
 
 export const MAX_EXPEDIENTE = 60;
@@ -37,6 +51,7 @@ export const DIAS_URGENTE = 7;
 
 const ORGANISMOS = new Set<string>(ORGANISMOS_TRAMITE.map((o) => o.id));
 const ESTADOS = new Set<string>(ESTADOS_TRAMITE.map((e) => e.id));
+const DOCUMENTOS = new Set<string>(DOCUMENTOS_TRAMITE.map((d) => d.id));
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 
 const esObjeto = (valor: unknown): valor is Record<string, unknown> => typeof valor === "object" && valor !== null && !Array.isArray(valor);
@@ -56,10 +71,26 @@ export function leerTramite(valor: unknown): TramitePermiso {
   if (typeof valor.estado === "string" && ESTADOS.has(valor.estado)) salida.estado = valor.estado as EstadoTramite;
   if (typeof valor.expediente === "string" && valor.expediente.trim()) salida.expediente = valor.expediente.trim().slice(0, MAX_EXPEDIENTE);
   if (fechaValida(valor.fechaLimite)) salida.fechaLimite = valor.fechaLimite;
+  if (Array.isArray(valor.documentos)) {
+    // Solo ids conocidos, sin repetir y en el orden del checklist (lo guardado nunca altera el expediente).
+    const marcados = new Set(valor.documentos.filter((id): id is string => typeof id === "string" && DOCUMENTOS.has(id)));
+    const documentos = DOCUMENTOS_TRAMITE.filter((d) => marcados.has(d.id)).map((d) => d.id);
+    if (documentos.length > 0) salida.documentos = documentos;
+  }
   return salida;
 }
 
-export const hayTramite = (valor: unknown) => Object.keys(leerTramite(valor)).length > 0;
+/** Hay trámite si hay organismo, estado, expediente o fecha; marcar documentos del checklist no cuenta como iniciar el trámite. */
+export const hayTramite = (valor: unknown) => Object.keys(leerTramite(valor)).filter((clave) => clave !== "documentos").length > 0;
+
+/** Marca o desmarca un documento del checklist y devuelve el trámite normalizado. */
+export function conDocumento(actual: unknown, documento: DocumentoTramite, marcado: boolean): TramitePermiso {
+  const base = leerTramite(actual);
+  const documentos = new Set(base.documentos ?? []);
+  if (marcado) documentos.add(documento);
+  else documentos.delete(documento);
+  return leerTramite({ ...base, documentos: [...documentos] });
+}
 
 /** Aplica un cambio parcial y devuelve el trámite normalizado (un texto vacío borra el campo). */
 export function conTramite(actual: unknown, cambios: Partial<Record<keyof TramitePermiso, string | undefined>>): TramitePermiso {

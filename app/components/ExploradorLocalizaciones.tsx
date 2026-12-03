@@ -6053,6 +6053,7 @@ function ExploradorInterno({
                           direccion: localizacionActiva.direccion,
                           ...(gestionLocal[localizacionActiva.id]?.ubicacionPendiente ? {} : { latitud: localizacionActiva.latitud, longitud: localizacionActiva.longitud }),
                           fechaRodaje: gestionLocal[localizacionActiva.id]?.fechaRodaje || undefined,
+                          textoFicha: [localizacionActiva.nombre, localizacionActiva.tipoEspacio, localizacionActiva.estilo, localizacionActiva.titularidad, localizacionActiva.notasPermisos].filter(Boolean).join(" "),
                           corteOEstacionamiento: detectarCondiciones({ nombre: localizacionActiva.nombre, tipoEspacio: localizacionActiva.tipoEspacio, esZbedepCentro: localizacionActiva.esZbedepCentro, afeccionTrafico: localizacionActiva.afeccionTrafico }).corteTotal,
                         }}
                       />

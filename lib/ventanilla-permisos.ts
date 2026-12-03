@@ -14,6 +14,7 @@
 //      · generico: perfil por defecto para un municipio sin ordenanza consultada. SIEMPRE confirmar con el Ayuntamiento.
 //  - Plazos en días hábiles (el calendario laboral de Madrid está en lib/plazos-tramitacion.ts).
 //  - Ampliar el catálogo = añadir una entrada a CATALOGO (otra comunidad autónoma = una entrada en COMUNIDADES y entradas con su `ccaa`).
+import { oficinaMadridPorId } from "./oficinas-rodaje-madrid";
 import { restarDiasHabiles } from "./plazos-tramitacion";
 import type { OrganismoTramite } from "./tramite-permiso";
 
@@ -22,6 +23,19 @@ export const FECHA_VERIFICACION = "2026-12-03";
 export type Fiabilidad = "documentado" | "orientativo" | "generico";
 export type TipoEntrada = "capital" | "municipio" | "organismo";
 export type TipoEnlace = "sede" | "rodajes" | "web";
+
+/** Tipos de titular singular: organismos que mandan sobre un espacio concreto por encima del Ayuntamiento. */
+export type Titular = "patrimonio" | "ferroviario" | "metro" | "aeropuerto" | "naturaleza" | "costas" | "cuencas";
+
+export const ETIQUETA_TITULAR: Record<Titular, string> = {
+  patrimonio: "Patrimonio Nacional y reales sitios",
+  ferroviario: "ADIF / Renfe (estaciones y vías)",
+  metro: "Metro de Madrid / CRTM",
+  aeropuerto: "AENA (aeropuertos y helipuertos)",
+  naturaleza: "Parques Nacionales y espacios naturales",
+  costas: "Costas (dominio público marítimo-terrestre)",
+  cuencas: "Confederaciones Hidrográficas",
+};
 
 export interface EnlaceVentanilla {
   tipo: TipoEnlace;
@@ -57,6 +71,10 @@ export interface EntradaVentanilla {
   alias?: readonly string[];
   /** Provincia o isla (id de lib/territorio.ts) a la que pertenece. */
   unidad?: string;
+  /** Si es un organismo especial (titular singular), de qué tipo: se agrupa en «Organismos Especiales y Titulares Singulares». */
+  titular?: Titular;
+  /** Servicio municipal que atiende los rodajes (solo municipios con datos de Film Madrid o del Ayuntamiento). */
+  atencion?: { nombre: string; filmOffice: boolean; departamento: string; telefono: string; email?: string; antelacion: string; como: string };
 }
 
 export const COMUNIDADES = [
@@ -65,7 +83,7 @@ export const COMUNIDADES = [
   { id: "castilla-la-mancha", nombre: "Castilla-La Mancha" },
   { id: "canarias", nombre: "Canarias" },
   { id: "pais-vasco", nombre: "País Vasco" },
-  { id: "estatal", nombre: "Organismos estatales y supramunicipales" },
+  { id: "estatal", nombre: "Organismos Especiales y Titulares Singulares" },
 ] as const;
 
 const CCAA = { cyl: "castilla-y-leon", clm: "castilla-la-mancha", can: "canarias", pv: "pais-vasco" } as const;
@@ -101,6 +119,27 @@ function municipio(id: string, nombre: string, enlaces: readonly EnlaceVentanill
     ],
     organismoTramite: "otros",
     alias,
+  };
+}
+
+/**
+ * Municipio de la Comunidad de Madrid con servicio de rodajes: sede electrónica (Formulario / Sede de Permisos), oficina de rodajes si
+ * la hay y contacto, todo desde lib/oficinas-rodaje-madrid.ts (la misma fuente que el directorio de Film Commissions).
+ */
+function municipioMadrid(id: string, notasExtra: readonly string[] = []): EntradaVentanilla {
+  const oficina = oficinaMadridPorId(id);
+  if (!oficina) throw new Error(`Falta la oficina de rodajes de ${id}`);
+  const enlaceAtencion = oficina.atencion ?? (oficina.filmOffice ? oficina.web : null);
+  const enlaces: EnlaceVentanilla[] = [
+    { tipo: "sede", etiqueta: oficina.sede.etiqueta, url: oficina.sede.url, http: oficina.sede.http },
+    ...(enlaceAtencion ? [{ tipo: "rodajes" as const, etiqueta: oficina.nombreOficina, url: enlaceAtencion.url, http: enlaceAtencion.http }] : []),
+    ...(enlaceAtencion && enlaceAtencion.url === oficina.web.url ? [] : [{ tipo: "web" as const, etiqueta: oficina.web.etiqueta, url: oficina.web.url, http: oficina.web.http }]),
+    ...(oficina.normativa ? [{ tipo: "web" as const, etiqueta: oficina.normativa.etiqueta, url: oficina.normativa.url, http: oficina.normativa.http }] : []),
+  ];
+  const base = municipio(id, oficina.nombre, enlaces, oficina.alias, [`Plazo que publica el Ayuntamiento: ${oficina.antelacion}`, ...oficina.notas, ...notasExtra]);
+  return {
+    ...base,
+    atencion: { nombre: oficina.nombreOficina, filmOffice: oficina.filmOffice, departamento: oficina.departamento, telefono: oficina.telefono, ...(oficina.email ? { email: oficina.email } : {}), antelacion: oficina.antelacion, como: oficina.como },
   };
 }
 
@@ -150,6 +189,22 @@ function foral(unidad: string, nombre: string, organo: string, url: string): Ent
   };
 }
 
+const FUENTE_CUENCA = `Sin plazo publicado: se toma como referencia el criterio de la ${GUIA} para la Confederación del Tajo (1 mes; 2 meses con pantalanes o vehículos al agua)`;
+
+/** Confederación Hidrográfica (dominio público hidráulico: ríos, embalses y riberas). */
+function cuenca(id: string, nombre: string, organo: string, enlaces: readonly EnlaceVentanilla[], notas: readonly string[]): EntradaVentanilla {
+  return {
+    id, nombre, tipo: "organismo", ccaa: "estatal", titular: "cuencas", organo, enlaces,
+    plazos: {
+      viaPublica: { dias: 20, fiabilidad: "orientativo", fuente: FUENTE_CUENCA },
+      corteOEstacionamiento: { dias: 40, fiabilidad: "orientativo", fuente: FUENTE_CUENCA },
+    },
+    requisitos: ["Solicitud de autorización de uso del dominio público hidráulico (en línea o en sus oficinas)", "Informes técnicos si hay pantalanes o vehículos al agua", "Seguro de responsabilidad civil y memoria del rodaje"],
+    notas: [...notas, "Suele convivir con el permiso de Medio Ambiente y el del Ayuntamiento si el terreno es público."],
+    organismoTramite: "naturaleza",
+  };
+}
+
 export const CATALOGO: readonly EntradaVentanilla[] = [
   {
     id: "madrid",
@@ -181,30 +236,30 @@ export const CATALOGO: readonly EntradaVentanilla[] = [
     organismoTramite: "ayuntamiento",
     alias: ["Madrid capital", "Ciudad de Madrid", "Villa de Madrid"],
   },
-  municipio("alcala-de-henares", "Alcalá de Henares", [sede("https://sede.ayto-alcaladehenares.es"), web("https://www.ayto-alcaladehenares.es")], [], ["La Diócesis de Alcalá no suele autorizar grabaciones en sus templos."]),
-  municipio("alcobendas", "Alcobendas", [sede("https://sede.alcobendas.org", 302), web("https://www.alcobendas.org", 403)], [], ["Gran parte de los terrenos junto al aeropuerto pertenecen a AENA, al Ministerio o a los Ayuntamientos de Alcobendas y Madrid."]),
+  municipioMadrid("alcala-de-henares"),
+  municipioMadrid("alcobendas", ["Gran parte de los terrenos junto al aeropuerto pertenecen a AENA, al Ministerio o a los Ayuntamientos de Alcobendas y Madrid."]),
   municipio("alcorcon", "Alcorcón", [web("https://www.ayto-alcorcon.es")]),
-  municipio("aranjuez", "Aranjuez", [sede("https://sede.aranjuez.es"), web("https://www.aranjuez.es")], [], ["Parte del paisaje y los palacios son Patrimonio Nacional: trámite aparte."]),
-  municipio("boadilla-del-monte", "Boadilla del Monte", [sede("https://carpetaciudadano.aytoboadilla.org"), web("https://ayuntamientoboadilladelmonte.org")]),
-  municipio("chinchon", "Chinchón", [sede("https://chinchon.sedelectronica.es", 302), web("https://ciudad-chinchon.com")], ["Chinchon"]),
-  municipio("colmenar-viejo", "Colmenar Viejo", [web("https://www.colmenarviejo.com")]),
+  municipioMadrid("aranjuez"),
+  municipioMadrid("boadilla-del-monte"),
+  municipioMadrid("chinchon"),
+  municipioMadrid("colmenar-viejo"),
   municipio("coslada", "Coslada", [web("https://www.coslada.es")]),
-  municipio("el-escorial", "El Escorial", [web("https://www.elescorial.es")], ["Escorial"], ["El Real Monasterio es Patrimonio Nacional: trámite aparte."]),
+  municipioMadrid("el-escorial"),
   municipio("fuenlabrada", "Fuenlabrada", [sede("https://sede.ayto-fuenlabrada.es"), web("https://www.ayto-fuenlabrada.es")]),
-  municipio("getafe", "Getafe", [sede("https://sede.getafe.es"), web("https://www.getafe.es")]),
-  municipio("las-rozas", "Las Rozas de Madrid", [sede("https://sede.lasrozas.es", 302), web("https://www.lasrozas.es")], ["Las Rozas"]),
-  municipio("leganes", "Leganés", [sede("https://sede.leganes.org"), web("https://www.leganes.org")]),
+  municipioMadrid("getafe"),
+  municipioMadrid("las-rozas"),
+  municipioMadrid("leganes"),
   municipio("majadahonda", "Majadahonda", [sede("https://sede.majadahonda.org"), web("https://www.majadahonda.org")]),
   municipio("manzanares-el-real", "Manzanares el Real", [web("https://manzanareselreal.es")], [], ["Dentro del Parque Regional de la Cuenca Alta del Manzanares y junto al embalse (Canal de Isabel II): suma esos trámites."]),
-  municipio("mostoles", "Móstoles", [sede("https://sede.mostoles.es"), web("https://www.mostoles.es")]),
+  municipioMadrid("mostoles"),
   municipio("navalcarnero", "Navalcarnero", [sede("https://sede.navalcarnero.es"), web("https://www.navalcarnero.es")]),
   municipio("parla", "Parla", [web("https://www.ayuntamientoparla.es")]),
-  municipio("patones", "Patones", [sede("https://patones.sedelectronica.es", 302), web("https://www.patones.net")], ["Patones de Arriba", "Patones de Abajo"]),
+  municipioMadrid("patones"),
   municipio("pinto", "Pinto", [web("https://www.ayto-pinto.es")]),
-  municipio("pozuelo-de-alarcon", "Pozuelo de Alarcón", [sede("https://sede.pozuelodealarcon.es"), web("https://www.pozuelodealarcon.org")], ["Pozuelo"]),
+  municipioMadrid("pozuelo-de-alarcon"),
   municipio("rascafria", "Rascafría", [web("https://www.rascafria.org")], [], ["Parque Natural de Peñalara y Monasterio de El Paular cercanos: puede intervenir Medio Ambiente."]),
-  municipio("rivas-vaciamadrid", "Rivas-Vaciamadrid", [web("https://www.rivasciudad.es")], ["Rivas Vaciamadrid", "Rivas"], ["Parte del término está en el Parque Regional del Sureste (Medio Ambiente)."]),
-  municipio("san-lorenzo-de-el-escorial", "San Lorenzo de El Escorial", [sede("https://sede.aytosanlorenzo.es"), web("https://www.aytosanlorenzo.es")], ["San Lorenzo de El Escorial", "San Lorenzo del Escorial", "San Lorenzo"], ["El Real Monasterio es Patrimonio Nacional: trámite aparte."]),
+  municipioMadrid("rivas-vaciamadrid", ["Parte del término está en el Parque Regional del Sureste (Medio Ambiente)."]),
+  municipioMadrid("san-lorenzo-de-el-escorial"),
   municipio("san-sebastian-de-los-reyes", "San Sebastián de los Reyes", [sede("https://sede.ssreyes.es"), web("https://www.ssreyes.org")], ["Sanse"]),
   municipio("torrejon-de-ardoz", "Torrejón de Ardoz", [sede("https://sede.ayto-torrejon.es"), web("https://www.ayto-torrejon.es")], ["Torrejon"]),
   municipio("tres-cantos", "Tres Cantos", [sede("https://sede.trescantos.es"), web("https://web.trescantos.es")]),
@@ -299,37 +354,7 @@ export const CATALOGO: readonly EntradaVentanilla[] = [
   foral("gipuzkoa", "Diputación Foral de Gipuzkoa", "Diputación Foral de Gipuzkoa: carreteras forales y Hacienda Foral", "https://www.gipuzkoa.eus"),
   foral("alava", "Diputación Foral de Álava", "Diputación Foral de Álava (Araba): carreteras forales y Hacienda Foral", "https://web.araba.eus"),
 
-  // ---- Organismos estatales de interés territorial ----
-  {
-    id: "demarcacion-de-costas",
-    nombre: "Demarcación de Costas",
-    tipo: "organismo",
-    ccaa: "estatal",
-    organo: "Demarcaciones y Servicios Periféricos de Costas (MITECO): dominio público marítimo-terrestre (playas, rocas, paseos marítimos)",
-    enlaces: [{ tipo: "web", etiqueta: "Costas (MITECO)", url: "https://www.miteco.gob.es/es/costas/", http: 200 }],
-    plazos: {
-      viaPublica: { dias: 20, fiabilidad: "orientativo", fuente: "Costas no publica un plazo único: se aplica la prudencia de 1 mes hábil que piden otras administraciones" },
-      corteOEstacionamiento: { dias: 20, fiabilidad: "orientativo", fuente: "Igual que el trámite general" },
-    },
-    requisitos: ["Solicitud de autorización de uso del dominio público marítimo-terrestre", "Seguro de responsabilidad civil", "Plano de ocupación y memoria del rodaje"],
-    notas: ["Aplica en toda la costa: Canarias, Cantábrico (País Vasco) y cualquier rodaje en playa.", "Los ayuntamientos costeros pueden gestionar además la ocupación de paseos y accesos."],
-    organismoTramite: "otros",
-  },
-  {
-    id: "parques-nacionales",
-    nombre: "Parques Nacionales",
-    tipo: "organismo",
-    ccaa: "estatal",
-    organo: "Organismo Autónomo Parques Nacionales y dirección de cada Parque Nacional",
-    enlaces: [{ tipo: "web", etiqueta: "Parques Nacionales (MITECO)", url: "https://www.miteco.gob.es/es/parques-nacionales-oapn/", http: 200 }],
-    plazos: {
-      viaPublica: { dias: 25, fiabilidad: "orientativo", fuente: `Sin plazo único publicado: se toman las 5 semanas que ${GUIA} recomienda para espacios protegidos` },
-      corteOEstacionamiento: { dias: 25, fiabilidad: "orientativo", fuente: "Igual que el trámite general" },
-    },
-    requisitos: ["Solicitud de autorización de filmación al Parque Nacional", "Seguro de responsabilidad civil", "Memoria con zonas, horarios, equipo y vehículos"],
-    notas: ["Red cercana a estas comunidades: Teide, Timanfaya, Garajonay y Caldera de Taburiente (Canarias), Picos de Europa y Sierra de Guadarrama (Castilla y León), Cabañeros y Tablas de Daimiel (Castilla-La Mancha).", "Cada parque aplica sus condiciones según época, flora y fauna."],
-    organismoTramite: "otros",
-  },
+  // Los organismos especiales (titulares singulares) están al final de la lista, tras los de Madrid.
 
   // ---- Organismos supramunicipales de Madrid ----
   {
@@ -385,14 +410,23 @@ export const CATALOGO: readonly EntradaVentanilla[] = [
     nombre: "Patrimonio Nacional",
     tipo: "organismo",
     ccaa: "estatal",
-    organo: "Patrimonio Nacional: solicitud de filmación en palacios, monasterios y reales sitios",
-    enlaces: [{ tipo: "web", etiqueta: "Web oficial", url: "https://www.patrimonionacional.es", http: 200 }],
+    titular: "patrimonio",
+    organo: "Patrimonio Nacional (departamento de Comunicación): solicitud de rodaje en palacios, monasterios y reales sitios",
+    enlaces: [
+      { tipo: "rodajes", etiqueta: "Solicitud de rodaje en espacios de Patrimonio Nacional", url: "https://www.patrimonionacional.es/rodajes-en-espacios-de-patrimonio-nacional", http: 200 },
+      { tipo: "web", etiqueta: "Web oficial", url: "https://www.patrimonionacional.es", http: 200 },
+    ],
     plazos: {
       viaPublica: { dias: 30, fiabilidad: "orientativo", fuente: "Plazo de 30 días hábiles que Patrimonio Nacional indica para el Palacio Real; otros reales sitios pueden diferir" },
       corteOEstacionamiento: { dias: 30, fiabilidad: "orientativo", fuente: "Igual que el trámite general de filmación" },
     },
-    requisitos: ["Formulario de solicitud en línea", "Seguro de responsabilidad civil", "Plan de rodaje y listado de equipo"],
-    notas: ["Aplica tarifas y condiciones de conservación estrictas.", "Cubre Palacio Real, Real Monasterio de El Escorial, Aranjuez y otros reales sitios."],
+    requisitos: ["Formulario de solicitud de rodaje (en su portal): el departamento de Comunicación valora la solicitud y responde", "Leer las bases de rodaje que publica el propio portal", "Seguro de responsabilidad civil", "Plan de rodaje y listado de equipo"],
+    notas: [
+      "Cubre el Palacio Real de Madrid, el Palacio Real de El Pardo, los Reales Sitios de Aranjuez, San Lorenzo de El Escorial y La Granja de San Ildefonso, y otros monasterios y palacios que gestiona.",
+      "Contacto para dudas de autorizaciones audiovisuales: comunicacion@patrimonionacional.es.",
+      "Aplica tarifas y condiciones de conservación estrictas.",
+      "El Ayuntamiento del municipio sigue mandando sobre la vía pública de los alrededores (aparcamiento, cortes).",
+    ],
     organismoTramite: "patrimonio",
   },
   {
@@ -400,40 +434,134 @@ export const CATALOGO: readonly EntradaVentanilla[] = [
     nombre: "ADIF",
     tipo: "organismo",
     ccaa: "estatal",
-    organo: "ADIF: gestor de estaciones y vías (acreditación del equipo y acceso de camiones)",
-    enlaces: [{ tipo: "web", etiqueta: "Web oficial", url: "https://www.adif.es", http: 403 }],
+    titular: "ferroviario",
+    organo: "ADIF (estaciones, vías e instalaciones: acreditación del equipo y acceso de camiones) y Renfe (trenes y Cercanías)",
+    enlaces: [
+      { tipo: "web", etiqueta: "ADIF · web oficial", url: "https://www.adif.es", http: 403 },
+      { tipo: "web", etiqueta: "Renfe · web oficial", url: "https://www.renfe.com/es/es", http: 200 },
+    ],
     plazos: {
       viaPublica: { dias: 40, fiabilidad: "orientativo", fuente: "ADIF no publica plazo: se aplica la prudencia de 2 meses que piden otros operadores de transporte" },
       corteOEstacionamiento: { dias: 40, fiabilidad: "orientativo", fuente: "ADIF no publica plazo: se aplica la prudencia de 2 meses" },
     },
     requisitos: ["Carta de solicitud con descripción del rodaje", "Listado de personal para la acreditación", "Seguro de responsabilidad civil"],
-    notas: ["Si ruedas dentro de un tren, el vehículo se gestiona con Renfe; el acceso y la logística en la estación, con ADIF.", "Genera costes de seguridad y logística por el tránsito de personal."],
-    organismoTramite: "otros",
+    notas: [
+      "Estaciones, andenes, vías e instalaciones ferroviarias: ADIF. Si ruedas dentro de un tren o en Cercanías, el material móvil se gestiona con Renfe.",
+      "Genera costes de seguridad y logística por el tránsito de personal.",
+      "No hay un formulario público único comprobado: pregunta por el canal de solicitudes audiovisuales en la web de cada operador.",
+    ],
+    organismoTramite: "transporte",
   },
   {
     id: "metro-de-madrid",
     nombre: "Metro de Madrid",
     tipo: "organismo",
     ccaa: "madrid",
-    organo: "Departamento Comercial de Metro de Madrid",
-    enlaces: [{ tipo: "web", etiqueta: "Web oficial", url: "https://www.metromadrid.es", http: 200 }],
+    titular: "metro",
+    organo: "Departamento Comercial de Metro de Madrid; el Consorcio Regional de Transportes (CRTM) coordina intercambiadores y red de transporte público",
+    enlaces: [
+      { tipo: "web", etiqueta: "Metro de Madrid · web oficial", url: "https://www.metromadrid.es", http: 200 },
+      { tipo: "web", etiqueta: "CRTM · Consorcio Regional de Transportes", url: "https://www.crtm.es", http: 200 },
+      { tipo: "rodajes", etiqueta: "Film Madrid: orientación sobre rodajes en el Metro", url: "https://filmmadrid.com", http: 200 },
+    ],
     plazos: {
       viaPublica: { dias: 40, fiabilidad: "orientativo", fuente: `Metro no publica plazo; Metro Ligero pide 2 meses (${GUIA})` },
       corteOEstacionamiento: { dias: 40, fiabilidad: "orientativo", fuente: `Metro no publica plazo; Metro Ligero pide 2 meses (${GUIA})` },
     },
     requisitos: ["Solicitud al Departamento Comercial", "Seguro de responsabilidad civil", "Acordar franja horaria y número de personas del equipo"],
-    notas: ["Solo se rueda con las instalaciones fuera de servicio: aproximadamente de 01:00 a 06:00.", "Tarifas según franja y volumen; los coches parados en cocheras salen más baratos.", "Comunícalo aunque la cámara esté en la calle y los actores solo entren o salgan de la estación."],
-    organismoTramite: "comunidad",
+    notas: [
+      "Cubre estaciones, andenes, trenes y cocheras de Metro; los intercambiadores de transporte los coordina el CRTM.",
+      "Solo se rueda con las instalaciones fuera de servicio: aproximadamente de 01:00 a 06:00.",
+      "Tarifas según franja y volumen; los coches parados en cocheras salen más baratos.",
+      "Comunícalo aunque la cámara esté en la calle y los actores solo entren o salgan de la estación.",
+      "El portal de Metro no publica un formulario de rodajes comprobable: pide el canal al Departamento Comercial o a Film Madrid.",
+    ],
+    organismoTramite: "transporte",
+  },
+  {
+    id: "aena",
+    nombre: "AENA",
+    tipo: "organismo",
+    ccaa: "estatal",
+    titular: "aeropuerto",
+    organo: "AENA: aeropuertos y helipuertos de su red (autorización de rodajes y acreditación de equipo y vehículos en zona aeroportuaria)",
+    enlaces: [{ tipo: "web", etiqueta: "AENA · web oficial", url: "https://www.aena.es", http: 200 }],
+    plazos: {
+      viaPublica: { dias: 40, fiabilidad: "orientativo", fuente: "AENA no publica plazo comprobado: se aplica la prudencia de 2 meses que piden otros operadores de transporte (ADIF, Metro)" },
+      corteOEstacionamiento: { dias: 40, fiabilidad: "orientativo", fuente: "AENA no publica plazo comprobado: se aplica la prudencia de 2 meses" },
+    },
+    requisitos: ["Solicitud al aeropuerto o helipuerto concreto con descripción del rodaje y fechas", "Listado de personas y vehículos para la acreditación de seguridad", "Seguro de responsabilidad civil"],
+    notas: [
+      "Cubre los terminales, plataformas y accesos de los aeropuertos de AENA (Adolfo Suárez Madrid-Barajas y los de Canarias y País Vasco) y sus helipuertos.",
+      "Parte de los terrenos de alrededor son de AENA, del Ministerio o del Ayuntamiento: identifica el titular antes de pedir.",
+      "Los drones necesitan además permisos de AESA y no se pueden volar cerca de un aeropuerto sin autorización.",
+    ],
+    organismoTramite: "transporte",
+  },
+  {
+    id: "parques-nacionales",
+    nombre: "Parques Nacionales",
+    tipo: "organismo",
+    ccaa: "estatal",
+    titular: "naturaleza",
+    organo: "Organismo Autónomo Parques Nacionales y dirección de cada Parque Nacional; espacios naturales protegidos autonómicos: su consejería de Medio Ambiente",
+    enlaces: [
+      { tipo: "web", etiqueta: "Parques Nacionales (MITECO)", url: "https://www.miteco.gob.es/es/parques-nacionales-oapn/", http: 200 },
+      { tipo: "web", etiqueta: "Sierra de Guadarrama", url: "https://www.miteco.gob.es/es/parques-nacionales-oapn/red-parques-nacionales/parques-nacionales/guadarrama.html", http: 200 },
+      { tipo: "web", etiqueta: "Picos de Europa", url: "https://www.miteco.gob.es/es/parques-nacionales-oapn/red-parques-nacionales/parques-nacionales/picos-europa.html", http: 200 },
+      { tipo: "web", etiqueta: "Teide", url: "https://www.miteco.gob.es/es/parques-nacionales-oapn/red-parques-nacionales/parques-nacionales/teide.html", http: 200 },
+      { tipo: "web", etiqueta: "Timanfaya", url: "https://www.miteco.gob.es/es/parques-nacionales-oapn/red-parques-nacionales/parques-nacionales/timanfaya.html", http: 200 },
+      { tipo: "web", etiqueta: "Garajonay", url: "https://www.miteco.gob.es/es/parques-nacionales-oapn/red-parques-nacionales/parques-nacionales/garajonay.html", http: 200 },
+      { tipo: "web", etiqueta: "Tablas de Daimiel", url: "https://www.miteco.gob.es/es/parques-nacionales-oapn/red-parques-nacionales/parques-nacionales/daimiel.html", http: 200 },
+      { tipo: "web", etiqueta: "Cabañeros", url: "https://www.miteco.gob.es/es/parques-nacionales-oapn/red-parques-nacionales/parques-nacionales/cabaneros.html", http: 200 },
+      { tipo: "web", etiqueta: "Urdaibai (Reserva de la Biosfera, Gobierno Vasco)", url: "https://www.euskadi.eus/urdaibai/", http: 200 },
+    ],
+    plazos: {
+      viaPublica: { dias: 25, fiabilidad: "orientativo", fuente: `Sin plazo único publicado: se toman las 5 semanas que ${GUIA} recomienda para espacios protegidos` },
+      corteOEstacionamiento: { dias: 25, fiabilidad: "orientativo", fuente: "Igual que el trámite general" },
+    },
+    requisitos: ["Solicitud de autorización de filmación al Parque Nacional (o a la consejería de Medio Ambiente si es un espacio autonómico)", "Seguro de responsabilidad civil", "Memoria con zonas, horarios, equipo y vehículos"],
+    notas: [
+      "Parques de la lista: Sierra de Guadarrama (Madrid y Segovia), Picos de Europa (León, Asturias y Cantabria), Teide, Garajonay y Timanfaya (Canarias), Tablas de Daimiel y Cabañeros (Castilla-La Mancha).",
+      "Urdaibai es Reserva de la Biosfera (no Parque Nacional): la autorización depende del Gobierno Vasco (su web explica el espacio y a quién dirigirse).",
+      "Cada parque aplica sus condiciones según época, flora y fauna: pregunta a la dirección del parque por el canal de solicitudes de filmación.",
+      "En la Comunidad de Madrid, los demás espacios protegidos se tramitan en Medio Ambiente (ver «Comunidad de Madrid · Medio Ambiente / Carreteras»).",
+    ],
+    organismoTramite: "naturaleza",
+  },
+  {
+    id: "demarcacion-de-costas",
+    nombre: "Demarcación de Costas",
+    tipo: "organismo",
+    ccaa: "estatal",
+    titular: "costas",
+    organo: "Dirección General de la Costa y el Mar (MITECO) y sus Demarcaciones y Servicios Periféricos de Costas: dominio público marítimo-terrestre (playas, acantilados, paseos marítimos)",
+    enlaces: [
+      { tipo: "web", etiqueta: "Costas · DG de la Costa y el Mar (MITECO)", url: "https://www.miteco.gob.es/es/costas/", http: 200 },
+      { tipo: "sede", etiqueta: "Sede electrónica del MITECO", url: "https://sede.miteco.gob.es", http: 302 },
+    ],
+    plazos: {
+      viaPublica: { dias: 20, fiabilidad: "orientativo", fuente: "Costas no publica un plazo único: se aplica la prudencia de 1 mes hábil que piden otras administraciones" },
+      corteOEstacionamiento: { dias: 20, fiabilidad: "orientativo", fuente: "Igual que el trámite general" },
+    },
+    requisitos: ["Solicitud de autorización de uso del dominio público marítimo-terrestre", "Seguro de responsabilidad civil", "Plano de ocupación y memoria del rodaje"],
+    notas: [
+      "Aplica en toda la costa: Canarias, Cantábrico (País Vasco) y cualquier rodaje en playa, acantilado o paseo marítimo.",
+      "Los puertos deportivos y de interés general son de la autoridad portuaria o de la comunidad autónoma: confirma el titular.",
+      "Los ayuntamientos costeros pueden gestionar además la ocupación de paseos y accesos.",
+    ],
+    organismoTramite: "naturaleza",
   },
   {
     id: "confederacion-hidrografica-del-tajo",
     nombre: "Confederación Hidrográfica del Tajo",
     tipo: "organismo",
     ccaa: "estatal",
-    organo: "Confederación Hidrográfica del Tajo (dominio público hidráulico: ríos, riberas y cauces)",
+    titular: "cuencas",
+    organo: "Confederación Hidrográfica del Tajo (dominio público hidráulico: ríos, embalses, riberas y cauces)",
     enlaces: [
       { tipo: "web", etiqueta: "Web oficial", url: "https://www.chtajo.es", http: 200 },
-      { tipo: "sede", etiqueta: "Sede electrónica (MITECO)", url: "https://sede.miteco.gob.es", http: 200 },
+      { tipo: "sede", etiqueta: "Sede electrónica (MITECO)", url: "https://sede.miteco.gob.es", http: 302 },
     ],
     plazos: {
       viaPublica: { dias: 20, fiabilidad: "documentado", fuente: `${GUIA}: al menos 1 mes con intervención mínima` },
@@ -441,8 +569,24 @@ export const CATALOGO: readonly EntradaVentanilla[] = [
     },
     requisitos: ["Instancia con modelo propio (en línea o en sus oficinas), sin coste", "Informes técnicos si hay pantalanes o vehículos al agua", "Normativa ambiental y de preservación de especies"],
     notas: ["Suele convivir con el permiso de Medio Ambiente y el del Ayuntamiento si el terreno es público."],
-    organismoTramite: "otros",
+    organismoTramite: "naturaleza",
   },
+  cuenca("confederacion-hidrografica-del-duero", "Confederación Hidrográfica del Duero", "Confederación Hidrográfica del Duero (ríos, embalses y riberas de la cuenca del Duero: Castilla y León)", [
+    { tipo: "web", etiqueta: "Web oficial", url: "https://www.chduero.es", http: 200 },
+    { tipo: "sede", etiqueta: "Sede electrónica (MITECO)", url: "https://sede.miteco.gob.es", http: 302 },
+  ], ["Cubre la mayor parte de Castilla y León; el norte de León es de otras demarcaciones y partes de Ávila y Segovia son del Tajo."]),
+  cuenca("confederacion-hidrografica-del-guadiana", "Confederación Hidrográfica del Guadiana", "Confederación Hidrográfica del Guadiana (ríos, embalses y humedales de la cuenca del Guadiana: Ciudad Real y su entorno)", [
+    { tipo: "web", etiqueta: "Web oficial", url: "https://www.chguadiana.es", http: 200 },
+    { tipo: "sede", etiqueta: "Sede electrónica (MITECO)", url: "https://sede.miteco.gob.es", http: 302 },
+  ], ["Tablas de Daimiel y Cabañeros están en su cuenca: además del dominio hidráulico, el Parque Nacional exige su propia autorización."]),
+  cuenca("confederacion-hidrografica-del-ebro", "Confederación Hidrográfica del Ebro", "Confederación Hidrográfica del Ebro (ríos, embalses y riberas de la cuenca del Ebro: Álava, La Rioja, Navarra, Aragón y partes de Burgos y Soria)", [
+    { tipo: "web", etiqueta: "Web oficial", url: "https://www.chebro.es", http: 200 },
+    { tipo: "sede", etiqueta: "Sede electrónica (MITECO)", url: "https://sede.miteco.gob.es", http: 302 },
+  ], ["En el País Vasco cubre sobre todo Álava; Bizkaia y Gipuzkoa son de la Confederación del Cantábrico."]),
+  cuenca("confederacion-hidrografica-del-cantabrico", "Confederación Hidrográfica del Cantábrico", "Confederación Hidrográfica del Cantábrico (ríos y riberas de la vertiente cantábrica: Bizkaia, Gipuzkoa y norte de Castilla y León)", [
+    { tipo: "web", etiqueta: "Dominio público hidráulico (MITECO)", url: "https://www.miteco.gob.es/es/agua/temas/delimitacion-y-restauracion-del-dominio-publico-hidraulico.html", http: 200 },
+    { tipo: "sede", etiqueta: "Sede electrónica (MITECO)", url: "https://sede.miteco.gob.es", http: 302 },
+  ], ["Su web propia no respondió en la última comprobación: se enlaza la información de dominio público hidráulico del MITECO y su sede. Busca el portal del organismo antes de presentar.", "En las cuencas internas del País Vasco el titular puede ser la Agencia Vasca del Agua (URA): confirma el titular del tramo."]),
 ];
 
 // ---------- Búsqueda y resolución ----------
@@ -467,6 +611,13 @@ export const entradaPorId = (id: string) => CATALOGO.find((entrada) => entrada.i
 
 export const municipiosDelCatalogo = () => CATALOGO.filter((entrada) => entrada.tipo !== "organismo");
 export const organismosDelCatalogo = () => CATALOGO.filter((entrada) => entrada.tipo === "organismo");
+
+/** Organismos Especiales y Titulares Singulares, agrupados por tipo de titular (en el orden de ETIQUETA_TITULAR). */
+export function organismosEspeciales(): { titular: Titular; etiqueta: string; entradas: EntradaVentanilla[] }[] {
+  return (Object.keys(ETIQUETA_TITULAR) as Titular[])
+    .map((titular) => ({ titular, etiqueta: ETIQUETA_TITULAR[titular], entradas: CATALOGO.filter((entrada) => entrada.titular === titular).sort((a, b) => a.nombre.localeCompare(b.nombre, "es")) }))
+    .filter((grupo) => grupo.entradas.length > 0);
+}
 
 /** Entradas agrupadas por comunidad autónoma, municipios primero y por orden alfabético. */
 export function entradasPorComunidad(): { comunidad: (typeof COMUNIDADES)[number]; entradas: EntradaVentanilla[] }[] {
@@ -518,6 +669,11 @@ export function entradaGenerica(nombreMunicipio: string): EntradaVentanilla {
   };
 }
 
+/** Enlace directo de solicitud de un organismo especial: su portal de rodajes, si no su sede electrónica, si no su web. */
+export function enlaceSolicitud(entrada: EntradaVentanilla): EnlaceVentanilla | null {
+  return entrada.enlaces.find((e) => e.tipo === "rodajes") ?? entrada.enlaces.find((e) => e.tipo === "sede") ?? entrada.enlaces[0] ?? null;
+}
+
 /** Enlace principal de una entrada: sede electrónica, si no portal de rodajes, si no web. */
 export function enlacePrincipal(entrada: EntradaVentanilla): EnlaceVentanilla | null {
   return entrada.enlaces.find((e) => e.tipo === "sede") ?? entrada.enlaces.find((e) => e.tipo === "rodajes") ?? entrada.enlaces[0] ?? null;
@@ -561,6 +717,130 @@ export function cambiosDeSugerencia(sugerencia: SugerenciaTramite): { organismo:
   // Sin fecha de rodaje no se incluye la clave: un valor vacío borraría la fecha límite que ya hubiera.
   return sugerencia.fechaLimite ? { organismo: sugerencia.organismo, fechaLimite: sugerencia.fechaLimite } : { organismo: sugerencia.organismo };
 }
+
+// ---------- Accesos de la ficha ----------
+
+export interface AccesosEntrada {
+  /** «Film Office / Atención a rodajes»: la oficina que asesora. `propia` = hay una film office o servicio de rodajes declarado. */
+  filmOffice: { etiqueta: string; url: string; propia: boolean } | null;
+  /** «Formulario / Sede Electrónica de Permisos»: dónde se presenta la solicitud. */
+  sede: EnlaceVentanilla | null;
+  /** Servicio municipal que atiende los rodajes (departamento y contacto), si se conoce. */
+  contacto: { departamento: string; telefono: string; email?: string } | null;
+}
+
+/** Los dos accesos que se muestran siempre juntos en el bloque de Permisos de una ficha. */
+export function accesosDeEntrada(entrada: EntradaVentanilla): AccesosEntrada {
+  const rodajes = entrada.enlaces.find((enlace) => enlace.tipo === "rodajes");
+  const web = entrada.enlaces.find((enlace) => enlace.tipo === "web");
+  const filmOffice = rodajes
+    ? { etiqueta: rodajes.etiqueta, url: rodajes.url, propia: true }
+    : entrada.atencion && web
+      ? { etiqueta: entrada.atencion.nombre, url: web.url, propia: false }
+      : null;
+  const contacto = entrada.atencion ? { departamento: entrada.atencion.departamento, telefono: entrada.atencion.telefono, ...(entrada.atencion.email ? { email: entrada.atencion.email } : {}) } : null;
+  return { filmOffice, sede: entrada.enlaces.find((enlace) => enlace.tipo === "sede") ?? null, contacto };
+}
+
+// ---------- Detección de organismos especiales (titulares singulares) ----------
+
+/** Palabras (ya sin acentos ni signos, en minúsculas) que delatan un titular singular en el título, el tipo de espacio o las notas. */
+const REGLAS_TITULAR: readonly { titular: Titular; patron: RegExp }[] = [
+  { titular: "patrimonio", patron: /\b(patrimonio nacional|patrimonio historico|patrimonio real|real sitio|reales sitios|palacio real|real monasterio|monasterio|el pardo|la granja de san ildefonso)\b/ },
+  { titular: "ferroviario", patron: /\b(adif|renfe|ferrocarril|ferroviari[oa]s?|cercanias|apeadero|estacion de (tren|trenes|ferrocarril|cercanias|atocha|chamartin)|estacion ferroviaria|via del tren|vias del tren|atocha|chamartin)\b/ },
+  { titular: "metro", patron: /\b(metro|metro ligero|crtm|intercambiador|intercambiadores|anden|andenes|tranvia)\b/ },
+  { titular: "aeropuerto", patron: /\b(aeropuerto|aeropuertos|helipuerto|helipuertos|aena|barajas)\b/ },
+  { titular: "naturaleza", patron: /\b(parque nacional|parque natural|parque regional|espacio natural|espacios naturales|reserva natural|reserva de la biosfera|sierra de guadarrama|guadarrama|picos de europa|teide|timanfaya|garajonay|tablas de daimiel|cabaneros|urdaibai|penalara|monfrague)\b/ },
+  { titular: "costas", patron: /\b(playa|playas|acantilado|acantilados|costa|costas|puerto deportivo|paseo maritimo|cala|calas|faro|dunas|dominio publico maritimo)\b/ },
+  { titular: "cuencas", patron: /\b(rio|rios|embalse|embalses|pantano|riberas|cauce|presa|humedal|laguna|lagunas|arroyo|confederacion hidrografica)\b/ },
+];
+
+/** Tipo de organismo elegido en el selector del gestor de permisos → titulares que sugiere. */
+const SELECTOR_A_TITULARES: Record<string, readonly Titular[]> = {
+  patrimonio: ["patrimonio"],
+  transporte: ["ferroviario", "metro", "aeropuerto"],
+  naturaleza: ["naturaleza", "costas", "cuencas"],
+};
+
+const CUENCA = (nombre: string) => `confederacion-hidrografica-del-${nombre}`;
+/** Confederaciones por provincia (id de lib/territorio.ts). Canarias no tiene: sus aguas las llevan los Consejos Insulares. */
+const CUENCAS_POR_UNIDAD: Record<string, readonly string[]> = {
+  madrid: [CUENCA("tajo")],
+  toledo: [CUENCA("tajo")],
+  guadalajara: [CUENCA("tajo")],
+  cuenca: [CUENCA("tajo")],
+  "ciudad-real": [CUENCA("guadiana")],
+  avila: [CUENCA("duero"), CUENCA("tajo")],
+  segovia: [CUENCA("duero"), CUENCA("tajo")],
+  salamanca: [CUENCA("duero"), CUENCA("tajo")],
+  valladolid: [CUENCA("duero")],
+  zamora: [CUENCA("duero")],
+  soria: [CUENCA("duero"), CUENCA("ebro")],
+  palencia: [CUENCA("duero"), CUENCA("cantabrico")],
+  leon: [CUENCA("duero"), CUENCA("cantabrico")],
+  burgos: [CUENCA("duero"), CUENCA("ebro"), CUENCA("cantabrico")],
+  alava: [CUENCA("ebro"), CUENCA("cantabrico")],
+  bizkaia: [CUENCA("cantabrico")],
+  gipuzkoa: [CUENCA("cantabrico")],
+  "gran-canaria": [],
+  lanzarote: [],
+  fuerteventura: [],
+  tenerife: [],
+  "la-palma": [],
+  "la-gomera": [],
+  "el-hierro": [],
+};
+
+/** La palabra detectada tal como se escribió en la ficha (con sus acentos), para citarla al usuario. */
+function palabraOriginal(texto: string, normalizada: string): string {
+  const trozos = texto.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const n = normalizada.split(" ").length;
+  for (let i = 0; i + n <= trozos.length; i++) {
+    const candidata = trozos.slice(i, i + n).join(" ");
+    if (normalizarNombre(candidata) === normalizada) return candidata.toLowerCase();
+  }
+  return normalizada;
+}
+
+export interface SugerenciaOrganismoEspecial {
+  titular: Titular;
+  etiqueta: string;
+  /** Organismos concretos que se sugieren (para ríos y embalses, las confederaciones de su provincia). */
+  entradas: EntradaVentanilla[];
+  /** Por qué se sugiere: palabra detectada en la ficha o tipo elegido en el selector de organismo. */
+  origen: "ficha" | "selector";
+  palabra?: string;
+}
+
+/**
+ * Organismos especiales que conviene consultar para una ficha: los que delatan su título, tipo de espacio o notas
+ * (patrimonio histórico / real sitio, estación o metro, aeropuerto, parque natural, río o embalse, costa o playa) y los que
+ * corresponden al tipo de organismo elegido en el selector. Sin red ni estado: solo reglas sobre texto.
+ */
+export function organismosEspecialesSugeridos(opciones: { texto?: string | null; organismoElegido?: string | null; comunidad?: string | null; unidad?: string | null }): SugerenciaOrganismoEspecial[] {
+  const texto = normalizarNombre(opciones.texto ?? "");
+  const encontrados = new Map<Titular, { origen: "ficha" | "selector"; palabra?: string }>();
+  for (const regla of REGLAS_TITULAR) {
+    const coincidencia = regla.patron.exec(texto);
+    if (coincidencia) encontrados.set(regla.titular, { origen: "ficha", palabra: palabraOriginal(opciones.texto ?? "", coincidencia[0]) });
+  }
+  for (const titular of SELECTOR_A_TITULARES[opciones.organismoElegido ?? ""] ?? []) {
+    if (!encontrados.has(titular)) encontrados.set(titular, { origen: "selector" });
+  }
+  const sugerencias: SugerenciaOrganismoEspecial[] = [];
+  for (const titular of Object.keys(ETIQUETA_TITULAR) as Titular[]) {
+    const motivo = encontrados.get(titular);
+    if (!motivo) continue;
+    // Metro de Madrid solo opera en la Comunidad de Madrid.
+    if (titular === "metro" && opciones.comunidad && opciones.comunidad !== "madrid") continue;
+    const cuencas = titular === "cuencas" && opciones.unidad ? CUENCAS_POR_UNIDAD[opciones.unidad] : undefined;
+    const entradas = CATALOGO.filter((entrada) => entrada.titular === titular && (!cuencas || cuencas.includes(entrada.id)));
+    if (entradas.length === 0) continue;
+    sugerencias.push({ titular, etiqueta: ETIQUETA_TITULAR[titular], entradas, ...motivo });
+  }
+  return sugerencias;
+}
+
 
 export const ETIQUETA_FIABILIDAD: Record<Fiabilidad, string> = {
   documentado: "Documentado",

@@ -7,21 +7,25 @@ import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowUpRight, Check, FileCheck2, Landmark, Search, X } from "lucide-react";
 import { useIdioma } from "./IdiomaContexto";
+import ChecklistDocumentacion from "./ChecklistDocumentacion";
 import {
   ETIQUETA_FIABILIDAD,
+  ETIQUETA_TITULAR,
   FECHA_VERIFICACION,
+  accesosDeEntrada,
   enlaceBusquedaSede,
   entradaGenerica,
   entradasPorComunidad,
   nombreMunicipioFicha,
   normalizarNombre,
+  organismosEspeciales,
   resolverMunicipio,
   sugerirTramite,
   type EntradaVentanilla,
   type Fiabilidad,
   type SugerenciaTramite,
 } from "@/lib/ventanilla-permisos";
-import { etiquetaOrganismo } from "@/lib/tramite-permiso";
+import { etiquetaOrganismo, type DocumentoTramite } from "@/lib/tramite-permiso";
 import { territorioDe } from "@/lib/territorio";
 
 export interface ContextoVentanilla {
@@ -37,6 +41,11 @@ export interface ContextoVentanilla {
   corteOEstacionamiento?: boolean;
   /** Aplica organismo y fecha límite a la ficha. Sin esta función solo se muestra la guía. */
   onAplicar?: (sugerencia: SugerenciaTramite) => void;
+  /** Título, tipo de espacio y notas de la ficha: sirven para sugerir el organismo especial que corresponde. */
+  textoFicha?: string;
+  /** Documentos del checklist ya preparados en la ficha y cómo marcarlos (sin esto el checklist de la ventana no se guarda). */
+  documentos?: readonly DocumentoTramite[];
+  onDocumento?: (documento: DocumentoTramite, marcado: boolean) => void;
 }
 
 const claseFiabilidad: Record<Fiabilidad, string> = {
@@ -47,6 +56,8 @@ const claseFiabilidad: Record<Fiabilidad, string> = {
 
 const fechaCorta = (iso: string) => iso.split("-").reverse().join("/");
 const rotuloMono = "font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500";
+const claseEnlace = "inline-flex min-h-10 items-center gap-1.5 border border-[#14362B]/30 bg-white px-3 text-xs font-semibold text-[#14362B] transition-colors hover:bg-[#F4F1EA]";
+const claseEnlaceBusqueda = "inline-flex min-h-10 items-center gap-1.5 border border-dashed border-[#D6D3D1] bg-white px-3 text-xs font-semibold text-[#5D645B] hover:bg-[#F4F1EA]";
 
 function Plazo({ titulo, plazo }: { titulo: string; plazo: EntradaVentanilla["plazos"]["viaPublica"] }) {
   const { t } = useIdioma();
@@ -64,44 +75,88 @@ function Ficha({ entrada, contexto, aplicada, onAplicar }: { entrada: EntradaVen
   const { t } = useIdioma();
   const [corte, setCorte] = useState(Boolean(contexto?.corteOEstacionamiento));
   const sugerencia = useMemo(() => sugerirTramite(entrada, { fechaRodaje: contexto?.fechaRodaje, corteOEstacionamiento: corte }), [entrada, contexto?.fechaRodaje, corte]);
-  const sinEnlaceDeSede = !entrada.enlaces.some((enlace) => enlace.tipo === "sede");
+  const accesos = useMemo(() => accesosDeEntrada(entrada), [entrada]);
+  const esMunicipal = entrada.tipo !== "organismo";
+  // Los enlaces que no son la oficina ni la sede (web municipal, ordenanza...) van aparte, como «más enlaces».
+  const otrosEnlaces = esMunicipal ? entrada.enlaces.filter((enlace) => enlace.url !== accesos.sede?.url && enlace.url !== accesos.filmOffice?.url) : entrada.enlaces;
   const puedeAplicar = Boolean(contexto?.onAplicar) && entrada.plazos.viaPublica.dias > 0;
 
   return (
     <article aria-label={entrada.nombre} className="space-y-4" data-ventanilla-ficha={entrada.id}>
       <header>
-        <p className={rotuloMono}>{entrada.tipo === "organismo" ? t("Organismo") : entrada.tipo === "capital" ? t("Capital") : t("Municipio")}</p>
+        <p className={rotuloMono} data-ventanilla-tipo={entrada.titular ? "especial" : entrada.tipo}>
+          {entrada.titular ? `${t("Organismo especial")} · ${t(ETIQUETA_TITULAR[entrada.titular])}` : entrada.tipo === "organismo" ? t("Organismo") : entrada.tipo === "capital" ? t("Capital") : t("Municipio")}
+        </p>
         <h3 className="mt-1 text-xl font-semibold text-[#14362B]">{entrada.nombre}</h3>
         <p className="mt-1 text-xs leading-5 text-[#31382f]">
           <span className="font-semibold">{t("Órgano tramitador")}:</span> {entrada.organo}
         </p>
       </header>
 
-      <div className="flex flex-wrap gap-2">
-        {entrada.enlaces.map((enlace) => (
-          <a
-            className="inline-flex min-h-10 items-center gap-1.5 border border-[#14362B]/30 bg-white px-3 text-xs font-semibold text-[#14362B] transition-colors hover:bg-[#F4F1EA]"
-            data-ventanilla-enlace={enlace.tipo}
-            href={enlace.url}
-            key={enlace.url}
-            rel="noopener noreferrer"
-            target="_blank"
-          >
-            {t(enlace.etiqueta)} <ArrowUpRight aria-hidden="true" size={13} />
-          </a>
-        ))}
-        {sinEnlaceDeSede && entrada.tipo !== "organismo" && (
-          <a
-            className="inline-flex min-h-10 items-center gap-1.5 border border-dashed border-[#D6D3D1] bg-white px-3 text-xs font-semibold text-[#5D645B] hover:bg-[#F4F1EA]"
-            data-ventanilla-enlace="busqueda"
-            href={enlaceBusquedaSede(entrada.nombre)}
-            rel="noopener noreferrer"
-            target="_blank"
-          >
-            {t("Buscar su Sede Electrónica")} <ArrowUpRight aria-hidden="true" size={13} />
-          </a>
-        )}
-      </div>
+      {esMunicipal && (
+        // Dos acciones distintas: la oficina que asesora (Film Office / Atención a rodajes) y la sede donde se presenta la solicitud.
+        <div className="grid gap-3 sm:grid-cols-2" data-ventanilla-acciones="">
+          <div>
+            <p className={rotuloMono}>{t("Film Office / Atención a rodajes")}</p>
+            {accesos.filmOffice ? (
+              <>
+                <a className={`mt-1.5 ${claseEnlace}`} data-ventanilla-enlace="rodajes" href={accesos.filmOffice.url} rel="noopener noreferrer" target="_blank">
+                  {t(accesos.filmOffice.etiqueta)} <ArrowUpRight aria-hidden="true" size={13} />
+                </a>
+                {!accesos.filmOffice.propia && <p className="mt-1 text-[11px] leading-4 text-[#8a6410]">{t("Sin film office municipal propia")}</p>}
+              </>
+            ) : (
+              <p className="mt-1.5 text-xs leading-5 text-[#5D645B]">{t("Sin film office municipal conocida: consulta la web del Ayuntamiento.")}</p>
+            )}
+          </div>
+          <div>
+            <p className={rotuloMono}>{t("Formulario / Sede Electrónica de Permisos")}</p>
+            {accesos.sede ? (
+              <a className={`mt-1.5 ${claseEnlace}`} data-ventanilla-enlace="sede" href={accesos.sede.url} rel="noopener noreferrer" target="_blank">
+                {t(accesos.sede.etiqueta)} <ArrowUpRight aria-hidden="true" size={13} />
+              </a>
+            ) : (
+              <a className={`mt-1.5 ${claseEnlaceBusqueda}`} data-ventanilla-enlace="busqueda" href={enlaceBusquedaSede(entrada.nombre)} rel="noopener noreferrer" target="_blank">
+                {t("Buscar su Sede Electrónica")} <ArrowUpRight aria-hidden="true" size={13} />
+              </a>
+            )}
+          </div>
+        </div>
+      )}
+
+      {otrosEnlaces.length > 0 && (
+        <div className="flex flex-wrap gap-2" data-ventanilla-enlaces="">
+          {otrosEnlaces.map((enlace) => (
+            <a className={claseEnlace} data-ventanilla-enlace={enlace.tipo} href={enlace.url} key={`${enlace.tipo}-${enlace.url}`} rel="noopener noreferrer" target="_blank">
+              {t(enlace.etiqueta)} <ArrowUpRight aria-hidden="true" size={13} />
+            </a>
+          ))}
+        </div>
+      )}
+
+      {entrada.atencion && (
+        <section className="border border-[#D6D3D1]/70 bg-white p-3" data-ventanilla-atencion="">
+          <h4 className={rotuloMono}>{t("Atención a rodajes")}</h4>
+          <p className="mt-1 text-xs font-semibold text-[#14362B]">{entrada.atencion.nombre}</p>
+          <p className="mt-1 text-xs leading-5 text-[#31382f]">
+            {entrada.atencion.departamento} · {entrada.atencion.telefono}
+            {entrada.atencion.email && (
+              <>
+                {" · "}
+                <a className="underline decoration-[#14362B]/30 underline-offset-2" href={`mailto:${entrada.atencion.email}`}>
+                  {entrada.atencion.email}
+                </a>
+              </>
+            )}
+          </p>
+          <p className="mt-1.5 text-xs leading-5 text-[#31382f]">
+            <span className="font-semibold">{t("Cómo se presenta")}:</span> {entrada.atencion.como}
+          </p>
+          <p className="mt-1 text-xs leading-5 text-[#31382f]">
+            <span className="font-semibold">{t("Antelación")}:</span> {entrada.atencion.antelacion}
+          </p>
+        </section>
+      )}
 
       <div className="grid gap-2.5 sm:grid-cols-2">
         <Plazo plazo={entrada.plazos.viaPublica} titulo={t("Vía pública básica")} />
@@ -116,6 +171,8 @@ function Ficha({ entrada, contexto, aplicada, onAplicar }: { entrada: EntradaVen
           ))}
         </ul>
       </section>
+
+      <ChecklistDocumentacion marcados={contexto?.onDocumento ? contexto.documentos ?? [] : undefined} onCambiar={contexto?.onDocumento} />
 
       <section>
         <h4 className={rotuloMono}>{t("Notas prácticas")}</h4>
@@ -184,16 +241,45 @@ export function ModalVentanilla({ contexto, onCerrar }: { contexto?: ContextoVen
     return () => window.removeEventListener("keydown", cerrar, true);
   }, [onCerrar]);
 
-  const grupos = useMemo(() => {
+  // «Organismos Especiales y Titulares Singulares»: sección propia (con «Todas» o con su filtro); con el filtro de otra comunidad,
+  // sus organismos de esa comunidad (p. ej. Metro de Madrid) siguen en su grupo.
+  const mostrarEspeciales = !comunidadFiltro || comunidadFiltro === "estatal";
+  const { grupos, especiales } = useMemo(() => {
     const consulta = normalizarNombre(busqueda);
-    return entradasPorComunidad()
-      .filter((grupo) => !comunidadFiltro || grupo.comunidad.id === comunidadFiltro)
-      .map((grupo) => ({ ...grupo, entradas: grupo.entradas.filter((entrada) => !consulta || normalizarNombre(`${entrada.nombre} ${entrada.alias?.join(" ") ?? ""} ${entrada.organo}`).includes(consulta)) }))
-      .filter((grupo) => grupo.entradas.length > 0);
-  }, [busqueda, comunidadFiltro]);
+    const coincide = (entrada: EntradaVentanilla) => !consulta || normalizarNombre(`${entrada.nombre} ${entrada.alias?.join(" ") ?? ""} ${entrada.organo}`).includes(consulta);
+    return {
+      grupos: entradasPorComunidad()
+        .filter((grupo) => !comunidadFiltro || grupo.comunidad.id === comunidadFiltro)
+        .map((grupo) => ({ ...grupo, entradas: grupo.entradas.filter((entrada) => coincide(entrada) && !(mostrarEspeciales && entrada.titular)) }))
+        .filter((grupo) => grupo.entradas.length > 0),
+      especiales: mostrarEspeciales ? organismosEspeciales().map((grupo) => ({ ...grupo, entradas: grupo.entradas.filter(coincide) })).filter((grupo) => grupo.entradas.length > 0) : [],
+    };
+  }, [busqueda, comunidadFiltro, mostrarEspeciales]);
   const todasLasComunidades = useMemo(() => entradasPorComunidad().map((grupo) => grupo.comunidad), []);
 
-  const entradaActiva = (idElegido === "generico" ? genericaDeFicha : grupos.flatMap((g) => g.entradas).find((e) => e.id === idElegido) ?? resuelta) ?? grupos[0]?.entradas[0] ?? null;
+  const todasLasEntradas = [...grupos.flatMap((g) => g.entradas), ...especiales.flatMap((g) => g.entradas)];
+  const entradaActiva = (idElegido === "generico" ? genericaDeFicha : todasLasEntradas.find((e) => e.id === idElegido) ?? resuelta) ?? todasLasEntradas[0] ?? null;
+
+  const botonEntrada = (entrada: EntradaVentanilla) => {
+    const activa = entrada.id === entradaActiva?.id;
+    return (
+      <li key={entrada.id}>
+        <button
+          aria-current={activa}
+          className={`flex min-h-9 w-full items-center justify-between gap-2 px-2.5 text-left text-xs font-medium ${activa ? "bg-[#14362B] text-white" : "text-[#31382f] hover:bg-[#F1F0EC]"}`}
+          data-ventanilla-entrada={entrada.id}
+          onClick={() => {
+            setIdElegido(entrada.id);
+            setAplicada(false);
+          }}
+          type="button"
+        >
+          <span className="truncate">{entrada.nombre}</span>
+          {entrada.tipo === "organismo" && !entrada.titular && <span className={`shrink-0 text-[9px] uppercase tracking-wider ${activa ? "text-white/70" : "text-stone-400"}`}>{t("Organismo")}</span>}
+        </button>
+      </li>
+    );
+  };
   const entradaDelContexto = Boolean(contexto) && (entradaActiva?.id === resuelta?.id || entradaActiva?.id === "generico");
 
   // Solo se monta tras una acción del usuario, así que document existe.
@@ -247,6 +333,16 @@ export function ModalVentanilla({ contexto, onCerrar }: { contexto?: ContextoVen
                   </option>
                 ))}
               </select>
+              {comunidadFiltro !== "estatal" && (
+                <button
+                  className="mt-2 flex min-h-9 w-full items-center justify-center gap-1.5 border border-[#14362B]/30 bg-white px-2 text-[11px] font-semibold text-[#14362B] hover:bg-[#F4F1EA]"
+                  data-ventanilla-ir-especiales=""
+                  onClick={() => setComunidadFiltro("estatal")}
+                  type="button"
+                >
+                  <Landmark aria-hidden="true" size={12} /> {t("Organismos Especiales y Titulares Singulares")}
+                </button>
+              )}
             </div>
             {genericaDeFicha && (
               <ul className="p-1.5">
@@ -266,30 +362,23 @@ export function ModalVentanilla({ contexto, onCerrar }: { contexto?: ContextoVen
               <section key={grupo.comunidad.id}>
                 <h3 className="px-3 pb-1 pt-3 text-[9px] font-bold uppercase tracking-[0.16em] text-[#7D5A30]">{t(grupo.comunidad.nombre)}</h3>
                 <ul className="px-1.5 pb-2">
-                  {grupo.entradas.map((entrada) => {
-                    const activa = entrada.id === entradaActiva?.id;
-                    return (
-                      <li key={entrada.id}>
-                        <button
-                          aria-current={activa}
-                          className={`flex min-h-9 w-full items-center justify-between gap-2 px-2.5 text-left text-xs font-medium ${activa ? "bg-[#14362B] text-white" : "text-[#31382f] hover:bg-[#F1F0EC]"}`}
-                          data-ventanilla-entrada={entrada.id}
-                          onClick={() => {
-                            setIdElegido(entrada.id);
-                            setAplicada(false);
-                          }}
-                          type="button"
-                        >
-                          <span className="truncate">{entrada.nombre}</span>
-                          {entrada.tipo === "organismo" && <span className={`shrink-0 text-[9px] uppercase tracking-wider ${activa ? "text-white/70" : "text-stone-400"}`}>{t("Organismo")}</span>}
-                        </button>
-                      </li>
-                    );
-                  })}
+                  {grupo.entradas.map(botonEntrada)}
                 </ul>
               </section>
             ))}
-            {grupos.length === 0 && <p className="p-4 text-xs text-[#5D645B]">{t("Ningún municipio ni organismo coincide con la búsqueda.")}</p>}
+            {especiales.length > 0 && (
+              <section className="border-t-2 border-[#14362B]/20 bg-[#F4F1EA]/60" data-ventanilla-especiales="">
+                <h3 className="px-3 pt-3 text-[9px] font-bold uppercase tracking-[0.16em] text-[#7D5A30]">{t("Organismos Especiales y Titulares Singulares")}</h3>
+                <p className="px-3 pb-1 pt-0.5 text-[10px] leading-4 text-[#5D645B]">{t("Quien manda en un espacio singular, por encima del Ayuntamiento.")}</p>
+                {especiales.map((grupo) => (
+                  <div data-ventanilla-titular={grupo.titular} key={grupo.titular}>
+                    <h4 className="px-3 pt-2 text-[10px] font-semibold text-[#14362B]">{t(grupo.etiqueta)}</h4>
+                    <ul className="px-1.5 pb-1">{grupo.entradas.map(botonEntrada)}</ul>
+                  </div>
+                ))}
+              </section>
+            )}
+            {grupos.length === 0 && especiales.length === 0 && <p className="p-4 text-xs text-[#5D645B]">{t("Ningún municipio ni organismo coincide con la búsqueda.")}</p>}
           </nav>
 
           <div className="min-h-0 p-5 md:overflow-y-auto">

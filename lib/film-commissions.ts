@@ -6,7 +6,8 @@
 //  - Los «puntos clave» son los que la propia film commission publica en su web (permisos, catálogo, incentivos). No se
 //    inventan cifras: los porcentajes de incentivos se citan «según su web» y cambian con las leyes, así que hay que confirmar
 //    su vigencia con la oficina antes de presupuestar.
-import { comunidadPorId, esMadridCapital, territorioDe, type ComunidadId, type DatosTerritorio } from "./territorio";
+import { OFICINAS_RODAJE_MADRID, type OficinaRodajeMadrid } from "./oficinas-rodaje-madrid";
+import { comunidadPorId, esMadridCapital, normalizarTerritorio, territorioDe, type ComunidadId, type DatosTerritorio } from "./territorio";
 
 export const FECHA_VERIFICACION_FC = "2026-12-03";
 
@@ -31,6 +32,16 @@ export interface FilmCommission {
   enlace: { url: string; http: 200 | 302 | 403 };
   /** El enlace es la página de la red regional (no una web propia de la oficina). */
   enlaceDeRed?: boolean;
+  /** Municipios que cubre (solo las oficinas municipales de la Comunidad de Madrid, que comparten provincia). */
+  municipios?: readonly string[];
+  /** Acción «Film Office / Atención a rodajes»: true si hay oficina de rodajes municipal propia; false si el Ayuntamiento atiende por un departamento. */
+  filmOffice?: boolean;
+  /** Contacto del servicio municipal que atiende los rodajes. */
+  contacto?: { departamento: string; telefono: string; email?: string };
+  /** Acción «Formulario / Sede Electrónica de Permisos»: enlace directo a la sede oficial del trámite. */
+  permisos?: { etiqueta: string; url: string; http: 200 | 302 | 403 };
+  /** Normativa específica (ordenanza de rodajes). */
+  normativa?: { etiqueta: string; url: string; http: 200 | 302 | 403 };
 }
 
 const f = (
@@ -41,22 +52,50 @@ const f = (
   territorio: string,
   url: string,
   puntos: readonly PuntoClave[],
-  extra: { unidad?: string; enlaceDeRed?: boolean } = {},
+  extra: Partial<Pick<FilmCommission, "unidad" | "enlaceDeRed" | "filmOffice" | "permisos">> = {},
 ): FilmCommission => ({ id, nombre, comunidad, ambito, territorio, puntos, enlace: { url, http: 200 }, ...extra });
 
 const p = (tipo: TipoPunto, texto: string): PuntoClave => ({ tipo, texto });
+
+/** Oficina municipal de rodajes de la Comunidad de Madrid, a partir de los datos compartidos con la Ventanilla de Permisos. */
+function oficinaMunicipalMadrid(o: OficinaRodajeMadrid): FilmCommission {
+  const enlace = o.atencion ?? o.web;
+  return {
+    id: `oficina-${o.id}`,
+    nombre: o.nombreOficina,
+    comunidad: "madrid",
+    unidad: "madrid",
+    ambito: "municipal",
+    territorio: o.nombre,
+    puntos: [
+      p("permisos", `${o.como} ${o.antelacion}`),
+      p("servicios", o.filmOffice ? "Oficina o servicio de rodajes del propio Ayuntamiento: asesora y atiende al equipo de producción." : o.notas[0]),
+      ...o.notas.slice(o.filmOffice ? 0 : 1).map((nota) => p("servicios", nota)),
+    ],
+    enlace: { url: enlace.url, http: enlace.http },
+    municipios: o.alias,
+    filmOffice: o.filmOffice,
+    contacto: { departamento: o.departamento, telefono: o.telefono, ...(o.email ? { email: o.email } : {}) },
+    permisos: { etiqueta: o.sede.etiqueta, url: o.sede.url, http: o.sede.http },
+    ...(o.normativa ? { normativa: o.normativa } : {}),
+  };
+}
 
 export const FILM_COMMISSIONS: readonly FilmCommission[] = [
   // ---- Comunidad de Madrid ----
   f("madrid-film-office", "Madrid Film Office", "madrid", "municipal", "Ciudad de Madrid", "https://madridfilmoffice.com", [
     p("permisos", "Oficina de Rodajes del Ayuntamiento: canal único para los permisos de rodaje en la vía pública de la capital."),
     p("servicios", "Gestiona también la M-30 y coordina parques, mobiliario urbano y Policía Municipal."),
-  ], { unidad: "madrid" }),
+  ], { unidad: "madrid", filmOffice: true, permisos: { etiqueta: "Sede electrónica del Ayuntamiento de Madrid", url: "https://sede.madrid.es", http: 403 } }),
   f("film-madrid", "Film Madrid", "madrid", "autonomico", "Comunidad de Madrid", "https://filmmadrid.com", [
     p("catalogo", "Catálogo en línea de localizaciones y empresas de la región, con alta de nuevas localizaciones."),
     p("permisos", "Reúne los enlaces a los Ayuntamientos y a los registros en línea de las consejerías; asesora, pero el permiso lo concede cada administración."),
     p("servicios", "Oficina de Promoción de Rodajes de la Comunidad de Madrid: registro de proyectos y acompañamiento."),
   ], { unidad: "madrid" }),
+  // Oficinas y servicios municipales de rodajes de la Comunidad de Madrid, tras Film Madrid y Madrid Film Office. El orden es el
+  // del directorio: Alcalá, Aranjuez, Las Rozas, Pozuelo, Boadilla, Colmenar Viejo, San Lorenzo, El Escorial, Chinchón, Patones,
+  // Rivas, Alcobendas, Getafe, Leganés y Móstoles.
+  ...OFICINAS_RODAJE_MADRID.map(oficinaMunicipalMadrid),
 
   // ---- Castilla y León ----
   f("castilla-y-leon-film-commission", "Castilla y León Film Commission", "castilla-y-leon", "autonomico", "Castilla y León (nueve provincias)", "https://castillayleonfilm.com", [
@@ -158,6 +197,14 @@ export const ETIQUETA_PUNTO: Record<TipoPunto, string> = {
   servicios: "Servicios",
 };
 
+/** Trozos normalizados de un texto libre de municipio o dirección («Calle Mayor, 4, Alcobendas, Madrid»). */
+const trozos = (texto?: string | null) => (texto ?? "").split(/[,/;()]/).map(normalizarTerritorio).filter(Boolean);
+
+function coincideMunicipio(datos: DatosTerritorio, municipios: readonly string[]): boolean {
+  const buscados = new Set(municipios.map(normalizarTerritorio));
+  return [...trozos(datos.municipio), ...trozos(datos.direccion)].some((trozo) => buscados.has(trozo));
+}
+
 export const filmCommissionPorId = (id: string) => FILM_COMMISSIONS.find((fc) => fc.id === id) ?? null;
 
 /** Film commissions agrupadas por comunidad, en el orden de las comunidades, con el ámbito mayor primero. */
@@ -181,8 +228,14 @@ export function filmCommissionsDeFicha(datos: DatosTerritorio): FilmCommission[]
   const territorio = territorioDe(datos);
   if (!territorio) return [];
   const delaComunidad = FILM_COMMISSIONS.filter((fc) => fc.comunidad === territorio.comunidad.id);
-  // Madrid Film Office solo cubre la capital; las demás oficinas cubren su provincia o isla.
-  const propias = delaComunidad.filter((fc) => fc.unidad === territorio.unidad.id && (fc.id !== "madrid-film-office" || esMadridCapital(datos)));
+  // Madrid Film Office solo cubre la capital; las oficinas municipales de Madrid, solo su municipio; las demás, su provincia o isla.
+  const propias = delaComunidad.filter(
+    (fc) => fc.unidad === territorio.unidad.id && (fc.id !== "madrid-film-office" || esMadridCapital(datos)) && (!fc.municipios || coincideMunicipio(datos, fc.municipios)),
+  );
+  // Si la dirección nombra otro municipio con oficina (el geocodificador pone «Madrid» por defecto), la oficina de la capital no aplica.
+  if (propias.some((fc) => fc.municipios)) propias.splice(0, propias.length, ...propias.filter((fc) => fc.id !== "madrid-film-office"));
+  // La oficina de su municipio, más específica, va antes que la de su provincia.
+  propias.sort((x, y) => Number(Boolean(y.municipios)) - Number(Boolean(x.municipios)));
   const generales = delaComunidad.filter((fc) => !propias.includes(fc) && fc.ambito === "autonomico");
   // Las de la misma comunidad con otra provincia o isla no se sugieren: no cubren esta ficha.
   return [...propias, ...generales];
