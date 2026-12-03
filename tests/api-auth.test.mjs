@@ -46,7 +46,8 @@ const RUTAS = [
 ];
 
 // El manejador de NextAuth es el propio inicio de sesión: no se protege con una sesión.
-const EXENTAS = new Set(["auth/[...nextauth]/route.ts"]);
+// /api/registro es pública por diseño (crear una cuenta no puede exigir sesión): tiene sus propias pruebas más abajo.
+const EXENTAS = new Set(["auth/[...nextauth]/route.ts", "registro/route.ts"]);
 
 const HTTP = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
 
@@ -76,6 +77,8 @@ const DOBLES = {
   "prisma.mjs": `export const prisma = new Proxy({}, { get(_, p) { globalThis.__toques.push("prisma." + String(p)); throw new Error("tocó la base de datos"); } });\n`,
   "supabase.mjs": `export const clienteServicio = () => { globalThis.__toques.push("supabase"); throw new Error("tocó Supabase"); };\n`,
   "blob.mjs": `const tocar = (n) => async () => { globalThis.__toques.push("blob." + n); throw new Error("tocó el almacenamiento"); };\nexport const put = tocar("put");\nexport const del = tocar("del");\nexport const list = tocar("list");\n`,
+  "vacio.mjs": `export {};
+`,
   "blob-cliente.mjs": `export const handleUpload = async () => { globalThis.__toques.push("blob.handleUpload"); throw new Error("tocó el almacenamiento"); };\n`,
 };
 
@@ -98,6 +101,7 @@ before(async () => {
     "@/lib/supabase-servidor": join(dobles, "supabase.mjs"),
     "@vercel/blob": join(dobles, "blob.mjs"),
     "@vercel/blob/client": join(dobles, "blob-cliente.mjs"),
+    "server-only": join(dobles, "vacio.mjs"),
   };
   for (const ruta of RUTAS) {
     const salida = join(temporal, ruta.archivo.replace(/[^A-Za-z0-9]+/g, "_") + ".mjs");
@@ -114,6 +118,10 @@ before(async () => {
     });
     modulos.set(ruta.archivo, await import(pathToFileURL(salida).href));
   }
+  // Ruta pública de alta de cuentas (fuera de RUTAS: no exige sesión).
+  const registro = join(temporal, "registro.mjs");
+  await build({ entryPoints: [join(API, "registro/route.ts")], outfile: registro, bundle: true, platform: "node", format: "esm", logLevel: "silent", tsconfig: join(RAIZ, "tsconfig.json"), alias, external: ["@prisma/client", "@supabase/supabase-js"] });
+  modulos.set("registro/route.ts", await import(pathToFileURL(registro).href));
 });
 
 after(() => {
@@ -244,5 +252,45 @@ describe("búsqueda en internet (/api/scouting/search)", () => {
   test("una consulta demasiado larga también se rechaza con sesión (la validación sigue activa)", async () => {
     const r = await llamar(ruta, "GET", { sesion: { user: { rol: ROL_GESTION } }, url: `/api/scouting/search?q=${"a".repeat(130)}` });
     assert.equal(r.estado, 400);
+  });
+});
+
+describe("alta de cuentas (/api/registro): pública, pero sin filtrar nada y sin tocar datos con peticiones inválidas", () => {
+  const registrar = async (cuerpo, ip = "10.0.0.1") => {
+    entorno(null);
+    try {
+      const respuesta = await modulos.get("registro/route.ts").POST(new Request("http://localhost/api/registro", { method: "POST", headers: { "Content-Type": "application/json", "x-forwarded-for": ip }, body: typeof cuerpo === "string" ? cuerpo : JSON.stringify(cuerpo) }));
+      return { estado: respuesta.status, cuerpo: await respuesta.json().catch(() => null), toques: [...globalThis.__toques], salidas: [...globalThis.__salidas] };
+    } finally {
+      restaurar();
+    }
+  };
+  const valido = { email: "nueva@productora.es", nombre: "Ana", password: "Rodaje2026Madrid", confirmar: "Rodaje2026Madrid" };
+
+  test("datos inválidos: 400 con los campos a corregir, sin base de datos ni red", async () => {
+    const r = await registrar({ ...valido, password: "corta", confirmar: "corta" }, "10.0.0.2");
+    assert.equal(r.estado, 400);
+    assert.equal(typeof r.cuerpo.campos.password, "string");
+    assert.deepEqual(r.toques, []);
+    assert.deepEqual(r.salidas, []);
+  });
+
+  test("cuerpo que no es JSON: 400 sin tocar nada", async () => {
+    const r = await registrar("esto no es json", "10.0.0.3");
+    assert.equal(r.estado, 400);
+    assert.deepEqual(r.toques, []);
+  });
+
+  test("campo trampa relleno: responde como si hubiera ido bien, sin crear nada", async () => {
+    const r = await registrar({ ...valido, web: "http://spam.example" }, "10.0.0.4");
+    assert.equal(r.estado, 200);
+    assert.deepEqual(r.toques, []);
+    assert.deepEqual(r.salidas, []);
+  });
+
+  test("freno por IP: tras varios intentos responde 429", async () => {
+    let ultimo;
+    for (let i = 0; i < 8; i += 1) ultimo = await registrar({ ...valido, password: "x", confirmar: "x" }, "10.9.9.9");
+    assert.equal(ultimo.estado, 429);
   });
 });

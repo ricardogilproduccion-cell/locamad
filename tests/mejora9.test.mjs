@@ -209,7 +209,8 @@ describe("privacidad de lo operativo", () => {
 
   test("la API de jornadas aplica planDeConsulta a quien no gestiona", () => {
     const fuente = readFileSync(join(RAIZ, "app", "api", "supabase", "jornadas", "route.ts"), "utf8");
-    assert.match(fuente, /!puedeGestionarLocalizaciones\([^)]*\)\s*\?\s*planDeConsulta\(plan\)/);
+    // Ve el plan completo solo quien gestiona Y es de su propio espacio: un invitado a un proyecto ajeno recibe la vista de consulta.
+    assert.match(fuente, /puedeGestionarLocalizaciones\([^)]*\)\s*&&\s*esDelEspacio\([^)]*\)\)\s*\?\s*planDeConsulta\(plan\)\s*:\s*plan/);
   });
 
   test("sync_schema.sql documenta los campos sin tocar RLS ni borrar nada", () => {

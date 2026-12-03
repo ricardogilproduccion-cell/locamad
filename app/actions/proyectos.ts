@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { authOptions } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { puedeGestionarLocalizaciones } from "@/lib/roles";
+import { escribeEnEspacio, espacioDeSesion, MENSAJE_SIN_ACCESO } from "@/lib/espacio";
 
 interface AsignacionProyectoState {
   status: "idle" | "error" | "success";
@@ -32,6 +33,11 @@ export async function guardarAsignacionProyecto(
   const notasProduccion = String(formData.get("notasProduccion") ?? "").trim();
   const diasRodajeEstimados = diasTexto ? Number(diasTexto) : null;
 
+  // Proyecto y localización han de ser del propio espacio: no se puede vincular nada ajeno.
+  const espacio = espacioDeSesion(session?.user);
+  if (proyectoId && (!escribeEnEspacio(espacio, proyectoId) || !escribeEnEspacio(espacio, localizacionId))) {
+    return { status: "error", message: MENSAJE_SIN_ACCESO };
+  }
   if (!proyectoId || !estadosValidos.has(estadoScouting)) {
     return { status: "error", message: "Selecciona un proyecto y un estado válidos." };
   }

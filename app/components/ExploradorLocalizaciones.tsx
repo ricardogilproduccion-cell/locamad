@@ -46,6 +46,7 @@ import { useTemaOscuro } from "./TemaContexto";
 import { useVistaPantalla } from "./useVistaPantalla";
 import { useEnLinea } from "./useEnLinea";
 import { limpiarPaginasOffline } from "./RegistroServiceWorker";
+import { ESPACIO_PRINCIPAL, escribeEnEspacio, idEnEspacio } from "@/lib/espacio";
 import CapturaRapida from "./CapturaRapida";
 import DossierEditorial, { type AlcanceDossier, type TemaDossier } from "./DossierEditorial";
 import { DossierLujoAjustado } from "./DossierLujo";
@@ -64,6 +65,7 @@ import {
   CLAVE_FIRMAS_SUPABASE,
   CLAVE_PRESUPUESTO_ANTIGUA,
   borrarTodoElTrabajo,
+  aislarNavegadorPorEspacio,
   hayDatosDeProductora,
   jornadaSincronizada,
   leerJson,
@@ -84,7 +86,7 @@ import { SunTrackImpresion } from "./SunTrack";
 import SetPlotter, { SetPlotterImpresion } from "./SetPlotter";
 import VentanaMeteo from "./VentanaMeteo";
 import PanelControlProyecto, { FechaPrevistaRodaje } from "./PanelControlProyecto";
-import { CLASE_ESTADO_PLAZO, ETIQUETA_ESTADO_PLAZO, calcularPlazo, fechaMadridIso, motivoPlazo } from "@/lib/plazos-tramitacion";
+import { CLASE_ESTADO_PLAZO, ETIQUETA_ESTADO_PLAZO, calcularPlazo, detectarCondiciones, fechaMadridIso, motivoPlazo } from "@/lib/plazos-tramitacion";
 import { calcularFila, resumenCompromiso, type EntradaPresupuesto } from "@/lib/presupuesto-proyecto";
 import PermisoRodaje, { InsigniaTramite } from "./PermisoRodaje";
 import HistorialFicha from "./HistorialFicha";
@@ -223,6 +225,7 @@ import { construirSubset } from "@/lib/tech-scout";
 import { etiquetasPublicas, leerEtiquetas, leyendasFotos, migrarEtiquetas, podarEtiquetas, type EtiquetasFoto } from "@/lib/etiquetas-foto";
 import MapaLocalizacionesCliente from "./MapaLocalizacionesCliente";
 import CalculadoraLogistica, { categoriaFiscalPorDistrito } from "./CalculadoraLogistica";
+import { ModalVentanilla } from "./VentanillaPermisos";
 import DocumentacionOperativa, { type PestanaDocumento } from "./DocumentacionOperativa";
 import type { CorteDocumento, DatosDocumento } from "@/lib/documentacion-operativa";
 import { actualizarLogisticaLocalizacion } from "../actions/logisticaLocalizacion";
@@ -564,11 +567,14 @@ function ExploradorInterno({
 }: {
   localizaciones: Localizacion[];
   proyectos: ProyectoCatalogo[];
-  usuario: { nombre: string; rol: string } | null;
+  usuario: { nombre: string; rol: string; espacio?: string } | null;
 }) {
   const router = useRouter();
   const { t, idioma, setIdioma, locale } = useIdioma();
   const puedeGestionarReal = puedeGestionarLocalizaciones(usuario?.rol);
+  // Espacio de trabajo de esta cuenta: lo que crea lleva su marca en el id, y solo eso se escribe en el servidor.
+  const espacioPropio = usuario?.espacio ?? ESPACIO_PRINCIPAL;
+  const haySesion = Boolean(usuario);
   // Modo Revisión (?vista=cliente): oculta altas, ediciones y borrados; el cambio de estado sigue operativo.
   const [vistaCliente, setVistaCliente] = useState(false);
   const [edicionBloqueada, setEdicionBloqueada] = useState(false);
@@ -766,6 +772,7 @@ function ExploradorInterno({
   const [invitacionAbierta, setInvitacionAbierta] = useState<{ id: string; vista: "gestion" | "resumen" } | null>(null);
   const [estadoSyncInvitacion, setEstadoSyncInvitacion] = useState<string | null>(null);
   const [modalCalculadora, setModalCalculadora] = useState(false);
+  const [modalVentanilla, setModalVentanilla] = useState(false);
   const [modalPanelProyecto, setModalPanelProyecto] = useState(false);
   const [importandoListado, setImportandoListado] = useState(false);
   const [lookbookAbierto, setLookbookAbierto] = useState(false);
@@ -852,6 +859,8 @@ function ExploradorInterno({
 
   // Restaura los cambios guardados en este navegador (solo en cliente, tras hidratar).
   useEffect(() => {
+    // Si en este navegador había trabajo de otra cuenta, se borra antes de leer nada: cada cuenta empieza con lo suyo.
+    if (haySesion && aislarNavegadorPorEspacio(espacioPropio)) limpiarPaginasOffline();
     // La lista de fichas eliminadas se lee antes que nada: lo guardado en este navegador no puede devolverlas.
     const eliminadas = leerLista(CLAVE_ELIMINADAS);
     excluidasRef.current = new Set(eliminadas);
@@ -877,7 +886,7 @@ function ExploradorInterno({
       // Almacenamiento no disponible o datos corruptos: se arranca con el catálogo por defecto.
     }
     setAlmacenCargado(true);
-  }, [fusionarAlmacen, puedeGestionarReal]);
+  }, [espacioPropio, fusionarAlmacen, haySesion, puedeGestionarReal]);
 
   useEffect(() => {
     if (!almacenCargado || !puedeGestionarReal || cerrandoSesion) return;
@@ -937,13 +946,15 @@ function ExploradorInterno({
     for (const id of ids) {
       const localizacion = localizacionesCatalogo.find((item) => item.id === id);
       if (!localizacion) continue;
+      // Lo ajeno (compartido por invitación) no se sube: el servidor solo admite escrituras en el propio espacio.
+      if (!escribeEnEspacio(espacioPropio, id)) continue;
       salida.push({
         id,
         fila: localizacionAFila(localizacion, gestionLocal[id], estadosLocales[id] ?? localizacion.estado, notasJefatura[id]),
       });
     }
     return salida;
-  }, [edicionesLocales, estadosLocales, gestionLocal, localizacionesCatalogo, localizacionesNuevas, notasJefatura]);
+  }, [edicionesLocales, espacioPropio, estadosLocales, gestionLocal, localizacionesCatalogo, localizacionesNuevas, notasJefatura]);
 
   const aplicarFilasRemotas = (filas: FilaLocation[]) => {
     for (const fila of filas) {
@@ -1035,6 +1046,7 @@ function ExploradorInterno({
   const itemsProyectosSync = useMemo(
     () =>
       proyectos
+        .filter((proyecto) => escribeEnEspacio(espacioPropio, proyecto.id))
         .map((proyecto) => ({
           clave: proyecto.id,
           payload: {
@@ -1046,14 +1058,14 @@ function ExploradorInterno({
             epoca: proyecto.epoca ?? "",
             tipo: proyecto.tipo,
             location_ids: localizacionesCatalogo
-              .filter((localizacion) => localizacion.asignaciones.some((asignacion) => asignacion.proyectoId === proyecto.id))
+              .filter((localizacion) => localizacion.asignaciones.some((asignacion) => asignacion.proyectoId === proyecto.id) && escribeEnEspacio(espacioPropio, localizacion.id))
               .map((localizacion) => localizacion.id)
               .sort(),
             // Las invitaciones solo se envían si este dispositivo las tiene (así no borra las de otro).
             ...(invitacionesLocales[proyecto.id] ? { miembros: invitacionesLocales[proyecto.id] } : {}),
           },
         })),
-    [proyectos, localizacionesCatalogo, invitacionesLocales],
+    [proyectos, localizacionesCatalogo, invitacionesLocales, espacioPropio],
   );
   const syncProyectos = useSyncRemota({
     activo: sincronizacionRemotaActiva,
@@ -1063,8 +1075,8 @@ function ExploradorInterno({
     items: itemsProyectosSync,
   });
   const itemsJornadasSync = useMemo(
-    () => Object.entries(rutas).map(([proyectoId, plan]) => ({ clave: proyectoId, payload: { project_id: proyectoId, plan: documentoDePlan(plan) } })),
-    [rutas],
+    () => Object.entries(rutas).filter(([proyectoId]) => escribeEnEspacio(espacioPropio, proyectoId)).map(([proyectoId, plan]) => ({ clave: proyectoId, payload: { project_id: proyectoId, plan: documentoDePlan(plan) } })),
+    [rutas, espacioPropio],
   );
   const syncJornadas = useSyncRemota({
     activo: sincronizacionRemotaActiva,
@@ -1432,7 +1444,7 @@ function ExploradorInterno({
     const origen = proyectos.find((candidato) => candidato.id === proyectoId);
     if (!origen || !puedeGestionar) return;
     const copia: ProyectoCatalogo = {
-      id: `local-proj-${Date.now().toString(36)}`,
+      id: idEnEspacio(`local-proj-${Date.now().toString(36)}`, espacioPropio),
       tipo: "LOCAL",
       nombre: `${origen.nombre} (Copia)`,
       productora: origen.productora ?? null,
@@ -1653,7 +1665,7 @@ function ExploradorInterno({
   const crearProyectoLocal = (datos: Pick<ProyectoCatalogo, "nombre" | "productora" | "estado"> & { miembrosInvitados: MiembroInvitado[] }) => {
     const { miembrosInvitados, ...resto } = datos;
     const proyecto: ProyectoCatalogo = {
-      id: `local-proj-${Date.now().toString(36)}`,
+      id: idEnEspacio(`local-proj-${Date.now().toString(36)}`, espacioPropio),
       tipo: "LOCAL",
       ...resto,
     };
@@ -2543,7 +2555,7 @@ function ExploradorInterno({
     }
 
     const enServidor = creada !== null;
-    const id = creada?.id ?? `local-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    const id = creada?.id ?? idEnEspacio(`local-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`, espacioPropio);
     const proyectoLocal = Boolean(proyectoId?.startsWith("local-proj"));
     // La fila que va a Supabase lleva el proyecto desde el primer envío (project_id no se reenvía después).
     const asignacion = proyectoId && !proyectoLocal ? asignacionLocal(id, proyectoId) : null;
@@ -3515,6 +3527,18 @@ function ExploradorInterno({
                     type="button"
                   >
                     <Calculator size={15} className="text-[#14362B]" /> {t("Calculadora Logística")}
+                  </button>
+                  <button
+                    className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F4F1EA]"
+                    data-menu-ventanilla=""
+                    onClick={() => {
+                      setMenuBackup(false);
+                      setModalVentanilla(true);
+                    }}
+                    role="menuitem"
+                    type="button"
+                  >
+                    <Landmark size={15} className="text-[#14362B]" /> {t("Ventanilla de Permisos")}
                   </button>
                     </>
                   )}
@@ -5944,6 +5968,12 @@ function ExploradorInterno({
                         key={`permiso-${localizacionActiva.id}`}
                         onChange={(cambios) => actualizarGestion(localizacionActiva.id, cambios)}
                         prefijo={`ficha-permiso-${localizacionActiva.id}`}
+                        ubicacion={{
+                          municipio: localizacionActiva.municipio,
+                          direccion: localizacionActiva.direccion,
+                          fechaRodaje: gestionLocal[localizacionActiva.id]?.fechaRodaje || undefined,
+                          corteOEstacionamiento: detectarCondiciones({ nombre: localizacionActiva.nombre, tipoEspacio: localizacionActiva.tipoEspacio, esZbedepCentro: localizacionActiva.esZbedepCentro, afeccionTrafico: localizacionActiva.afeccionTrafico }).corteTotal,
+                        }}
                       />
                       {(() => {
                         const fila = calcularFila(entradaPresupuesto(localizacionActiva), gestionLocal[localizacionActiva.id]);
@@ -6332,6 +6362,8 @@ function ExploradorInterno({
           onOrden={setOrdenRuta}
         />
       )}
+
+      {modalVentanilla && !ocultarInterno && <ModalVentanilla onCerrar={() => setModalVentanilla(false)} />}
 
       {modalCalculadora && !ocultarInterno && (
         <div

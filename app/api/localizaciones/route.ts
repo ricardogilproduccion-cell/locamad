@@ -1,7 +1,10 @@
+import { randomUUID } from "node:crypto";
 import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/auth";
 import { puedeGestionarLocalizaciones } from "@/lib/roles";
 import { prisma } from "@/lib/prisma";
+import { condicionIdDelEspacio, espacioDeSesion, filtroLocalizaciones, idEnEspacio } from "@/lib/espacio";
+import { ambitoDeSesionServidor } from "@/lib/espacio-servidor";
 import { detectarZbedep } from "@/lib/zbedep";
 import { direccionDesdeNominatim, esDireccionDeCoordenadas } from "@/lib/direccion";
 import { TIPOLOGIA_POR_DEFECTO, TITULO_POR_DEFECTO, coordenadasOPorDefecto } from "@/lib/ubicacion";
@@ -83,7 +86,8 @@ const resultadoBusquedaSelect = {
 } as const;
 
 export async function GET(request: Request) {
-  if (!(await getServerSession(authOptions))) {
+  const sesion = await getServerSession(authOptions);
+  if (!sesion) {
     return Response.json({ error: "Inicia sesión para buscar en el catálogo." }, { status: 401 });
   }
   const query = new URL(request.url).searchParams.get("q")?.trim() ?? "";
@@ -92,15 +96,22 @@ export async function GET(request: Request) {
   }
 
   try {
+    // Solo el propio espacio (y lo compartido por invitación): el catálogo de otras cuentas no se busca.
+    const ambito = await ambitoDeSesionServidor(sesion);
     const results = await prisma.localizacion.findMany({
       where: {
-        OR: [
-          { nombre: { contains: query, mode: "insensitive" } },
-          { tipoEspacio: { contains: query, mode: "insensitive" } },
-          { direccion: { contains: query, mode: "insensitive" } },
-          { estilo: { contains: query, mode: "insensitive" } },
-          { municipio: { contains: query, mode: "insensitive" } },
-          { distritoBarrio: { contains: query, mode: "insensitive" } },
+        AND: [
+          filtroLocalizaciones(ambito),
+          {
+            OR: [
+              { nombre: { contains: query, mode: "insensitive" } },
+              { tipoEspacio: { contains: query, mode: "insensitive" } },
+              { direccion: { contains: query, mode: "insensitive" } },
+              { estilo: { contains: query, mode: "insensitive" } },
+              { municipio: { contains: query, mode: "insensitive" } },
+              { distritoBarrio: { contains: query, mode: "insensitive" } },
+            ],
+          },
         ],
       },
       orderBy: { nombre: "asc" },
@@ -197,12 +208,13 @@ export async function POST(request: Request) {
     // Solo se reutiliza una ficha idéntica cuando hay dirección y ubicación reales: dos fichas sin ubicar son distintas.
     const existing =
       direccion && !ubicacion.pendiente
-        ? await prisma.localizacion.findFirst({ where: { nombre, direccion, latitud, longitud }, select: localizacionSelect })
+        ? await prisma.localizacion.findFirst({ where: { AND: [condicionIdDelEspacio(espacioDeSesion(session.user)), { nombre, direccion, latitud, longitud }] }, select: localizacionSelect })
         : null;
     if (existing) return Response.json({ localizacion: existing, creada: false });
 
     const localizacion = await prisma.localizacion.create({
       data: {
+        id: idEnEspacio(randomUUID(), espacioDeSesion(session.user)),
         nombre,
         tipoEspacio,
         estilo,

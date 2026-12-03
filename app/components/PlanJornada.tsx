@@ -39,6 +39,7 @@ import { DatosOperativos, IndicadorPreparacion, InsigniaEstado, preparacionDe } 
 import { InsigniaPermiso } from "./PropiedadPermisos";
 import { InsigniaTramite } from "./PermisoRodaje";
 import { etiquetaOrganismo, evaluarTramite, leerTramite } from "@/lib/tramite-permiso";
+import { BotonTramitarPermiso } from "./VentanillaPermisos";
 import { useToast } from "./ToastContext";
 import EsquemaRuta from "./EsquemaRuta";
 
@@ -507,17 +508,24 @@ export default function PlanJornada({
           {!ocultarInterno && (() => {
             const conAviso = paradas.flatMap((p) => {
               const alerta = evaluarTramite(p.loc?.operativa?.tramite);
-              return p.loc && alerta.requiereAtencion ? [{ nombre: p.loc.nombre, alerta }] : [];
+              return p.loc && alerta.requiereAtencion ? [{ nombre: p.loc.nombre, alerta, municipio: p.loc.municipio, direccion: p.loc.direccion }] : [];
             });
             if (conAviso.length === 0) return null;
             const vencidos = conAviso.filter((c) => c.alerta.nivel === "vencido").length;
             return (
-              <p className={`mt-3 flex items-start gap-1.5 border-l-4 px-3 py-2 text-xs font-semibold ${vencidos > 0 ? "border-[#9a4338] bg-[#f1e3e0] text-[#9a4338]" : "border-[#b68a3a] bg-[#fbf0d2] text-[#8a6410]"}`} data-aviso-permisos-jornada={vencidos > 0 ? "vencido" : "pendiente"} role="status">
+              <div className="mt-3">
+              <p className={`flex items-start gap-1.5 border-l-4 px-3 py-2 text-xs font-semibold ${vencidos > 0 ? "border-[#9a4338] bg-[#f1e3e0] text-[#9a4338]" : "border-[#b68a3a] bg-[#fbf0d2] text-[#8a6410]"}`} data-aviso-permisos-jornada={vencidos > 0 ? "vencido" : "pendiente"} role="status">
                 <TriangleAlert aria-hidden="true" className="mt-px shrink-0" size={14} />
                 <span>
                   {conAviso.length} {conAviso.length === 1 ? "parada con permiso pendiente" : "paradas con permiso pendiente"}{vencidos > 0 ? ` (${vencidos} fuera de plazo)` : ""}: {conAviso.map((c) => c.nombre).join(", ")}
                 </span>
               </p>
+              <div className="locamad-no-print mt-1.5 flex flex-wrap gap-1.5" data-tramitar-jornada="">
+                {conAviso.map((c) => (
+                  <BotonTramitarPermiso compacto contexto={{ municipio: c.municipio, direccion: c.direccion, fechaRodaje: jornada.fecha }} key={c.nombre} />
+                ))}
+              </div>
+              </div>
             );
           })()}
 

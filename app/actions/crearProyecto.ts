@@ -2,10 +2,12 @@
 
 import { getServerSession } from "next-auth/next";
 import { TipoProyecto } from "@prisma/client";
+import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { authOptions } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { puedeGestionarLocalizaciones } from "@/lib/roles";
+import { espacioDeSesion, idEnEspacio } from "@/lib/espacio";
 
 export interface CrearProyectoState {
   status: "idle" | "error" | "success";
@@ -42,6 +44,8 @@ export async function crearProyecto(
   try {
     const proyecto = await prisma.proyecto.create({
       data: {
+        // El id lleva la marca del espacio de quien lo crea: así nace aislado.
+        id: idEnEspacio(randomUUID(), espacioDeSesion(session?.user)),
         nombre,
         tipo: tipo as TipoProyecto,
         productora: productora || null,

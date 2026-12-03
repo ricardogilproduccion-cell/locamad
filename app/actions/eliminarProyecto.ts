@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { authOptions } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { puedeGestionarLocalizaciones } from "@/lib/roles";
+import { escribeEnEspacio, espacioDeSesion, MENSAJE_SIN_ACCESO } from "@/lib/espacio";
 
 export interface EliminarProyectoResultado {
   status: "success" | "error";
@@ -26,6 +27,8 @@ export async function eliminarProyecto(proyectoId: string): Promise<EliminarProy
   const session = await getServerSession(authOptions);
   if (!puedeGestionarLocalizaciones(session?.user?.rol)) return fallo("Necesitas un rol autorizado para eliminar proyectos.");
   if (typeof proyectoId !== "string" || !proyectoId || proyectoId.length > 100) return fallo("Proyecto no válido.");
+  const espacio = espacioDeSesion(session?.user);
+  if (!escribeEnEspacio(espacio, proyectoId)) return fallo(MENSAJE_SIN_ACCESO);
 
   try {
     const resultado = await prisma.$transaction(async (tx) => {
@@ -46,6 +49,7 @@ export async function eliminarProyecto(proyectoId: string): Promise<EliminarProy
       const eliminables = vinculadas
         .filter(
           (loc) =>
+            escribeEnEspacio(espacio, loc.id) &&
             loc.asignaciones.every((asignacion) => asignacion.proyectoId === proyectoId) &&
             (loc.proyectoId === null || loc.proyectoId === proyectoId) &&
             loc.permisos.every((permiso) => permiso.proyectoId === proyectoId) &&

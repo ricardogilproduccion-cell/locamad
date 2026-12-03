@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { authOptions } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { puedeGestionarLocalizaciones } from "@/lib/roles";
+import { escribeEnEspacio, espacioDeSesion } from "@/lib/espacio";
 
 const estadosValidos = new Set<string>(Object.values(EstadoProyectoLocalizacion));
 
@@ -46,6 +47,12 @@ export async function POST(
     notasProduccion.length > 2000
   ) {
     return Response.json({ error: "Revisa la localización, estado, días y notas." }, { status: 400 });
+  }
+
+  // Proyecto y localización han de ser del propio espacio; lo ajeno responde como si no existiera.
+  const espacio = espacioDeSesion(session.user);
+  if (!escribeEnEspacio(espacio, proyectoId) || !escribeEnEspacio(espacio, localizacionId)) {
+    return Response.json({ error: "No se encontró el proyecto o la localización." }, { status: 404 });
   }
 
   try {

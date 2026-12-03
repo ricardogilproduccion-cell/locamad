@@ -5,6 +5,8 @@ import { clienteServicio } from "@/lib/supabase-servidor";
 import { documentoDePlan, fusionarPlanes, leerPlan, planDesdeFila, planDesdeHojaAntigua, planVacio, DURACION_POR_DEFECTO_MIN, type PlanProyecto } from "@/lib/jornada";
 import { fechaIsoMadrid } from "@/lib/solar";
 import { planDeConsulta } from "@/lib/privacidad";
+import { esDelEspacio, escribeEnEspacio, espacioDeSesion, MENSAJE_SIN_ACCESO, puedeLeerProyecto } from "@/lib/espacio";
+import { ambitoDeSesionServidor } from "@/lib/espacio-servidor";
 
 const MAX_BYTES = 400_000;
 const MAX_PROYECTOS = 25;
@@ -22,12 +24,15 @@ export async function GET(request: Request) {
   if (!sesion) return Response.json({ error: "Inicia sesión para sincronizar." }, { status: 401 });
   const proyectoId = new URL(request.url).searchParams.get("proyecto") ?? "";
   if (!ID_VALIDO.test(proyectoId)) return Response.json({ error: "Proyecto no válido." }, { status: 400 });
+  // Solo las jornadas del propio espacio o de un proyecto al que se ha sido invitado (en modo consulta).
+  const ambito = await ambitoDeSesionServidor(sesion);
+  if (!puedeLeerProyecto(ambito, proyectoId)) return Response.json({ error: MENSAJE_SIN_ACCESO }, { status: 404 });
   const supabase = clienteServicio();
   if (!supabase) return Response.json({ ok: false, motivo: "sin-supabase" }, { status: 503 });
   const { data, error } = await supabase.from(TABLA_JORNADAS).select("fecha,visita_min,paradas").eq("project_id", proyectoId).maybeSingle();
   if (error) return sinTabla(error, "leer");
   const plan = data ? planDesdeFila(data) : null;
-  const visible = plan && !puedeGestionarLocalizaciones(sesion.user.rol) ? planDeConsulta(plan) : plan;
+  const visible = plan && !(puedeGestionarLocalizaciones(sesion.user.rol) && esDelEspacio(ambito, proyectoId)) ? planDeConsulta(plan) : plan;
   return Response.json({ ok: true, plan: visible ? documentoDePlan(visible) : null }, { headers: { "Cache-Control": "no-store" } });
 }
 
@@ -56,14 +61,23 @@ export async function POST(request: Request) {
   if (brutos.length === 0 || brutos.length > MAX_PROYECTOS) return Response.json({ error: `Envía entre 1 y ${MAX_PROYECTOS} proyectos.` }, { status: 400 });
 
   const recibidos = new Map<string, PlanProyecto>();
+  // Solo se guardan jornadas de proyectos del propio espacio; las demás se rechazan y se avisa.
+  const espacio = espacioDeSesion(sesion.user);
+  const ajenas: string[] = [];
   for (const bruto of brutos) {
     const b = (typeof bruto === "object" && bruto !== null ? bruto : {}) as Record<string, unknown>;
     const proyectoId = typeof b.project_id === "string" ? b.project_id.trim() : "";
     if (!ID_VALIDO.test(proyectoId)) return Response.json({ error: "Jornada no válida." }, { status: 400 });
+    if (!escribeEnEspacio(espacio, proyectoId)) {
+      ajenas.push(proyectoId);
+      continue;
+    }
     // Una pestaña abierta con la versión anterior envía la hoja por franjas: se convierte y se une igual.
     const plan = b.plan ? leerPlan(b.plan) : planDesdeHojaAntigua({ fecha: b.fecha, visitaMin: b.visita_min, paradas: b.paradas });
     recibidos.set(proyectoId, fusionarPlanes(recibidos.get(proyectoId) ?? planVacio(), plan));
   }
+
+  if (recibidos.size === 0) return Response.json({ error: MENSAJE_SIN_ACCESO, ajenas }, { status: 403 });
 
   // Sin leer lo existente no se escribe: se perderían jornadas guardadas desde otro dispositivo.
   const { data: existentes, error: errorLectura } = await supabase.from(TABLA_JORNADAS).select("project_id,fecha,visita_min,paradas").in("project_id", [...recibidos.keys()]);
@@ -79,7 +93,7 @@ export async function POST(request: Request) {
 
   const { error } = await supabase.from(TABLA_JORNADAS).upsert(filas, { onConflict: "project_id" });
   if (error) return sinTabla(error, "guardar");
-  return Response.json({ ok: true, guardadas: filas.length });
+  return Response.json({ ok: true, guardadas: filas.length, ajenas });
 }
 
 /** Borra las jornadas de un proyecto (al eliminar el proyecto). */
@@ -99,6 +113,7 @@ export async function DELETE(request: Request) {
     return Response.json({ error: "No se pudo leer la petición." }, { status: 400 });
   }
   if (!id || id.length > 100) return Response.json({ error: "Proyecto no válido." }, { status: 400 });
+  if (!escribeEnEspacio(espacioDeSesion(sesion.user), id)) return Response.json({ error: MENSAJE_SIN_ACCESO }, { status: 403 });
   const { error } = await supabase.from(TABLA_JORNADAS).delete().eq("project_id", id);
   if (error) return sinTabla(error, "borrar");
   return Response.json({ ok: true });

@@ -8,6 +8,7 @@ import path from "node:path";
 import { authOptions } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { puedeGestionarLocalizaciones } from "@/lib/roles";
+import { escribeEnEspacio, espacioDeSesion, MENSAJE_SIN_ACCESO } from "@/lib/espacio";
 import { esFotoBlobValida, esFotoSubidaValida } from "@/lib/fotos-localizacion";
 
 interface FotosLocalizacionState {
@@ -24,6 +25,8 @@ export async function actualizarFotosLocalizacion(
   if (!puedeGestionarLocalizaciones(session?.user?.rol)) {
     return { status: "error", message: "Necesitas un rol autorizado para editar la galería." };
   }
+
+  if (!escribeEnEspacio(espacioDeSesion(session?.user), localizacionId)) return { status: "error", message: MENSAJE_SIN_ACCESO };
 
   let fotos: unknown;
   try {

@@ -2,6 +2,7 @@ import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { puedeGestionarLocalizaciones } from "@/lib/roles";
+import { escribeEnEspacio, espacioDeSesion } from "@/lib/espacio";
 
 /**
  * Presupuesto objetivo de localizaciones de un proyecto, guardado en la tabla Presupuesto (totalEstimado).
@@ -18,6 +19,8 @@ async function autorizar(contexto: Contexto) {
   if (!sesion) return { error: Response.json({ error: "Inicia sesión." }, { status: 401 }) };
   if (!puedeGestionarLocalizaciones(sesion.user.rol)) return { error: Response.json({ error: "Tu rol no permite ver el presupuesto." }, { status: 403 }) };
   const { proyectoId } = await contexto.params;
+  // El presupuesto es interno: solo de quien es el espacio del proyecto (una invitación no lo ve).
+  if (!escribeEnEspacio(espacioDeSesion(sesion.user), proyectoId)) return { error: Response.json({ error: "El proyecto no está en la base de datos." }, { status: 404 }) };
   const proyecto = proyectoId.length <= 100 ? await prisma.proyecto.findUnique({ where: { id: proyectoId }, select: { id: true } }) : null;
   if (!proyecto) return { error: Response.json({ error: "El proyecto no está en la base de datos." }, { status: 404 }) };
   return { proyectoId };

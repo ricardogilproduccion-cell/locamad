@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { authOptions } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { puedeGestionarLocalizaciones } from "@/lib/roles";
+import { escribeEnEspacio, espacioDeSesion, MENSAJE_SIN_ACCESO } from "@/lib/espacio";
 
 export interface ActualizarProyectoResultado {
   status: "success" | "error";
@@ -38,6 +39,7 @@ export async function actualizarProyecto(
   ) {
     return { status: "error", message: "Revisa el título, la productora, las notas y el estado del proyecto." };
   }
+  if (!escribeEnEspacio(espacioDeSesion(session?.user), proyectoId)) return { status: "error", message: MENSAJE_SIN_ACCESO };
   try {
     await prisma.proyecto.update({
       where: { id: proyectoId },

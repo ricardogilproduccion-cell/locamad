@@ -71,14 +71,21 @@ export interface EnlacesInvitacion {
   equipo: string;
   /** Revisión (Dirección / Cliente): modo de solo revisión (?vista=cliente). */
   revision: string;
+  /** Crear cuenta y entrar directo al proyecto (para quien aún no tiene cuenta). */
+  registro: string;
 }
 
 export const enlaceProyecto = (origen: string, proyectoId: string) => `${origen}/?proyecto=${encodeURIComponent(proyectoId)}`;
 export const enlaceRevision = (origen: string, proyectoId: string) => `${enlaceProyecto(origen, proyectoId)}&vista=cliente`;
 
+/** Registro con destino: tras confirmar el correo e iniciar sesión se entra al proyecto (solo se admiten destinos internos). */
+export const enlaceRegistro = (origen: string, proyectoId: string) =>
+  `${origen}/login?modo=registro&destino=${encodeURIComponent(`/?proyecto=${encodeURIComponent(proyectoId)}`)}`;
+
 export const enlacesProyecto = (origen: string, proyectoId: string): EnlacesInvitacion => ({
   equipo: enlaceProyecto(origen, proyectoId),
   revision: enlaceRevision(origen, proyectoId),
+  registro: enlaceRegistro(origen, proyectoId),
 });
 
 /** Dirección y Cliente / Productora entran por el enlace de revisión; el resto del equipo, por el completo. */
@@ -108,7 +115,10 @@ export function cuerpoInvitacion(nombreProyecto: string, miembros: readonly Miem
     "Enlace Revisión (Dirección / Cliente: mapa, Mesa de Luz, Comparador, Dossier PDF y aprobación de propuestas):",
     enlaces.revision,
     "",
-    "Usa el enlace que corresponda a tu rol. Si todavía no tienes acceso a la plataforma, responde a este correo y producción te lo gestionará.",
+    "Usa el enlace que corresponda a tu rol. El enlace de equipo completo pide iniciar sesión con el correo al que ha llegado esta invitación.",
+    "",
+    "¿Todavía no tienes cuenta? Créala con este mismo correo (te pediremos confirmarlo) y entrarás directo al proyecto:",
+    enlaces.registro,
     "",
     "Un saludo,",
     "Equipo de Localizaciones",

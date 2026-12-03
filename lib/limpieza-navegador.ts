@@ -3,6 +3,7 @@
 //    Lo que SOLO existe en este navegador se conserva: borrarlo sin preguntar sería perderlo.
 //  - Cierre de sesión: borra todo, después de avisar de lo que solo está aquí.
 import { documentoDePlan, type PlanProyecto } from "./jornada";
+import { ESPACIO_PRINCIPAL } from "./espacio";
 
 export const CLAVE_ALMACEN = "locamad-explorador-v1";
 export const CLAVE_PRESUPUESTO_ANTIGUA = "locamad-presupuesto-objetivo-v1";
@@ -105,6 +106,29 @@ export function limpiarResiduos({ soloSelecciones = false }: { soloSelecciones?:
     window.localStorage.setItem(CLAVE_ALMACEN, JSON.stringify(limpio));
   } catch {
     // Sin almacenamiento (modo privado, bloqueado): no hay nada que limpiar.
+  }
+}
+
+/** Espacio de la cuenta cuyo trabajo hay ahora en este navegador. */
+export const CLAVE_ESPACIO = "locamad-espacio-v1";
+
+/**
+ * Un navegador compartido no mezcla cuentas: si el trabajo guardado es de otro espacio (otra cuenta inició sesión aquí),
+ * se borra antes de cargar nada. Sin marca previa, lo guardado es del equipo principal (es lo único que existía).
+ * Devuelve true si se borró el trabajo de otra cuenta.
+ */
+export function aislarNavegadorPorEspacio(espacio: string): boolean {
+  try {
+    const previo = window.localStorage.getItem(CLAVE_ESPACIO) ?? ESPACIO_PRINCIPAL;
+    window.localStorage.setItem(CLAVE_ESPACIO, espacio);
+    if (previo === espacio) return false;
+    for (const clave of [CLAVE_ALMACEN, CLAVE_PRESUPUESTO_ANTIGUA, CLAVE_FIRMAS_SUPABASE, CLAVE_FIRMAS_PROYECTOS, CLAVE_FIRMAS_JORNADAS, CLAVE_PENDIENTES, CLAVE_ASISTENTE_IA, ...CLAVES_PRODUCTORA]) {
+      window.localStorage.removeItem(clave);
+    }
+    limpiarSesionDelNavegador();
+    return true;
+  } catch {
+    return false;
   }
 }
 

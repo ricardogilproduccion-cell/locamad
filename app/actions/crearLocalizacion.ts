@@ -1,12 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { randomUUID } from "node:crypto";
 import { getServerSession } from "next-auth/next";
 import { TipoAparcamiento } from "@prisma/client";
 import type { Prisma } from "@prisma/client";
 import { authOptions } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { puedeGestionarLocalizaciones } from "@/lib/roles";
+import { espacioDeSesion, idEnEspacio } from "@/lib/espacio";
 import { esFotoSubidaValida } from "@/lib/fotos-localizacion";
 import {
   calcularMetrosLineales,
@@ -124,6 +126,8 @@ export async function crearLocalizacion(
   try {
     await prisma.localizacion.create({
       data: {
+        // El id lleva la marca del espacio de quien la crea: así nace aislada.
+        id: idEnEspacio(randomUUID(), espacioDeSesion(session?.user)),
         nombre,
         tipoEspacio,
         direccion,

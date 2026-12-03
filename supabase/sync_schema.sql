@@ -11,6 +11,14 @@
 --   Ninguna tabla se puede leer con la clave anónima: todo pasa por el servidor.
 --   tabla  public.hojas_jornada   hojas de jornada (franjas, orden de paradas y notas)
 --   bucket locamad-photos         fotos de las localizaciones
+--
+-- Cuentas propias (registro con confirmación de correo): NO requieren cambios en este esquema ni en RLS.
+--   · El alta y la contraseña viven en Supabase Auth (auth.users); estas tablas no se tocan.
+--   · El aislamiento va en el id de cada fila: lo creado por una cuenta propia termina en '-esp-<uuid de usuario sin guiones>'.
+--     Lo existente (sin marca) pertenece al espacio del equipo principal. El servidor solo escribe en el espacio de la sesión.
+--   · Una invitación da acceso de CONSULTA a un proyecto concreto y sus localizaciones: el correo figura en
+--     projects.invited_members (jsonb, ver más abajo). Nunca da escritura ni datos internos.
+--   · Las tablas siguen con RLS activado y sin políticas: nada se lee con la clave anónima, todo pasa por el servidor.
 -- =====================================================================================
 
 -- 1) Localizaciones ------------------------------------------------------------------

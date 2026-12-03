@@ -3,6 +3,8 @@
 import { useId } from "react";
 import { CircleAlert, FileCheck2 } from "lucide-react";
 import { useIdioma } from "./IdiomaContexto";
+import { BotonTramitarPermiso, type ContextoVentanilla } from "./VentanillaPermisos";
+import { cambiosDeSugerencia } from "@/lib/ventanilla-permisos";
 import type { GestionLocalizacion } from "@/lib/gestion-localizacion";
 import {
   ESTADOS_TRAMITE,
@@ -53,11 +55,14 @@ export default function PermisoRodaje({
   onChange,
   editable,
   prefijo,
+  ubicacion,
 }: {
   gestion: Partial<GestionLocalizacion>;
   onChange: (cambios: Partial<GestionLocalizacion>) => void;
   editable: boolean;
   prefijo?: string;
+  /** Municipio de la ficha: activa el botón «Tramitar permiso en [Municipio]» de la Ventanilla de Permisos. */
+  ubicacion?: Pick<ContextoVentanilla, "municipio" | "direccion" | "fechaRodaje" | "corteOEstacionamiento">;
 }) {
   const { t } = useIdioma();
   const base = useId();
@@ -115,6 +120,12 @@ export default function PermisoRodaje({
           />
         </label>
       </div>
+
+      {ubicacion && (
+        <div className="mt-3" data-tramitar-contexto="">
+          <BotonTramitarPermiso contexto={{ ...ubicacion, onAplicar: editable ? (sugerencia) => cambiar(cambiosDeSugerencia(sugerencia)) : undefined }} />
+        </div>
+      )}
 
       <div aria-label={t("Estado del permiso")} className="mt-3 flex flex-wrap gap-1.5" role="group">
         {ESTADOS_TRAMITE.map((estado) => {

@@ -3,6 +3,7 @@ import { authOptions } from "@/auth";
 import { puedeGestionarLocalizaciones } from "@/lib/roles";
 import { clienteServicio } from "@/lib/supabase-servidor";
 import { leerInvitados } from "@/lib/invitaciones";
+import { escribeEnEspacio, espacioDeSesion, MENSAJE_SIN_ACCESO } from "@/lib/espacio";
 
 const MAX_BYTES = 400_000;
 const MAX_PROYECTOS = 25;
@@ -64,6 +65,10 @@ export async function POST(request: Request) {
   if (brutos.length === 0 || brutos.length > MAX_PROYECTOS) return Response.json({ error: `Envía entre 1 y ${MAX_PROYECTOS} proyectos.` }, { status: 400 });
   const filas = brutos.map(filaProyecto).filter((fila): fila is Record<string, unknown> => fila !== null);
   if (filas.length !== brutos.length) return Response.json({ error: "Algún proyecto no es válido." }, { status: 400 });
+  // Solo se guarda (y se invita) en proyectos del propio espacio; las localizaciones vinculadas también han de serlo.
+  const espacio = espacioDeSesion(sesion.user);
+  const ajena = filas.some((fila) => !escribeEnEspacio(espacio, String(fila.id)) || (Array.isArray(fila.location_ids) && fila.location_ids.some((id) => !escribeEnEspacio(espacio, String(id)))));
+  if (ajena) return Response.json({ error: MENSAJE_SIN_ACCESO }, { status: 403 });
 
   // upsert por fila: cada una solo toca las columnas que trae (las demás se conservan).
   for (const fila of filas) {
@@ -95,6 +100,7 @@ export async function DELETE(request: Request) {
     return Response.json({ error: "No se pudo leer la petición." }, { status: 400 });
   }
   if (!id || id.length > 100) return Response.json({ error: "Proyecto no válido." }, { status: 400 });
+  if (!escribeEnEspacio(espacioDeSesion(sesion.user), id)) return Response.json({ error: MENSAJE_SIN_ACCESO }, { status: 403 });
 
   const { error } = await supabase.from(TABLA_PROYECTOS).delete().eq("id", id);
   if (error) {

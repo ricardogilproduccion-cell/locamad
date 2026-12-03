@@ -4,6 +4,7 @@ import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { puedeGestionarLocalizaciones } from "@/lib/roles";
+import { escribeEnEspacio, espacioDeSesion, MENSAJE_SIN_ACCESO } from "@/lib/espacio";
 import { clienteServicio } from "@/lib/supabase-servidor";
 import { BUCKET_FOTOS, PREFIJO_FOTOS_SUPABASE, TABLA_JORNADAS, TABLA_LOCALIZACIONES } from "@/lib/supabase";
 import { esFotoBlobValida } from "@/lib/fotos-localizacion";
@@ -36,6 +37,8 @@ export async function DELETE(_request: Request, contexto: { params: Promise<{ id
   if (!puedeGestionarLocalizaciones(sesion.user.rol)) return respuesta({ error: "Tu rol no permite eliminar localizaciones." }, 403);
   const { id } = await contexto.params;
   if (!ID_VALIDO.test(id)) return respuesta({ error: "Identificador de localización no válido." }, 400);
+  // Solo se elimina lo del propio espacio (lo ajeno responde como si no existiera).
+  if (!escribeEnEspacio(espacioDeSesion(sesion.user), id)) return respuesta({ error: MENSAJE_SIN_ACCESO }, 404);
 
   const supabase = clienteServicio();
 

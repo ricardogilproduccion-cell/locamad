@@ -7,6 +7,8 @@ import { prisma } from "@/lib/prisma";
 import { leerEliminadas } from "@/lib/eliminadas-servidor";
 import { cargarPresentacion } from "@/lib/presentacion-servidor";
 import { localizacionDeConsulta } from "@/lib/privacidad";
+import { esDelEspacio, filtroLocalizaciones, filtroProyectos, puedeLeerProyecto } from "@/lib/espacio";
+import { ambitoDeSesionServidor } from "@/lib/espacio-servidor";
 import { puedeGestionarLocalizaciones } from "@/lib/roles";
 import ExploradorLocalizaciones from "./components/ExploradorLocalizaciones";
 import PresentacionCliente from "./components/PresentacionCliente";
@@ -54,8 +56,10 @@ async function CatalogoLocalizaciones({ searchParams }: { searchParams: Parametr
     redirect(destino ? `/login?destino=${encodeURIComponent(destino)}` : "/login");
   }
   const eliminadas = await leerEliminadas();
+  // Cada cuenta ve solo su espacio (y los proyectos a los que la han invitado): el filtro va en la consulta, no en pantalla.
+  const ambito = await ambitoDeSesionServidor(session);
   const localizaciones = await prisma.localizacion.findMany({
-    where: eliminadas.length > 0 ? { id: { notIn: eliminadas } } : undefined,
+    where: { AND: [filtroLocalizaciones(ambito), eliminadas.length > 0 ? { id: { notIn: eliminadas } } : {}] },
     orderBy: [{ estado: "asc" }, { nombre: "asc" }],
     select: {
       id: true,
@@ -122,6 +126,7 @@ async function CatalogoLocalizaciones({ searchParams }: { searchParams: Parametr
     },
   });
   const proyectos = await prisma.proyecto.findMany({
+    where: filtroProyectos(ambito),
     orderBy: { nombre: "asc" },
     select: { id: true, nombre: true, tipo: true, productora: true, estado: true, notas: true },
   });
@@ -131,11 +136,17 @@ async function CatalogoLocalizaciones({ searchParams }: { searchParams: Parametr
 
   return (
     <ExploradorLocalizaciones
-      localizaciones={gestiona ? localizaciones : localizaciones.map(localizacionDeConsulta)}
-      proyectos={gestiona ? proyectos : proyectos.map((proyecto) => ({ ...proyecto, notas: null }))}
+      // Lo que llega por invitación (ajeno al espacio propio) se entrega siempre en modo consulta, sea cual sea el rol.
+      // Y solo con los vínculos a proyectos visibles: una localización compartida no delata otros proyectos.
+      localizaciones={localizaciones.map((localizacion) => {
+        const visible = { ...localizacion, asignaciones: localizacion.asignaciones.filter((asignacion) => puedeLeerProyecto(ambito, asignacion.proyectoId)) };
+        return gestiona && esDelEspacio(ambito, localizacion.id) ? visible : localizacionDeConsulta(visible);
+      })}
+      proyectos={proyectos.map((proyecto) => (gestiona && esDelEspacio(ambito, proyecto.id) ? proyecto : { ...proyecto, notas: null }))}
       usuario={session.user ? {
         nombre: session.user.name || session.user.email || "Usuario",
         rol: session.user.rol,
+        espacio: ambito.espacio,
       } : null}
     />
   );

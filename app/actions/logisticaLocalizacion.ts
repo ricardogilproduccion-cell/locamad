@@ -6,6 +6,7 @@ import type { Prisma } from "@prisma/client";
 import { authOptions } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { puedeGestionarLocalizaciones } from "@/lib/roles";
+import { escribeEnEspacio, espacioDeSesion, MENSAJE_SIN_ACCESO } from "@/lib/espacio";
 import {
   calcularMetrosLineales,
   validarDatosLogistica,
@@ -22,6 +23,8 @@ export async function actualizarLogisticaLocalizacion(
   if (!localizacionId || localizacionId.length > 100) {
     return { status: "error", message: "La localización indicada no es válida." };
   }
+
+  if (!escribeEnEspacio(espacioDeSesion(session?.user), localizacionId)) return { status: "error", message: MENSAJE_SIN_ACCESO };
 
   const datos = validarDatosLogistica(datosEnviados);
   if (!datos) {

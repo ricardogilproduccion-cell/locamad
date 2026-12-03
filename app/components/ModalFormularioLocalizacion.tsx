@@ -1182,6 +1182,7 @@ export default function ModalFormularioLocalizacion({
                           setPropiedad((actual) => ({ ...actual, permisoEstado: cambios.permisoEstado ?? actual.permisoEstado, permisoFecha: cambios.permisoFecha ?? actual.permisoFecha }));
                         }}
                         prefijo="formulario-permiso"
+                        ubicacion={{ municipio, direccion, fechaRodaje: gestionInicial.fechaRodaje || undefined }}
                       />
                       <CostesLocalizacion
                         editable
