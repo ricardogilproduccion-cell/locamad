@@ -24,6 +24,8 @@ import { ETIQUETA_SIN_UBICAR, TIPOLOGIA_POR_DEFECTO, TITULO_POR_DEFECTO, coorden
 import { comprimirImagen, placeholderCategoria, type EstadoInicial, type ResultadoFormularioLocalizacion } from "./ModalFormularioLocalizacion";
 import type { CoordenadasPunto } from "./MapaPuntoLocalizacion";
 import { useIdioma } from "./IdiomaContexto";
+import { SelectorTerritorio } from "./SelectorTerritorio";
+import { SIN_FILTRO_TERRITORIO, capitalDeUnidad, encuadreDeFiltro, esMadridCapital, municipiosDeUnidad, territorioDe, type FiltroTerritorio } from "@/lib/territorio";
 
 const MapaPuntoLocalizacion = dynamic(() => import("./MapaPuntoLocalizacion"), {
   ssr: false,
@@ -111,6 +113,8 @@ export default function CapturaRapida({ proyectoId, proyectos, guardando, existe
   const [direccion, setDireccion] = useState("");
   const [distrito, setDistrito] = useState("");
   const [municipio, setMunicipio] = useState("Madrid");
+  // Territorio asignado a mano en el selector (null = el derivado del pin y el municipio).
+  const [territorioElegido, setTerritorioElegido] = useState<FiltroTerritorio | null>(null);
   const [titulo, setTitulo] = useState("");
   const [tituloEscrito, setTituloEscrito] = useState(false);
   const [tipo, setTipo] = useState("Vía pública");
@@ -161,6 +165,7 @@ export default function CapturaRapida({ proyectoId, proyectos, guardando, existe
           setDireccion(resuelta.direccion);
           setDistrito(resuelta.distrito);
           setMunicipio(resuelta.municipio);
+          setTerritorioElegido(null);
           if (!tituloEscritoRef.current) {
             const calle = resuelta.direccion.split(",")[0].trim();
             setTitulo(resuelta.nombre ?? (calle ? `${t("Visita")} · ${calle}` : ""));
@@ -258,7 +263,23 @@ export default function CapturaRapida({ proyectoId, proyectos, guardando, existe
     }
   };
 
-  const normativa = useMemo(() => (punto ? evaluarNormativaMadrid(punto.latitud, punto.longitud, distrito, direccion) : null), [punto, direccion, distrito]);
+  // Territorio derivado del pin y del municipio; el selector permite asignarlo a mano (sin GPS, por ejemplo en Canarias).
+  const territorioDerivado = useMemo(
+    () => territorioDe({ municipio, direccion, latitud: punto?.latitud, longitud: punto?.longitud }),
+    [municipio, direccion, punto],
+  );
+  const valorTerritorio: FiltroTerritorio = territorioElegido ?? (territorioDerivado ? { comunidad: territorioDerivado.comunidad.id, unidad: territorioDerivado.unidad.id } : SIN_FILTRO_TERRITORIO);
+  const enMadridCapital =
+    esMadridCapital({ municipio, direccion, latitud: punto?.latitud, longitud: punto?.longitud }) && (!territorioElegido || territorioElegido.comunidad === "madrid" || territorioElegido.comunidad === "");
+  const encuadreVacio = encuadreDeFiltro(valorTerritorio);
+  const elegirTerritorio = (valor: FiltroTerritorio) => {
+    setTerritorioElegido(valor);
+    const capital = valor.unidad ? capitalDeUnidad(valor.unidad) : null;
+    if (!capital) return;
+    if (territorioDe({ municipio })?.unidad.id !== valor.unidad) setMunicipio(capital);
+    if (valor.comunidad !== "madrid" && distrito.trim() === "") setDistrito(capital);
+  };
+  const normativa = useMemo(() => (punto && enMadridCapital ? evaluarNormativaMadrid(punto.latitud, punto.longitud, distrito, direccion) : null), [punto, direccion, distrito, enMadridCapital]);
 
   const subiendo = fotos.some((foto) => foto.estado === "subiendo");
   const cercanas = useMemo(() => localizacionesCercanas(punto, existentes), [punto, existentes]);
@@ -281,7 +302,7 @@ export default function CapturaRapida({ proyectoId, proyectos, guardando, existe
     const { latitud, longitud } = ubicacion;
     const direccionFinal = direccion.trim() || (ubicacion.pendiente ? "" : `${latitud.toFixed(5)}, ${longitud.toFixed(5)}`);
     const distritoFinal = distrito.trim();
-    const enMadrid = municipio.trim() === "" || municipio.trim().toLocaleLowerCase("es") === "madrid";
+    const enMadrid = enMadridCapital;
     const esZbedepCentro = !ubicacion.pendiente && enMadrid && evaluarNormativaMadrid(latitud, longitud, distritoFinal, direccionFinal).enZbedep;
     const nombreAuto = direccionFinal ? `${t("Visita")} · ${direccionFinal.split(",")[0]}` : TITULO_POR_DEFECTO;
     onGuardar({
@@ -290,7 +311,7 @@ export default function CapturaRapida({ proyectoId, proyectos, guardando, existe
         tipoEspacio: tipo.trim() || TIPOLOGIA_POR_DEFECTO,
         estilo: null,
         direccion: direccionFinal,
-        municipio: municipio.trim() || "Madrid",
+        municipio: municipio.trim() || (valorTerritorio.unidad && valorTerritorio.comunidad !== "madrid" ? (capitalDeUnidad(valorTerritorio.unidad) ?? "Madrid") : "Madrid"),
         distritoBarrio: distritoFinal || null,
         latitud,
         longitud,
@@ -513,7 +534,7 @@ export default function CapturaRapida({ proyectoId, proyectos, guardando, existe
               </p>
             )}
             <div className="relative h-44 overflow-hidden rounded-xl border border-[#D6D3D1]/70">
-              <MapaPuntoLocalizacion className="absolute inset-0" coordenadas={punto} onChange={(nuevo) => fijarPunto(nuevo, null)} />
+              <MapaPuntoLocalizacion centroVacio={encuadreVacio?.centro} className="absolute inset-0" coordenadas={punto} onChange={(nuevo) => fijarPunto(nuevo, null)} zoomVacio={encuadreVacio?.zoom} />
             </div>
             <p className="font-mono text-[11px] text-[#6B6962]">
               {punto ? `${punto.latitud.toFixed(5)}, ${punto.longitud.toFixed(5)}${precision !== null ? ` · ±${Math.round(precision)} m` : ""}` : `${t(ETIQUETA_SIN_UBICAR)} · ${t("usa el GPS o toca el mapa, o guarda sin ubicar.")}`}
@@ -529,9 +550,13 @@ export default function CapturaRapida({ proyectoId, proyectos, guardando, existe
               </label>
               <label className={etiqueta}>
                 {t("Municipio")}
-                <input className={campo} onChange={(evento) => setMunicipio(evento.target.value)} value={municipio} />
+                <input className={campo} list="captura-municipios-unidad" onChange={(evento) => { setMunicipio(evento.target.value); setTerritorioElegido(null); }} value={municipio} />
+                <datalist id="captura-municipios-unidad">
+                  {municipiosDeUnidad(valorTerritorio.unidad).map((nombreMunicipio) => <option key={nombreMunicipio} value={nombreMunicipio} />)}
+                </datalist>
               </label>
             </div>
+            <SelectorTerritorio claseCampo={campo} etiquetaClase={etiqueta} onChange={elegirTerritorio} prefijo="captura" valor={valorTerritorio} />
             {avisoDireccion && <p className="text-[11px] text-[#7A4E14]">{t(avisoDireccion)}</p>}
             {normativa?.enZbedep && (
               <p className="text-xs font-semibold text-[#8F3A2B]" role="status">

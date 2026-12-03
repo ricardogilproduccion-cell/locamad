@@ -22,6 +22,8 @@ import type { CoordenadasPunto } from "./MapaPuntoLocalizacion";
 import type { Localizacion, ProyectoCatalogo } from "./ExploradorLocalizaciones";
 import { categoriaFiscalPorDistrito } from "./CalculadoraLogistica";
 import { evaluarNormativaMadrid } from "@/lib/madridNormativa";
+import { SelectorTerritorio } from "./SelectorTerritorio";
+import { SIN_FILTRO_TERRITORIO, comunidadPorId, capitalDeUnidad, encuadreDeFiltro, esMadridCapital, municipiosDeUnidad, territorioDe, type FiltroTerritorio } from "@/lib/territorio";
 import { useIdioma } from "./IdiomaContexto";
 import { CamposPropiedadPermisos } from "./PropiedadPermisos";
 import { CamposLogisticaRodaje } from "./EntornoRodaje";
@@ -251,12 +253,37 @@ export default function ModalFormularioLocalizacion({
   );
   const [aviso, setAviso] = useState("");
 
+  // Territorio (comunidad y provincia o isla): se deriva del pin y del municipio; el usuario puede asignarlo a mano. Una ubicación
+  // nueva (búsqueda, enlace o pin) vuelve a la detección automática.
+  const [territorioElegido, setTerritorioElegido] = useState<FiltroTerritorio | null>(null);
+  const territorioDerivado = useMemo(
+    () => territorioDe({ municipio, direccion, latitud: coordenadas?.latitud, longitud: coordenadas?.longitud }),
+    [municipio, direccion, coordenadas],
+  );
+  const valorTerritorio: FiltroTerritorio = territorioElegido ?? (territorioDerivado ? { comunidad: territorioDerivado.comunidad.id, unidad: territorioDerivado.unidad.id } : SIN_FILTRO_TERRITORIO);
+  // ZBEDEP, M-30, SER y categoría fiscal por distrito son de Madrid capital: en otras comunidades no se muestran.
+  const enMadridCapital = useMemo(
+    () => esMadridCapital({ municipio, direccion, latitud: coordenadas?.latitud, longitud: coordenadas?.longitud }) && (!territorioElegido || territorioElegido.comunidad === "madrid" || territorioElegido.comunidad === ""),
+    [municipio, direccion, coordenadas, territorioElegido],
+  );
+  const encuadreVacio = encuadreDeFiltro(valorTerritorio);
+  // La búsqueda de direcciones se acota a la comunidad elegida (por defecto, Madrid).
+  const comunidadBusqueda = comunidadPorId(valorTerritorio.comunidad || "madrid") ?? comunidadPorId("madrid");
+  const elegirTerritorio = (valor: FiltroTerritorio) => {
+    setTerritorioElegido(valor);
+    const capital = valor.unidad ? capitalDeUnidad(valor.unidad) : null;
+    if (!capital) return;
+    // Al elegir provincia o isla se propone su capital como municipio (se puede corregir a mano).
+    if (territorioDe({ municipio })?.unidad.id !== valor.unidad) setMunicipio(capital);
+    if (valor.comunidad !== "madrid" && (distrito.trim() === "" || DISTRITOS_MADRID.includes(distrito))) setDistrito(capital);
+  };
+
   // Diagnóstico normativo en vivo: se recalcula al cambiar coordenadas, pin, distrito o dirección.
   const normativa = useMemo(
-    () => (coordenadas ? evaluarNormativaMadrid(coordenadas.latitud, coordenadas.longitud, distrito, direccion) : null),
-    [coordenadas, direccion, distrito],
+    () => (coordenadas && enMadridCapital ? evaluarNormativaMadrid(coordenadas.latitud, coordenadas.longitud, distrito, direccion) : null),
+    [coordenadas, direccion, distrito, enMadridCapital],
   );
-  const zbedep = zbedepManual ?? normativa?.enZbedep ?? false;
+  const zbedep = enMadridCapital && (zbedepManual ?? normativa?.enZbedep ?? false);
   const etiquetaZbedep = normativa?.enZbedepCentro
     ? "ZBEDEP Distrito Centro"
     : normativa?.enZbedepPlazaEliptica
@@ -322,7 +349,7 @@ export default function ModalFormularioLocalizacion({
 
   const recalcularZona = useCallback(
     (datos: { direccion: string; codigoPostal?: string | null; distrito: string; municipio: string; punto: CoordenadasPunto }) => {
-      const enMadrid = datos.municipio.trim() === "" || datos.municipio.toLocaleLowerCase("es").includes("madrid");
+      const enMadrid = esMadridCapital({ municipio: datos.municipio, direccion: datos.direccion, latitud: datos.punto.latitud, longitud: datos.punto.longitud });
       const enZbedep =
         enMadrid &&
         evaluarNormativaMadrid(datos.punto.latitud, datos.punto.longitud, datos.distrito, `${datos.direccion} ${datos.codigoPostal ?? ""}`).enZbedep;
@@ -340,6 +367,7 @@ export default function ModalFormularioLocalizacion({
       const enMadrid = postal.municipio.toLocaleLowerCase("es") === "madrid";
       const distritoOficial = enMadrid ? (address.city_district?.trim() || postal.distritoBarrio || "") : postal.municipio;
       setCoordenadas(punto);
+      setTerritorioElegido(null);
       setDireccion(calle || postal.direccion);
       setMunicipio(postal.municipio);
       setDistrito(distritoOficial);
@@ -457,7 +485,7 @@ export default function ModalFormularioLocalizacion({
         addressdetails: "1",
         countrycodes: "es",
         limit: "6",
-        viewbox: VIEWBOX_CAM,
+        viewbox: comunidadBusqueda?.viewbox ?? VIEWBOX_CAM,
         bounded: "1",
         "accept-language": "es",
       });
@@ -484,7 +512,7 @@ export default function ModalFormularioLocalizacion({
           address: lugar.address ?? {},
         }))
         .filter((lugar) => Number.isFinite(lugar.latitud) && Number.isFinite(lugar.longitud));
-      if (resultado.length === 0) setErrorBusqueda("Sin resultados en la Comunidad de Madrid. Prueba con calle y número.");
+      if (resultado.length === 0) setErrorBusqueda(`Sin resultados en ${comunidadBusqueda?.nombre ?? "la Comunidad de Madrid"}. Prueba con calle y número o cambia la comunidad autónoma.`);
       setSugerencias(resultado);
     } catch {
       setErrorBusqueda("No se pudo consultar OpenStreetMap. Revisa la conexión e inténtalo de nuevo.");
@@ -496,6 +524,7 @@ export default function ModalFormularioLocalizacion({
   const moverPin = useCallback(
     (punto: CoordenadasPunto) => {
       setCoordenadas(punto);
+      setTerritorioElegido(null);
       recalcularZona({ direccion, distrito, municipio, punto });
     },
     [direccion, distrito, municipio, recalcularZona],
@@ -717,7 +746,7 @@ export default function ModalFormularioLocalizacion({
                   autoFocus={modo === "crear"}
                   className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[#5D645B]"
                   onChange={(event) => setConsulta(event.target.value)}
-                  placeholder="Buscar dirección, edificio o pegar enlace/coordenadas de Google Maps en Madrid"
+                  placeholder={`Buscar dirección, edificio o pegar enlace/coordenadas de Google Maps en ${comunidadBusqueda?.corto ?? "Madrid"}`}
                   value={consulta}
                 />
               </label>
@@ -762,15 +791,19 @@ export default function ModalFormularioLocalizacion({
                 </label>
                 <label className={etiqueta}>
                   Distrito / municipio
-                  <input className={`mt-1 ${campo}`} list="distritos-madrid" onChange={(event) => setDistrito(event.target.value)} placeholder="Centro" value={distrito} />
+                  <input className={`mt-1 ${campo}`} list={enMadridCapital ? "distritos-madrid" : undefined} onChange={(event) => setDistrito(event.target.value)} placeholder="Centro" value={distrito} />
                   <datalist id="distritos-madrid">
                     {DISTRITOS_MADRID.map((nombreDistrito) => <option key={nombreDistrito} value={nombreDistrito} />)}
                   </datalist>
                 </label>
                 <label className={etiqueta}>
                   Municipio
-                  <input className={`mt-1 ${campo}`} onChange={(event) => setMunicipio(event.target.value)} value={municipio} />
+                  <input className={`mt-1 ${campo}`} list="municipios-unidad" onChange={(event) => { setMunicipio(event.target.value); setTerritorioElegido(null); }} value={municipio} />
+                  <datalist id="municipios-unidad">
+                    {municipiosDeUnidad(valorTerritorio.unidad).map((nombreMunicipio) => <option key={nombreMunicipio} value={nombreMunicipio} />)}
+                  </datalist>
                 </label>
+                <SelectorTerritorio className="col-span-2 grid grid-cols-2 gap-3" claseCampo={campo} etiquetaClase={etiqueta} onChange={elegirTerritorio} prefijo="formulario" valor={valorTerritorio} />
                 <div className="col-span-2 flex flex-wrap items-center gap-2 text-[11px] text-[#596158]">
                   {coordenadas ? (
                     <span className="font-mono">{`${coordenadas.latitud.toFixed(6)}, ${coordenadas.longitud.toFixed(6)}`}</span>
@@ -807,13 +840,17 @@ export default function ModalFormularioLocalizacion({
                   )}
                 </div>
                 <div className="col-span-2 flex flex-wrap items-center gap-3">
-                  <Interruptor activo={zbedep} etiqueta={etiquetaZbedep} onChange={setZbedep} />
-                  <label className="flex items-center gap-2 text-[11px] font-semibold text-[#465344]">
-                    Categoría fiscal
-                    <select className="h-8 border border-[#dfe3db] bg-white px-2 text-[11px]" onChange={(event) => setCategoria(Number(event.target.value) as CategoriaFiscal)} value={categoria}>
-                      {([1, 2, 3] as CategoriaFiscal[]).map((valor) => <option key={valor} value={valor}>{ETIQUETA_CATEGORIA[valor]}</option>)}
-                    </select>
-                  </label>
+                  {enMadridCapital && (
+                    <>
+                      <Interruptor activo={zbedep} etiqueta={etiquetaZbedep} onChange={setZbedep} />
+                      <label className="flex items-center gap-2 text-[11px] font-semibold text-[#465344]">
+                        Categoría fiscal
+                        <select className="h-8 border border-[#dfe3db] bg-white px-2 text-[11px]" onChange={(event) => setCategoria(Number(event.target.value) as CategoriaFiscal)} value={categoria}>
+                          {([1, 2, 3] as CategoriaFiscal[]).map((valor) => <option key={valor} value={valor}>{ETIQUETA_CATEGORIA[valor]}</option>)}
+                        </select>
+                      </label>
+                    </>
+                  )}
                 </div>
                 {coordenadas && (
                   <div className="col-span-2 flex flex-wrap items-center gap-2 text-[11px]">
@@ -858,7 +895,7 @@ export default function ModalFormularioLocalizacion({
                 )}
               </div>
               <div className="relative h-56 overflow-hidden border border-[#dfe3db] md:h-auto md:min-h-56">
-                <MapaPuntoLocalizacion className="absolute inset-0" coordenadas={coordenadas} onChange={moverPin} />
+                <MapaPuntoLocalizacion centroVacio={encuadreVacio?.centro} className="absolute inset-0" coordenadas={coordenadas} onChange={moverPin} zoomVacio={encuadreVacio?.zoom} />
                 <p className="pointer-events-none absolute bottom-1 left-1 z-[500] bg-white/90 px-1.5 py-0.5 text-[10px] text-[#596158]">
                   Arrastra el pin o haz clic para ajustar
                 </p>
@@ -1073,7 +1110,7 @@ export default function ModalFormularioLocalizacion({
                   <ToggleGrande activo={baseProduccion} etiqueta="Dispone de base de producción" icono={<Building2 size={20} />} onChange={setBaseProduccion} />
                   <ToggleGrande activo={agua} etiqueta="Toma de agua accesible" icono={<Droplets size={20} />} onChange={setAgua} />
                   <ToggleGrande activo={accesoCarga} etiqueta="Acceso directo de carga/descarga / Montacargas" icono={<PackageOpen size={20} />} onChange={setAccesoCarga} />
-                  <ToggleGrande activo={zbedep} etiqueta={etiquetaZbedep} icono={<MapPin size={20} />} onChange={setZbedep} />
+                  {enMadridCapital && <ToggleGrande activo={zbedep} etiqueta={etiquetaZbedep} icono={<MapPin size={20} />} onChange={setZbedep} />}
                 </div>
                 <div className="md:col-span-full">
                   <CamposLogisticaRodaje onChange={(cambios) => setLogistica((actual) => ({ ...actual, ...cambios }))} valor={logistica} />
@@ -1182,7 +1219,7 @@ export default function ModalFormularioLocalizacion({
                           setPropiedad((actual) => ({ ...actual, permisoEstado: cambios.permisoEstado ?? actual.permisoEstado, permisoFecha: cambios.permisoFecha ?? actual.permisoFecha }));
                         }}
                         prefijo="formulario-permiso"
-                        ubicacion={{ municipio, direccion, fechaRodaje: gestionInicial.fechaRodaje || undefined }}
+                        ubicacion={{ municipio, direccion, latitud: coordenadas?.latitud, longitud: coordenadas?.longitud, fechaRodaje: gestionInicial.fechaRodaje || undefined }}
                       />
                       <CostesLocalizacion
                         editable

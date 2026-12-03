@@ -4,6 +4,7 @@ import { useId } from "react";
 import { CircleAlert, FileCheck2 } from "lucide-react";
 import { useIdioma } from "./IdiomaContexto";
 import { BotonTramitarPermiso, type ContextoVentanilla } from "./VentanillaPermisos";
+import { BotonFilmCommissions } from "./FilmCommissions";
 import { cambiosDeSugerencia } from "@/lib/ventanilla-permisos";
 import type { GestionLocalizacion } from "@/lib/gestion-localizacion";
 import {
@@ -62,7 +63,7 @@ export default function PermisoRodaje({
   editable: boolean;
   prefijo?: string;
   /** Municipio de la ficha: activa el botón «Tramitar permiso en [Municipio]» de la Ventanilla de Permisos. */
-  ubicacion?: Pick<ContextoVentanilla, "municipio" | "direccion" | "fechaRodaje" | "corteOEstacionamiento">;
+  ubicacion?: Pick<ContextoVentanilla, "municipio" | "direccion" | "latitud" | "longitud" | "fechaRodaje" | "corteOEstacionamiento">;
 }) {
   const { t } = useIdioma();
   const base = useId();
@@ -122,8 +123,9 @@ export default function PermisoRodaje({
       </div>
 
       {ubicacion && (
-        <div className="mt-3" data-tramitar-contexto="">
+        <div className="mt-3 flex flex-wrap items-center gap-2" data-tramitar-contexto="">
           <BotonTramitarPermiso contexto={{ ...ubicacion, onAplicar: editable ? (sugerencia) => cambiar(cambiosDeSugerencia(sugerencia)) : undefined }} />
+          <BotonFilmCommissions contexto={ubicacion} />
         </div>
       )}
 

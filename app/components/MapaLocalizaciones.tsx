@@ -17,6 +17,7 @@ import { RADIOS_KM, PERIMETRO_ZBEDEP_ELIPTICA, dentroDelRadio, enPlazaEliptica, 
 import { formatearKm } from '@/lib/direccion';
 import FichaFlotanteMapa from './FichaFlotanteMapa';
 import { useIdioma } from './IdiomaContexto';
+import { COMUNIDADES_TERRITORIO, SALTOS_CANARIAS, SIN_FILTRO_TERRITORIO, encuadreDeFiltro, type FiltroTerritorio } from '@/lib/territorio';
 
 export type IdCapa = 'zbedep' | 'eliptica' | 'm30' | 'parques' | 'ruta';
 
@@ -153,7 +154,13 @@ export default function MapaLocalizaciones({
   herramientasPro = false,
   onEnviarAJornada,
   etiquetaFicha = 'Ver ficha técnica',
+  territorio,
+  onTerritorio,
 }: {
+  /** Territorio filtrado: al cambiar, el mapa se encuadra en su provincia, isla o comunidad. */
+  territorio?: FiltroTerritorio;
+  /** Salto rápido entre comunidades y entre islas de Canarias (solo equipo de gestión). */
+  onTerritorio?: (territorio: FiltroTerritorio) => void;
   /** Limita el panel a estas capas, todas activas de inicio. */
   soloCapas?: readonly IdCapa[];
   /** Radios desde la base y tiempos de traslado: solo para quien gestiona (nunca en la vista de cliente). */
@@ -524,6 +531,19 @@ export default function MapaLocalizaciones({
     }
   }, [activeId, focusedId, focusRequest, items, onHover, onPinSelect]);
 
+  // Cambio de región (filtro o salto rápido): el mapa se encuadra en la provincia, isla o comunidad elegida, haya o no fichas.
+  const claveTerritorio = territorio ? `${territorio.comunidad}|${territorio.unidad}` : '';
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    const encuadre = territorio ? encuadreDeFiltro(territorio) : null;
+    if (!map || !encuadre) return;
+    map.invalidateSize();
+    map.stop();
+    map.flyTo([encuadre.centro[0], encuadre.centro[1]], encuadre.zoom, { animate: true, duration: 0.8, easeLinearity: 0.25 });
+    // Solo debe reaccionar a un cambio de región, no a cada render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [claveTerritorio]);
+
   // Resalte del pin bajo el cursor y desplazamiento suave hasta él si queda fuera de la zona central del mapa.
   useEffect(() => {
     const marcador = hoverId ? markersRef.current.get(hoverId) : null;
@@ -619,6 +639,47 @@ export default function MapaLocalizaciones({
   return (
     <div className="relative h-full min-h-0 w-full">
       <div ref={mapContainerRef} className="z-0 h-full min-h-0 w-full rounded-sm border border-stone-300/40" />
+
+      {onTerritorio && (
+        <div aria-label={t('Ir a una región')} className="mapa-regiones" data-mapa-regiones="" role="group">
+          <div className="mapa-regiones-lista">
+            {COMUNIDADES_TERRITORIO.map((comunidad) => {
+              const activa = territorio?.comunidad === comunidad.id;
+              return (
+                <button
+                  aria-pressed={activa}
+                  className="mapa-region"
+                  data-mapa-region={comunidad.id}
+                  key={comunidad.id}
+                  onClick={() => onTerritorio(activa && !territorio?.unidad ? SIN_FILTRO_TERRITORIO : { comunidad: comunidad.id, unidad: '' })}
+                  type="button"
+                >
+                  {t(comunidad.corto)}
+                </button>
+              );
+            })}
+          </div>
+          {territorio?.comunidad === 'canarias' && (
+            <div aria-label={t('Islas de Canarias')} className="mapa-regiones-lista" data-mapa-islas="" role="group">
+              {SALTOS_CANARIAS.map((isla) => {
+                const activa = territorio.unidad === isla.id;
+                return (
+                  <button
+                    aria-pressed={activa}
+                    className="mapa-region mapa-region-isla"
+                    data-mapa-isla={isla.id}
+                    key={isla.id}
+                    onClick={() => onTerritorio({ comunidad: 'canarias', unidad: activa ? '' : isla.id })}
+                    type="button"
+                  >
+                    {isla.nombre}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="mapa-capas">
         <button aria-expanded={panelAbierto} className="mapa-capas-boton" onClick={() => setPanelAbierto((abierto) => !abierto)} type="button">

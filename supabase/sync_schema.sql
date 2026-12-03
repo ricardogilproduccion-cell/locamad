@@ -19,6 +19,11 @@
 --   · Una invitación da acceso de CONSULTA a un proyecto concreto y sus localizaciones: el correo figura en
 --     projects.invited_members (jsonb, ver más abajo). Nunca da escritura ni datos internos.
 --   · Las tablas siguen con RLS activado y sin políticas: nada se lee con la clave anónima, todo pasa por el servidor.
+--
+-- Territorio (Comunidad de Madrid, Castilla y León, Castilla-La Mancha, Canarias y País Vasco): NO requiere cambios en este esquema ni en RLS.
+--   · La comunidad autónoma y la provincia o isla de cada localización se DERIVAN en la aplicación a partir de sus coordenadas
+--     (latitud/longitud) y de su municipio: no hay columnas nuevas, así que nada que migrar y ninguna política que tocar.
+--   · El directorio de Film Commissions y la Ventanilla de Permisos son datos de la aplicación, no de la base de datos.
 -- =====================================================================================
 
 -- 1) Localizaciones ------------------------------------------------------------------

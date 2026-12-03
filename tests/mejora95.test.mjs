@@ -227,8 +227,9 @@ describe("Ventanilla de Permisos: catálogo", () => {
       assert.ok(nombres.has(nombre) || nombres.has(m), `falta ${m}`);
     }
     for (const o of ORGANISMOS) assert.ok(nombres.has(o), `falta ${o}`);
-    assert.equal(L.v.municipiosDelCatalogo().length, 30);
-    assert.equal(L.v.organismosDelCatalogo().length, 7);
+    // La Mejora 10 amplía el catálogo a otras comunidades: los de Madrid siguen siendo exactamente los de la Mejora 9.5.
+    assert.equal(L.v.municipiosDelCatalogo().filter((e) => e.ccaa === "madrid").length, 30);
+    assert.equal(L.v.organismosDelCatalogo().filter((e) => ORGANISMOS.includes(e.nombre)).length, 7);
   });
 
   test("ids únicos y cada entrada trae órgano, requisitos, notas, plazos y al menos un enlace (salvo ninguno inventado)", () => {
@@ -309,7 +310,7 @@ describe("Ventanilla de Permisos: municipio de la ficha y sugerencia", () => {
   });
 
   test("un municipio fuera del catálogo no se adivina", () => {
-    assert.equal(L.v.resolverMunicipio("Toledo"), null);
+    assert.equal(L.v.resolverMunicipio("Barcelona"), null);
     assert.equal(L.v.resolverMunicipio("", ""), null);
     assert.equal(L.v.resolverMunicipio(null, undefined), null);
     assert.equal(L.v.resolverMunicipio("Comunidad de Madrid"), null);

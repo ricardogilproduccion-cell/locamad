@@ -2,6 +2,7 @@
 // de producción. Usa las geometrías APROXIMADAS de las capas del mapa: sirve para planificar, no es información oficial.
 import { evaluarNormativaMadrid, zonaVerdeEn } from "./madridNormativa";
 import { detectarCondiciones, type DatosPlazo } from "./plazos-tramitacion";
+import { esMadridCapital } from "./territorio";
 
 export interface DatosEntorno extends DatosPlazo {
   latitud: number;
@@ -36,12 +37,11 @@ const ETIQUETA_APARCAMIENTO: Record<string, string> = {
   PROHIBIDO: "Aparcamiento prohibido",
 };
 
-const normalizar = (texto: string) => texto.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
-
 export function diagnosticoEntorno(l: DatosEntorno, parqueManual?: boolean): DiagnosticoEntorno {
   const municipio = l.municipio?.trim() ?? "";
-  // Comparación exacta: "Rivas-Vaciamadrid" no es el municipio de Madrid.
-  const enMadrid = municipio === "" || normalizar(municipio) === "madrid";
+  // Comparación exacta: "Rivas-Vaciamadrid" no es el municipio de Madrid. Y si el mapa dice que la ficha está en otra comunidad
+  // (Valladolid, Tenerife, Bilbao…), ZBEDEP, ZBE, SER y M-30 no se muestran aunque el municipio esté en blanco.
+  const enMadrid = esMadridCapital({ municipio, direccion: l.direccion, latitud: l.latitud, longitud: l.longitud });
   const normativa = enMadrid ? evaluarNormativaMadrid(l.latitud, l.longitud, l.distritoBarrio ?? undefined, l.direccion ?? undefined) : null;
   const parque = zonaVerdeEn(l.latitud, l.longitud);
   return {

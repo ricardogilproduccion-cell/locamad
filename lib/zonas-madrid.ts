@@ -1,4 +1,5 @@
 // Zonas de búsqueda y tipologías de rodaje para el buscador externo (cliente y servidor).
+import { COMUNIDADES_TERRITORIO, UNIDADES, capitalDeUnidad, comunidadPorId, unidadPorId } from "./territorio";
 
 export const DISTRITOS_MADRID = [
   "Centro", "Arganzuela", "Retiro", "Salamanca", "Chamartín", "Tetuán", "Chamberí",
@@ -16,8 +17,16 @@ export const MUNICIPIOS_CAM = [
 export interface ZonaBusqueda {
   id: string;
   nombre: string;
-  tipo: "cam" | "distrito" | "municipio" | "texto";
+  tipo: "cam" | "distrito" | "municipio" | "texto" | "comunidad" | "unidad";
+  /** Comunidad autónoma (zonas de tipo comunidad o unidad) para acotar la búsqueda. */
+  comunidad?: string;
+  /** Municipio que se usa si el resultado no trae ninguno (la capital de la provincia o isla). */
+  municipioPorDefecto?: string;
 }
+
+/** Zonas de las comunidades ampliadas (todas menos Madrid, que tiene sus distritos y municipios): `comunidad:<id>` y `unidad:<id>`. */
+export const COMUNIDADES_AMPLIADAS = COMUNIDADES_TERRITORIO.filter((comunidad) => comunidad.id !== "madrid");
+export const unidadesAmpliadas = (comunidad: string) => UNIDADES.filter((unidad) => unidad.comunidad === comunidad);
 
 export const ZONA_CAM: ZonaBusqueda = { id: "cam", nombre: "Toda la Comunidad de Madrid", tipo: "cam" };
 
@@ -28,6 +37,16 @@ export function resolverZona(id: string): ZonaBusqueda {
   if (distrito) return { id: valor, nombre: distrito, tipo: "distrito" };
   const municipio = MUNICIPIOS_CAM.find((nombre) => `municipio:${nombre}` === valor);
   if (municipio) return { id: valor, nombre: municipio, tipo: "municipio" };
+  if (valor.startsWith("comunidad:")) {
+    const comunidad = comunidadPorId(valor.slice("comunidad:".length));
+    if (comunidad && comunidad.id !== "madrid") return { id: valor, nombre: comunidad.nombre, tipo: "comunidad", comunidad: comunidad.id };
+  }
+  if (valor.startsWith("unidad:")) {
+    const unidad = unidadPorId(valor.slice("unidad:".length));
+    if (unidad && unidad.comunidad !== "madrid") {
+      return { id: valor, nombre: unidad.nombre, tipo: "unidad", comunidad: unidad.comunidad, municipioPorDefecto: capitalDeUnidad(unidad.id) ?? unidad.nombre };
+    }
+  }
   // Texto libre (compatibilidad con búsquedas anteriores).
   return { id: valor, nombre: valor, tipo: "texto" };
 }

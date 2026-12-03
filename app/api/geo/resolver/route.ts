@@ -3,6 +3,7 @@ import { authOptions } from "@/auth";
 import { puedeGestionarLocalizaciones } from "@/lib/roles";
 import { direccionDesdeNominatim, esEnlaceCortoMaps, extraerCoordenadas, urlGoogleMaps, urlStreetView } from "@/lib/direccion";
 import { evaluarNormativaMadrid } from "@/lib/madridNormativa";
+import { esComunidadDeMadrid, territorioDe } from "@/lib/territorio";
 
 /**
  * Resuelve un enlace de Google Maps (completo o corto) o unas coordenadas "lat, lng" y devuelve la ubicación con su
@@ -104,11 +105,15 @@ export async function POST(request: Request) {
   const enMadrid = postal.municipio.toLocaleLowerCase("es") === "madrid";
   const distrito = enMadrid ? address.city_district?.trim() || postal.distritoBarrio || "" : postal.municipio;
   const calle = postal.calle ? `${postal.calle}${postal.numero ? `, ${postal.numero}` : ""}` : "";
-  const normativa = enMadrid || !geocodificado ? evaluarNormativaMadrid(latitud, longitud, distrito, `${calle} ${postal.codigoPostal ?? ""}`) : null;
+  // Sin geocodificar, la normativa de Madrid solo se evalúa si el punto no está en otra comunidad (Valladolid, Tenerife…).
+  const normativa = enMadrid || (!geocodificado && esComunidadDeMadrid({ latitud, longitud })) ? evaluarNormativaMadrid(latitud, longitud, distrito, `${calle} ${postal.codigoPostal ?? ""}`) : null;
 
+  const territorio = territorioDe({ municipio: postal.municipio, direccion: calle, latitud, longitud });
   return Response.json({
     ok: true,
     geocodificado,
+    // Comunidad y provincia o isla derivadas del punto (null = fuera de las cinco comunidades del ámbito).
+    territorio: territorio ? { comunidad: territorio.comunidad.id, unidad: territorio.unidad.id } : null,
     latitud,
     longitud,
     nombre,

@@ -2,6 +2,7 @@ import { getServerSession } from "next-auth/next";
 import { authOptions } from "@/auth";
 import { direccionDesdeNominatim } from "@/lib/direccion";
 import { PRESETS_TIPOLOGIA, resolverZona, type ZonaBusqueda } from "@/lib/zonas-madrid";
+import { comunidadPorId } from "@/lib/territorio";
 
 interface NominatimPlace {
   osm_type: string;
@@ -90,6 +91,12 @@ interface Consulta {
 
 function construirConsultas(terminos: string[], zona: ZonaBusqueda, zonasPreferentes?: string[]): Consulta[] {
   return terminos.slice(0, MAX_CONSULTAS).map((termino, indice) => {
+    if (zona.tipo === "comunidad" || zona.tipo === "unidad") {
+      // Comunidades ampliadas: se acota al rectángulo de la comunidad y se nombra la zona. Las zonas preferentes de los
+      // presets son de Madrid y aquí no se usan.
+      const comunidad = comunidadPorId(zona.comunidad ?? "");
+      return { texto: `${termino}, ${zona.nombre}${zona.tipo === "unidad" && comunidad ? `, ${comunidad.nombre}` : ""}`, viewbox: comunidad?.viewbox ?? null };
+    }
     if (zona.tipo === "distrito") return { texto: `${termino}, ${zona.nombre}, Madrid`, viewbox: VIEWBOX_MADRID_CAPITAL };
     if (zona.tipo === "municipio") return { texto: `${termino}, ${zona.nombre}, Comunidad de Madrid`, viewbox: VIEWBOX_CAM };
     if (zona.tipo === "texto") return { texto: `${termino}, ${zona.nombre}`, viewbox: null };
@@ -202,7 +209,7 @@ export async function GET(request: Request) {
 
   const results = lugares
     .map((place) => {
-      const postal = direccionDesdeNominatim(place.address, zona.tipo === "municipio" ? zona.nombre : "Madrid");
+      const postal = direccionDesdeNominatim(place.address, zona.tipo === "municipio" ? zona.nombre : (zona.municipioPorDefecto ?? (zona.tipo === "comunidad" ? zona.nombre : "Madrid")));
       return {
         id: `${place.osm_type}-${place.osm_id}`,
         nombre: place.name?.trim() || place.display_name.split(",")[0].trim(),

@@ -1581,6 +1581,39 @@ html[data-theme="dark"] .gestor-etiqueta[data-activa="true"] {
     right: 5rem;
   }
 }
+/* Salto rápido entre regiones (y entre islas de Canarias): columna bajo el control de zoom del mapa, solo para el equipo de gestión. */
+.mapa-regiones {
+  position: absolute;
+  top: 8.5rem;
+  left: 0.75rem;
+  z-index: 440;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.4rem;
+}
+.mapa-regiones-lista {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.mapa-region {
+  min-height: 1.75rem;
+  white-space: nowrap;
+  border: 1px solid rgb(214 211 209 / 0.95);
+  border-radius: 999px;
+  background: rgb(245 243 238 / 0.94);
+  padding: 0 0.7rem;
+  font-size: 11px;
+  font-weight: 600;
+  color: #14362b;
+  box-shadow: 0 6px 16px -8px rgb(14 26 21 / 0.5);
+  backdrop-filter: blur(8px);
+  transition: background-color 0.15s, color 0.15s;
+}
+.mapa-region:hover { background: #fff; }
+.mapa-region[aria-pressed="true"] { border-color: #14362b; background: #14362b; color: #fff; }
+.mapa-region-isla { background: rgb(255 255 255 / 0.94); }
+.mapa-regiones .mapa-region:focus-visible { outline: 2px solid #14362b; outline-offset: 2px; }
 .mapa-capas-boton {
   display: flex;
   width: 100%;
@@ -1905,6 +1938,10 @@ html[data-theme="dark"] .gestor-etiqueta[data-activa="true"] {
     color: #f4f1ea;
     box-shadow: 0 14px 34px -14px rgb(0 0 0 / 0.8);
   }
+  html[data-theme="dark"] .mapa-region { border-color: #262321; background: rgb(22 22 20 / 0.94); color: #f4f1ea; }
+  html[data-theme="dark"] .mapa-region:hover { background: #1f1e1b; }
+  html[data-theme="dark"] .mapa-region-isla { background: rgb(30 29 26 / 0.94); }
+  html[data-theme="dark"] .mapa-region[aria-pressed="true"] { border-color: #26805D; background: #26805D; color: #fff; }
   html[data-theme="dark"] .mapa-capas-cuerpo { border-top-color: #262321; }
   html[data-theme="dark"] .mapa-capas-contador { background: #26805D; color: #fff; }
   html[data-theme="dark"] .mapa-capas-fila { color: #e5e1d8; }

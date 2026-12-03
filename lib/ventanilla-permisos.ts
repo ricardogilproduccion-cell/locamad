@@ -55,12 +55,21 @@ export interface EntradaVentanilla {
   organismoTramite: OrganismoTramite;
   /** Otros nombres con los que puede aparecer el municipio en una ficha. */
   alias?: readonly string[];
+  /** Provincia o isla (id de lib/territorio.ts) a la que pertenece. */
+  unidad?: string;
 }
 
 export const COMUNIDADES = [
   { id: "madrid", nombre: "Comunidad de Madrid" },
+  { id: "castilla-y-leon", nombre: "Castilla y León" },
+  { id: "castilla-la-mancha", nombre: "Castilla-La Mancha" },
+  { id: "canarias", nombre: "Canarias" },
+  { id: "pais-vasco", nombre: "País Vasco" },
   { id: "estatal", nombre: "Organismos estatales y supramunicipales" },
 ] as const;
+
+const CCAA = { cyl: "castilla-y-leon", clm: "castilla-la-mancha", can: "canarias", pv: "pais-vasco" } as const;
+type ClaveCcaa = keyof typeof CCAA;
 
 const ESTANDAR = ["Seguro de responsabilidad civil de la producción", "Plano de ocupación (vehículos, equipo, reservas de estacionamiento)", "Memoria del rodaje (fechas, horarios, equipo y vehículos)"] as const;
 
@@ -72,12 +81,15 @@ const plazoGenerico = (dias: number): PlazoVentanilla => ({ dias, fiabilidad: "g
 const web = (url: string, http: EnlaceVentanilla["http"] = 200, etiqueta = "Web municipal"): EnlaceVentanilla => ({ tipo: "web", etiqueta, url, http });
 const sede = (url: string, http: EnlaceVentanilla["http"] = 200): EnlaceVentanilla => ({ tipo: "sede", etiqueta: "Sede electrónica", url, http });
 
-function municipio(id: string, nombre: string, enlaces: readonly EnlaceVentanilla[], alias: readonly string[] = [], notas: readonly string[] = []): EntradaVentanilla {
+const rodajes = (url: string, etiqueta: string): EnlaceVentanilla => ({ tipo: "rodajes", etiqueta, url, http: 200 });
+
+function municipio(id: string, nombre: string, enlaces: readonly EnlaceVentanilla[], alias: readonly string[] = [], notas: readonly string[] = [], donde: { ccaa: string; unidad: string; tipo?: TipoEntrada } = { ccaa: "madrid", unidad: "madrid" }): EntradaVentanilla {
   return {
     id,
     nombre,
-    tipo: "municipio",
-    ccaa: "madrid",
+    tipo: donde.tipo ?? "municipio",
+    ccaa: donde.ccaa,
+    unidad: donde.unidad,
     organo: `Ayuntamiento de ${nombre}: registro / sede electrónica (vía pública, Policía Local)`,
     enlaces,
     plazos: { viaPublica: plazoGenerico(10), corteOEstacionamiento: plazoGenerico(20) },
@@ -89,6 +101,52 @@ function municipio(id: string, nombre: string, enlaces: readonly EnlaceVentanill
     ],
     organismoTramite: "otros",
     alias,
+  };
+}
+
+/** Capital de provincia o isla fuera de la Comunidad de Madrid (perfil genérico). */
+const capital = (clave: ClaveCcaa, id: string, unidad: string, nombre: string, enlaces: readonly EnlaceVentanilla[], alias: readonly string[] = [], notas: readonly string[] = []) =>
+  municipio(id, nombre, enlaces, alias, notas, { ccaa: CCAA[clave], unidad });
+
+const PLAZOS_ORIENTATIVOS = (fuente: string, via = 20, corte = 30) => ({
+  viaPublica: { dias: via, fiabilidad: "orientativo" as const, fuente },
+  corteOEstacionamiento: { dias: corte, fiabilidad: "orientativo" as const, fuente },
+});
+const FUENTE_CARRETERAS = `Sin plazo publicado: prudencia de 1 mes hábil (como las carreteras autonómicas en la ${GUIA}); más margen si hay cortes`;
+
+function autonomico(clave: ClaveCcaa, id: string, nombre: string, organo: string, enlaces: readonly EnlaceVentanilla[], notas: readonly string[]): EntradaVentanilla {
+  return { id, nombre, tipo: "organismo", ccaa: CCAA[clave], organo, enlaces, plazos: PLAZOS_ORIENTATIVOS(FUENTE_CARRETERAS), requisitos: ["Solicitud de autorización de rodaje (en línea o en registro)", "Seguro de responsabilidad civil", "Memoria del rodaje y plano de ocupación"], notas, organismoTramite: "otros" };
+}
+
+function diputaciones(clave: ClaveCcaa, id: string, nombre: string, organo: string, lista: readonly (readonly [string, string])[]): EntradaVentanilla {
+  return {
+    id, nombre, tipo: "organismo", ccaa: CCAA[clave], organo,
+    enlaces: lista.map(([etiqueta, url]) => ({ tipo: "web" as const, etiqueta, url, http: 200 as const })),
+    plazos: PLAZOS_ORIENTATIVOS(FUENTE_CARRETERAS),
+    requisitos: ["Solicitud a la Diputación de la provincia de la carretera", "Seguro de responsabilidad civil", "Plano de ocupación y propuesta de horario con poco tráfico"],
+    notas: ["Cada Diputación gestiona su propia red de carreteras: identifica el código de la vía antes de pedir el permiso."],
+    organismoTramite: "otros",
+  };
+}
+
+function cabildo(unidad: string, nombre: string, organo: string, enlaces: readonly EnlaceVentanilla[], notas: readonly string[] = []): EntradaVentanilla {
+  return {
+    id: `cabildo-${unidad}`, nombre, tipo: "organismo", ccaa: "canarias", unidad, organo, enlaces,
+    plazos: PLAZOS_ORIENTATIVOS(`Sin plazo publicado: prudencia de 1 mes hábil; los espacios naturales y los cortes de carretera piden más margen`),
+    requisitos: ["Solicitud al Cabildo según la localización (carreteras insulares, espacios naturales)", "Seguro de responsabilidad civil", "Memoria del rodaje y plano de ocupación"],
+    notas: ["Cada isla gestiona sus permisos: el Cabildo interviene en carreteras insulares y espacios naturales; las calles y plazas, el Ayuntamiento.", ...notas],
+    organismoTramite: "otros",
+  };
+}
+
+function foral(unidad: string, nombre: string, organo: string, url: string): EntradaVentanilla {
+  return {
+    id: `diputacion-foral-${unidad}`, nombre, tipo: "organismo", ccaa: "pais-vasco", unidad, organo,
+    enlaces: [{ tipo: "web", etiqueta: "Web de la Diputación Foral", url, http: 200 }],
+    plazos: PLAZOS_ORIENTATIVOS(FUENTE_CARRETERAS),
+    requisitos: ["Solicitud a la Diputación Foral para carreteras forales", "Seguro de responsabilidad civil", "Plano de ocupación y propuesta de horario"],
+    notas: ["Las Diputaciones Forales tienen competencia fiscal propia (incentivos al audiovisual): consulta su Hacienda Foral o la film commission."],
+    organismoTramite: "otros",
   };
 }
 
@@ -153,7 +211,127 @@ export const CATALOGO: readonly EntradaVentanilla[] = [
   municipio("valdemoro", "Valdemoro", [web("https://www.valdemoro.es")]),
   municipio("villaviciosa-de-odon", "Villaviciosa de Odón", [web("https://www.villaviciosadeodon.es")], ["Villaviciosa"]),
 
-  // ---- Organismos supramunicipales ----
+
+  // =====================================================================================================================
+  // Mejora 10: capitales de provincia e islas principales de Castilla y León, Castilla-La Mancha, Canarias y País Vasco
+  // (perfil genérico: confirmar siempre con el Ayuntamiento) y organismos autonómicos, insulares, forales y estatales.
+  // =====================================================================================================================
+
+  // ---- Castilla y León ----
+  capital("cyl", "avila", "avila", "Ávila", [sede("https://sede.avila.es"), rodajes("https://www.avilaturismo.com/informacion/profesionales", "Ávila Film Office (turismo)"), web("https://www.avila.es")]),
+  capital("cyl", "burgos", "burgos", "Burgos", [sede("https://sede.aytoburgos.es"), rodajes("https://burgosfilmcommission.org", "Burgos Film Commission"), web("https://www.aytoburgos.es")]),
+  capital("cyl", "leon", "leon", "León", [sede("https://sede.aytoleon.es"), web("https://www.aytoleon.es")]),
+  capital("cyl", "palencia", "palencia", "Palencia", [sede("https://sede.aytopalencia.es"), web("https://www.aytopalencia.es")]),
+  capital("cyl", "salamanca", "salamanca", "Salamanca", [rodajes("https://salamancafilmcommission.com", "Salamanca Film Commission"), web("https://www.salamanca.es")], [], ["Casco histórico declarado Patrimonio de la Humanidad: más restricciones de ocupación y de mobiliario."]),
+  capital("cyl", "segovia", "segovia", "Segovia", [sede("https://sede.segovia.es"), rodajes("https://www.prodestursegovia.es/prodestur", "Segovia Film Office (Prodestur)"), web("https://www.segovia.es")], [], ["Acueducto y casco histórico Patrimonio de la Humanidad: consulta también al Ayuntamiento y a Patrimonio."]),
+  capital("cyl", "soria", "soria", "Soria", [web("https://www.soria.es")]),
+  capital("cyl", "valladolid", "valladolid", "Valladolid", [sede("https://sede.valladolid.es"), rodajes("https://castillayleonfilm.com/en/network-of-film-offices/", "Red de oficinas de CyL (incluye Valladolid)"), web("https://www.valladolid.es")]),
+  capital("cyl", "zamora", "zamora", "Zamora", [web("https://www.zamora.es")]),
+  autonomico("cyl", "junta-castilla-y-leon", "Junta de Castilla y León", "Castilla y León Film Commission (Consejería de Cultura, Turismo y Deporte) y Dirección General de Carreteras para la red autonómica", [
+    { tipo: "rodajes", etiqueta: "Castilla y León Film Commission", url: "https://castillayleonfilm.com", http: 200 },
+    { tipo: "sede", etiqueta: "Sede electrónica de la Junta", url: "https://www.tramitacastillayleon.jcyl.es/web/es/sede-electronica.html", http: 200 },
+  ], ["Su Film Commission publica las condiciones generales de rodaje por provincia (permisos).", "Autovías estatales: Dirección General de Carreteras del Ministerio; red provincial: cada Diputación."]),
+  diputaciones("cyl", "diputaciones-castilla-y-leon", "Diputaciones provinciales de Castilla y León", "Carreteras de la red provincial (AV-P, BU-P…) y patronatos de turismo provinciales", [
+    ["Diputación de Ávila", "https://www.diputacionavila.es"], ["Diputación de Burgos", "https://www.burgos.es"], ["Diputación de León", "https://www.dipuleon.es"],
+    ["Diputación de Palencia", "https://www.diputaciondepalencia.es"], ["Diputación de Salamanca", "https://www.lasalina.es"], ["Diputación de Segovia", "https://www.dipsegovia.es"],
+    ["Diputación de Soria", "https://www.dipsoria.es"], ["Diputación de Valladolid", "https://www.diputaciondevalladolid.es"], ["Diputación de Zamora", "https://www.diputaciondezamora.es"],
+  ]),
+
+  // ---- Castilla-La Mancha ----
+  capital("clm", "albacete", "albacete", "Albacete", [web("https://www.albacete.es/es")]),
+  capital("clm", "ciudad-real", "ciudad-real", "Ciudad Real", [sede("https://www.ciudadreal.es/sede-electronica.html"), web("https://www.ciudadreal.es")]),
+  capital("clm", "cuenca", "cuenca", "Cuenca", [sede("https://sede.cuenca.es"), web("https://www.cuenca.es")], [], ["Ciudad Histórica Patrimonio de la Humanidad: consulta ocupación y mobiliario con el Ayuntamiento."]),
+  capital("clm", "guadalajara", "guadalajara", "Guadalajara", [web("https://www.guadalajara.es/es/")]),
+  capital("clm", "toledo", "toledo", "Toledo", [sede("https://sede.toledo.es"), web("https://www.toledo.es")], [], ["Casco histórico Patrimonio de la Humanidad: restricciones de acceso de vehículos y de ocupación."]),
+  autonomico("clm", "junta-castilla-la-mancha", "Junta de Comunidades de Castilla-La Mancha", "Castilla-La Mancha Film Commission (ventanilla única de rodajes del Gobierno regional)", [
+    { tipo: "rodajes", etiqueta: "Castilla-La Mancha Film Commission", url: "https://www.filmclm.com", http: 200 },
+    { tipo: "web", etiqueta: "Portal del Gobierno regional", url: "https://www.castillalamancha.es", http: 200 },
+  ], ["La Film Commission tramita permisos y coordina visitas a localizaciones en las cinco provincias (Albacete, Ciudad Real, Cuenca, Guadalajara y Toledo).", "Mantiene una Red de Municipios de Cine y un catálogo en línea de localizaciones."]),
+  diputaciones("clm", "diputaciones-castilla-la-mancha", "Diputaciones provinciales de Castilla-La Mancha", "Carreteras de la red provincial y servicios provinciales de turismo y cultura", [
+    ["Diputación de Albacete", "https://web.dipualba.es"], ["Diputación de Ciudad Real", "https://www.dipucr.es"], ["Diputación de Cuenca", "https://www.dipucuenca.es"],
+    ["Diputación de Guadalajara", "https://www.dguadalajara.es"], ["Diputación de Toledo", "https://www.diputoledo.es"],
+  ]),
+
+  // ---- Canarias ----
+  capital("can", "las-palmas-de-gran-canaria", "gran-canaria", "Las Palmas de Gran Canaria", [rodajes("https://www.grancanariafilm.com", "Gran Canaria Film Commission"), web("https://www.laspalmasgc.es/es/")], ["Las Palmas"]),
+  capital("can", "santa-cruz-de-tenerife", "tenerife", "Santa Cruz de Tenerife", [sede("https://sede.santacruzdetenerife.es"), rodajes("https://www.webtenerife.com/tenerifefilm/", "Tenerife Film Commission"), web("https://www.santacruzdetenerife.es")], ["Santa Cruz"]),
+  capital("can", "san-cristobal-de-la-laguna", "tenerife", "San Cristóbal de La Laguna", [web("https://www.aytolalaguna.es")], ["La Laguna"], ["Casco histórico Patrimonio de la Humanidad."]),
+  capital("can", "arrecife", "lanzarote", "Arrecife", [rodajes("https://film.turismolanzarote.com/es/", "Lanzarote Film Commission"), web("https://www.arrecife.es")]),
+  capital("can", "puerto-del-rosario", "fuerteventura", "Puerto del Rosario", [rodajes("https://fuerteventurafilmcommission.es", "Fuerteventura Film Commission"), web("https://www.puertodelrosario.org")]),
+  capital("can", "santa-cruz-de-la-palma", "la-palma", "Santa Cruz de La Palma", [rodajes("https://lapalmafilmcommission.com", "La Palma Film Commission"), web("https://www.santacruzdelapalma.es/web/sclapalma/")]),
+  autonomico("can", "gobierno-de-canarias", "Gobierno de Canarias", "Canary Islands Film (Departamento Audiovisual del Gobierno de Canarias), Medio Ambiente y Transición Ecológica para espacios naturales", [
+    { tipo: "rodajes", etiqueta: "Canary Islands Film", url: "https://canaryislandsfilm.com", http: 200 },
+    { tipo: "sede", etiqueta: "Sede electrónica del Gobierno de Canarias", url: "https://sede.gobiernodecanarias.org/sede/", http: 200 },
+  ], ["No hay una autoridad única de permisos: cada isla (Film Commission y Cabildo) y cada municipio gestiona los suyos.", "Espacios naturales protegidos: autorización de Medio Ambiente / Transición Ecológica; los Parques Nacionales, aparte.", "Drones: requieren permisos de AESA y de la administración competente además de los de rodaje."]),
+  cabildo("tenerife", "Cabildo de Tenerife", "Cabildo Insular de Tenerife: carreteras insulares y espacios naturales (Medio Ambiente)", [
+    { tipo: "web", etiqueta: "Web del Cabildo", url: "https://www.tenerife.es", http: 200 },
+    { tipo: "rodajes", etiqueta: "Tenerife Film Commission", url: "https://www.webtenerife.com/tenerifefilm/", http: 200 },
+  ], ["Su Film Commission publica una guía fiscal y de incentivos para producciones nacionales e internacionales (consulta vigencia)."]),
+  cabildo("gran-canaria", "Cabildo de Gran Canaria", "Cabildo de Gran Canaria: carreteras insulares y espacios naturales", [
+    { tipo: "web", etiqueta: "Web del Cabildo", url: "https://www.grancanaria.com", http: 200 },
+    { tipo: "rodajes", etiqueta: "Gran Canaria Film Commission", url: "https://www.grancanariafilm.com", http: 200 },
+  ], ["Gran Canaria Film Commission asesora gratis, orienta sobre el régimen fiscal de Canarias y ayuda a buscar localizaciones."]),
+  cabildo("lanzarote", "Cabildo de Lanzarote", "Cabildo de Lanzarote: Medio Ambiente, carreteras insulares y espacios naturales", [
+    { tipo: "web", etiqueta: "Web del Cabildo", url: "https://www.cabildodelanzarote.com", http: 200 },
+    { tipo: "rodajes", etiqueta: "Guía de permisos de Lanzarote Film Commission", url: "https://film.turismolanzarote.com/en/filming-in-lanzarote/permits-to-film-in-lanzarote/", http: 200 },
+  ], ["El permiso depende de la localización: Cabildo, Parques Nacionales, Gobierno de Canarias, DGT, ayuntamientos…", "Las solicitudes en sede electrónica piden firma digital (si no la tienes, una productora de servicios local puede agilizarlo)."]),
+  cabildo("fuerteventura", "Cabildo de Fuerteventura", "Cabildo de Fuerteventura (Consejería de Cultura gestiona la marca Fuerteventura Film Commission)", [
+    { tipo: "web", etiqueta: "Web del Cabildo", url: "https://www.cabildofuer.es/cabildo/", http: 200 },
+    { tipo: "rodajes", etiqueta: "Fuerteventura Film Commission", url: "https://fuerteventurafilmcommission.es", http: 200 },
+  ], ["Las dunas y espacios naturales pueden requerir Medio Ambiente además del Ayuntamiento (Pájara, La Oliva…)."]),
+  cabildo("la-palma", "Cabildo de La Palma", "Cabildo de La Palma; La Palma Film Commission depende de SODEPAL", [
+    { tipo: "web", etiqueta: "Web del Cabildo", url: "https://www.cabildodelapalma.es", http: 200 },
+    { tipo: "rodajes", etiqueta: "La Palma Film Commission", url: "https://lapalmafilmcommission.com", http: 200 },
+  ], ["Su web incluye una sección de permisos de rodaje y de incentivos fiscales."]),
+  cabildo("la-gomera", "Cabildo de La Gomera", "Cabildo Insular de La Gomera", [{ tipo: "web", etiqueta: "Web del Cabildo", url: "https://www.lagomera.es", http: 200 }], ["Parque Nacional de Garajonay: la autorización de rodaje es del propio Parque Nacional."]),
+  cabildo("el-hierro", "Cabildo de El Hierro", "Cabildo Insular de El Hierro", [{ tipo: "web", etiqueta: "Web del Cabildo", url: "https://www.elhierro.es/es", http: 200 }]),
+
+  // ---- País Vasco ----
+  capital("pv", "bilbao", "bizkaia", "Bilbao", [rodajes("https://bifilmcommission.com", "Bilbao Bizkaia Film Commission"), web("https://www.bilbao.eus")], [], ["Bilbao Bizkaia Film Commission es un servicio público y gratuito del Ayuntamiento y la Diputación Foral."]),
+  capital("pv", "donostia-san-sebastian", "gipuzkoa", "San Sebastián", [rodajes("https://sansebastian-gipuzkoafilmcommission.eus/es/", "San Sebastián-Gipuzkoa Film Commission"), web("https://www.donostia.eus")], ["Donostia", "Donostia San Sebastián"], ["San Sebastián-Gipuzkoa Film Commission tramita los permisos de rodaje y ofrece servicios personalizados gratuitos."]),
+  capital("pv", "vitoria-gasteiz", "alava", "Vitoria-Gasteiz", [rodajes("https://vgafilmcommission.eus", "Vitoria-Gasteiz Araba Film Commission"), web("https://www.vitoria-gasteiz.org")], ["Vitoria", "Gasteiz"], ["Vitoria-Gasteiz Araba Film Commission es un servicio público y gratuito: asesoramiento y gestión de permisos."]),
+  autonomico("pv", "gobierno-vasco", "Gobierno Vasco", "Basque Audiovisual (marca de internacionalización del sector) y Departamento de Cultura; Basque Green Film (rodaje sostenible)", [
+    { tipo: "rodajes", etiqueta: "Basque Audiovisual", url: "https://www.basqueaudiovisual.eus/en/home", http: 200 },
+    { tipo: "web", etiqueta: "Basque Green Film", url: "https://www.euskadi.eus/basque-green-film-bgf/web01-a2kulsus/es/", http: 200 },
+    { tipo: "sede", etiqueta: "Sede electrónica de Euskadi", url: "https://www.euskadi.eus/sede-electronica/", http: 200 },
+  ], ["Las tres film commissions (Bilbao, San Sebastián y Vitoria-Gasteiz) trabajan con el Gobierno Vasco en rodaje sostenible."]),
+  foral("bizkaia", "Diputación Foral de Bizkaia", "Diputación Foral de Bizkaia: carreteras forales, Hacienda Foral (incentivos fiscales al audiovisual)", "https://www.bizkaia.eus"),
+  foral("gipuzkoa", "Diputación Foral de Gipuzkoa", "Diputación Foral de Gipuzkoa: carreteras forales y Hacienda Foral", "https://www.gipuzkoa.eus"),
+  foral("alava", "Diputación Foral de Álava", "Diputación Foral de Álava (Araba): carreteras forales y Hacienda Foral", "https://web.araba.eus"),
+
+  // ---- Organismos estatales de interés territorial ----
+  {
+    id: "demarcacion-de-costas",
+    nombre: "Demarcación de Costas",
+    tipo: "organismo",
+    ccaa: "estatal",
+    organo: "Demarcaciones y Servicios Periféricos de Costas (MITECO): dominio público marítimo-terrestre (playas, rocas, paseos marítimos)",
+    enlaces: [{ tipo: "web", etiqueta: "Costas (MITECO)", url: "https://www.miteco.gob.es/es/costas/", http: 200 }],
+    plazos: {
+      viaPublica: { dias: 20, fiabilidad: "orientativo", fuente: "Costas no publica un plazo único: se aplica la prudencia de 1 mes hábil que piden otras administraciones" },
+      corteOEstacionamiento: { dias: 20, fiabilidad: "orientativo", fuente: "Igual que el trámite general" },
+    },
+    requisitos: ["Solicitud de autorización de uso del dominio público marítimo-terrestre", "Seguro de responsabilidad civil", "Plano de ocupación y memoria del rodaje"],
+    notas: ["Aplica en toda la costa: Canarias, Cantábrico (País Vasco) y cualquier rodaje en playa.", "Los ayuntamientos costeros pueden gestionar además la ocupación de paseos y accesos."],
+    organismoTramite: "otros",
+  },
+  {
+    id: "parques-nacionales",
+    nombre: "Parques Nacionales",
+    tipo: "organismo",
+    ccaa: "estatal",
+    organo: "Organismo Autónomo Parques Nacionales y dirección de cada Parque Nacional",
+    enlaces: [{ tipo: "web", etiqueta: "Parques Nacionales (MITECO)", url: "https://www.miteco.gob.es/es/parques-nacionales-oapn/", http: 200 }],
+    plazos: {
+      viaPublica: { dias: 25, fiabilidad: "orientativo", fuente: `Sin plazo único publicado: se toman las 5 semanas que ${GUIA} recomienda para espacios protegidos` },
+      corteOEstacionamiento: { dias: 25, fiabilidad: "orientativo", fuente: "Igual que el trámite general" },
+    },
+    requisitos: ["Solicitud de autorización de filmación al Parque Nacional", "Seguro de responsabilidad civil", "Memoria con zonas, horarios, equipo y vehículos"],
+    notas: ["Red cercana a estas comunidades: Teide, Timanfaya, Garajonay y Caldera de Taburiente (Canarias), Picos de Europa y Sierra de Guadarrama (Castilla y León), Cabañeros y Tablas de Daimiel (Castilla-La Mancha).", "Cada parque aplica sus condiciones según época, flora y fauna."],
+    organismoTramite: "otros",
+  },
+
+  // ---- Organismos supramunicipales de Madrid ----
   {
     id: "madrid-film-office",
     nombre: "Madrid Film Office",

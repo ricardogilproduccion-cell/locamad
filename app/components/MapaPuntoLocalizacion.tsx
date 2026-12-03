@@ -21,12 +21,19 @@ export default function MapaPuntoLocalizacion({
   coordenadas,
   onChange,
   className = "h-40 w-full",
+  centroVacio,
+  zoomVacio = 11,
 }: {
   coordenadas: CoordenadasPunto | null;
   // Si se indica, el pin se puede arrastrar y un clic en el mapa lo recoloca.
   onChange?: (coordenadas: CoordenadasPunto) => void;
   className?: string;
+  // Encuadre mientras no hay punto (p. ej. la provincia o isla elegida). Por defecto, Madrid.
+  centroVacio?: readonly [number, number];
+  zoomVacio?: number;
 }) {
+  const latVacia = centroVacio?.[0] ?? 40.4168;
+  const lngVacia = centroVacio?.[1] ?? -3.7038;
   const contenedorRef = useRef<HTMLDivElement>(null);
   const mapaRef = useRef<L.Map | null>(null);
   const marcadorRef = useRef<L.Marker | null>(null);
@@ -72,7 +79,7 @@ export default function MapaPuntoLocalizacion({
     if (!coordenadas) {
       marcadorRef.current?.remove();
       marcadorRef.current = null;
-      mapa.setView([40.4168, -3.7038], 11);
+      mapa.setView([latVacia, lngVacia], zoomVacio);
       return;
     }
 
@@ -94,7 +101,7 @@ export default function MapaPuntoLocalizacion({
       return;
     }
     mapa.flyTo(punto, 17, { animate: true, duration: 0.6 });
-  }, [coordenadas]);
+  }, [coordenadas, latVacia, lngVacia, zoomVacio]);
 
   return (
     <div

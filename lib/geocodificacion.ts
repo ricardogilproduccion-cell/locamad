@@ -1,3 +1,4 @@
+import { territorioDe } from "./territorio";
 import { direccionDesdeNominatim } from "./direccion";
 
 export interface DireccionResuelta {
@@ -64,7 +65,8 @@ export async function puntoDesdeDireccion(direccion: string, municipio: string, 
     limit: "1",
     addressdetails: "1",
     countrycodes: "es",
-    viewbox: "-4.58,41.17,-3.05,39.88",
+    // Preferencia (no obligatoria) por la comunidad del municipio indicado; sin dato, la Comunidad de Madrid.
+    viewbox: territorioDe({ municipio: lugar })?.comunidad.viewbox ?? "-4.58,41.17,-3.05,39.88",
     "accept-language": "es",
   });
   const respuesta = await fetch(`https://nominatim.openstreetmap.org/search?${parametros}`, {

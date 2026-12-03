@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import type { IdCapa, RutaMapa } from "./MapaLocalizaciones";
+import type { FiltroTerritorio } from "@/lib/territorio";
 
 interface LocalizacionMapItem {
   id: string;
@@ -47,6 +48,9 @@ interface MapaLocalizacionesClienteProps {
   onEnviarAJornada?: (id: string) => void;
   soloCapas?: readonly IdCapa[];
   etiquetaFicha?: string;
+  /** Territorio filtrado y salto rápido entre comunidades (y entre islas de Canarias): solo para el equipo de gestión. */
+  territorio?: FiltroTerritorio;
+  onTerritorio?: (territorio: FiltroTerritorio) => void;
 }
 
 const MapaLocalizaciones = dynamic(() => import("./MapaLocalizaciones"), {
@@ -75,6 +79,8 @@ export default function MapaLocalizacionesCliente({
   solarCone,
   soloCapas,
   etiquetaFicha,
+  territorio,
+  onTerritorio,
 }: MapaLocalizacionesClienteProps) {
   return (
     <MapaLocalizaciones
@@ -88,6 +94,8 @@ export default function MapaLocalizacionesCliente({
       onPinSelect={onPinSelect}
       rutaIds={rutaIds}
       rutasDisponibles={rutasDisponibles}
+      territorio={territorio}
+      onTerritorio={onTerritorio}
       rutaSolicitada={rutaSolicitada}
       herramientasPro={herramientasPro}
       onEnviarAJornada={onEnviarAJornada}

@@ -1,4 +1,5 @@
 /** Semáforo de plazos de presentación de expedientes ante el Ayuntamiento de Madrid. */
+import { esComunidadDeMadrid } from "./territorio";
 
 export type MotivoPlazo = "parque" | "corte" | "zbedep" | "via" | "ninguno";
 export type EstadoPlazo = "sinFecha" | "noAplica" | "enPlazo" | "urgente" | "fuera";
@@ -28,6 +29,11 @@ const PATRON_PARQUE_PATRIMONIO = /parque|jard[ií]n|patrimonio|hist[oó]ric|reti
 const PATRON_CORTE = /corte|cierre total|emt|autob[uú]s/i;
 
 export interface DatosPlazo {
+  /** Opcionales: si indican que la ficha está fuera de la Comunidad de Madrid, estos plazos no se aplican. */
+  municipio?: string | null;
+  direccion?: string | null;
+  latitud?: number | null;
+  longitud?: number | null;
   nombre: string;
   tipoEspacio: string;
   esZbedepCentro: boolean;
@@ -47,6 +53,9 @@ export function motivoPlazo(
   datos: DatosPlazo,
   manual: { corteTotal?: boolean; parquePatrimonio?: boolean } = {},
 ): MotivoPlazo {
+  // Los plazos de esta tabla son los del Ayuntamiento y la Comunidad de Madrid: no se extienden a otras comunidades (cada una
+  // tiene sus propias ordenanzas; mira la Ventanilla de Permisos).
+  if (!esComunidadDeMadrid(datos)) return "ninguno";
   const auto = detectarCondiciones(datos);
   if (manual.parquePatrimonio ?? auto.parquePatrimonio) return "parque";
   if (manual.corteTotal ?? auto.corteTotal) return "corte";

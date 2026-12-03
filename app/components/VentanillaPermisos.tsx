@@ -22,11 +22,15 @@ import {
   type SugerenciaTramite,
 } from "@/lib/ventanilla-permisos";
 import { etiquetaOrganismo } from "@/lib/tramite-permiso";
+import { territorioDe } from "@/lib/territorio";
 
 export interface ContextoVentanilla {
   /** Municipio de la ficha (texto libre) y dirección, para localizarlo en el catálogo. */
   municipio: string;
   direccion?: string;
+  /** Coordenadas de la ficha (si están ubicadas): deciden la comunidad autónoma y la provincia o isla. */
+  latitud?: number | null;
+  longitud?: number | null;
   /** Fecha prevista de rodaje (YYYY-MM-DD), si la hay. */
   fechaRodaje?: string;
   /** La ficha implica corte de calle o reserva de estacionamiento. */
@@ -165,6 +169,8 @@ export function ModalVentanilla({ contexto, onCerrar }: { contexto?: ContextoVen
   const genericaDeFicha = useMemo(() => (contexto && !resuelta ? entradaGenerica(contexto.municipio) : null), [contexto, resuelta]);
   const [idElegido, setIdElegido] = useState<string>(resuelta?.id ?? (contexto ? "generico" : "madrid"));
   const [busqueda, setBusqueda] = useState("");
+  // Comunidad autónoma (vacío = todas): la ventana reúne ya cinco comunidades.
+  const [comunidadFiltro, setComunidadFiltro] = useState("");
   const [aplicada, setAplicada] = useState(false);
 
   useEffect(() => {
@@ -181,9 +187,11 @@ export function ModalVentanilla({ contexto, onCerrar }: { contexto?: ContextoVen
   const grupos = useMemo(() => {
     const consulta = normalizarNombre(busqueda);
     return entradasPorComunidad()
+      .filter((grupo) => !comunidadFiltro || grupo.comunidad.id === comunidadFiltro)
       .map((grupo) => ({ ...grupo, entradas: grupo.entradas.filter((entrada) => !consulta || normalizarNombre(`${entrada.nombre} ${entrada.alias?.join(" ") ?? ""} ${entrada.organo}`).includes(consulta)) }))
       .filter((grupo) => grupo.entradas.length > 0);
-  }, [busqueda]);
+  }, [busqueda, comunidadFiltro]);
+  const todasLasComunidades = useMemo(() => entradasPorComunidad().map((grupo) => grupo.comunidad), []);
 
   const entradaActiva = (idElegido === "generico" ? genericaDeFicha : grupos.flatMap((g) => g.entradas).find((e) => e.id === idElegido) ?? resuelta) ?? grupos[0]?.entradas[0] ?? null;
   const entradaDelContexto = Boolean(contexto) && (entradaActiva?.id === resuelta?.id || entradaActiva?.id === "generico");
@@ -225,6 +233,20 @@ export function ModalVentanilla({ contexto, onCerrar }: { contexto?: ContextoVen
                   value={busqueda}
                 />
               </label>
+              <select
+                aria-label={t("Comunidad autónoma")}
+                className="mt-2 h-10 w-full border border-[#D6D3D1]/70 bg-white px-2 text-sm text-[#111111] outline-none focus:border-[#14362B]"
+                data-ventanilla-comunidad=""
+                onChange={(evento) => setComunidadFiltro(evento.target.value)}
+                value={comunidadFiltro}
+              >
+                <option value="">{t("Todas las comunidades")}</option>
+                {todasLasComunidades.map((comunidad) => (
+                  <option key={comunidad.id} value={comunidad.id}>
+                    {t(comunidad.nombre)}
+                  </option>
+                ))}
+              </select>
             </div>
             {genericaDeFicha && (
               <ul className="p-1.5">
@@ -301,7 +323,8 @@ export function BotonTramitarPermiso({ contexto, compacto = false }: { contexto:
   const { t } = useIdioma();
   const [abierta, setAbierta] = useState(false);
   const entrada = resolverMunicipio(contexto.municipio, contexto.direccion);
-  const nombre = entrada && entrada.tipo !== "organismo" ? entrada.nombre : nombreMunicipioFicha(contexto.municipio) || "Madrid";
+  const territorio = territorioDe(contexto);
+  const nombre = entrada && entrada.tipo !== "organismo" ? entrada.nombre : nombreMunicipioFicha(contexto.municipio) || (territorio && territorio.comunidad.id !== "madrid" ? territorio.unidad.nombre : "Madrid");
   return (
     <>
       <button

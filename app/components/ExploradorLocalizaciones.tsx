@@ -17,7 +17,8 @@ import { createPortal } from "react-dom";
 import { signOut } from "next-auth/react";
 import * as SunCalc from "suncalc";
 import { URL_VISOR_CATASTRO, distanciaUrbanaKm, formatearKm, trasladoUrbano, urlGoogleMaps, urlStreetView } from "@/lib/direccion";
-import { PRESETS_TIPOLOGIA, DISTRITOS_MADRID, MUNICIPIOS_CAM, ZONA_CAM } from "@/lib/zonas-madrid";
+import { PRESETS_TIPOLOGIA, DISTRITOS_MADRID, MUNICIPIOS_CAM, ZONA_CAM, COMUNIDADES_AMPLIADAS, resolverZona, unidadesAmpliadas } from "@/lib/zonas-madrid";
+import { COMUNIDADES_TERRITORIO, ETIQUETA_UNIDAD, SIN_FILTRO_TERRITORIO, comunidadPorId, cumpleTerritorio, unidadPorId, unidadesDe, type ComunidadId, type FiltroTerritorio } from "@/lib/territorio";
 import { ETIQUETA_ESTIMADO, estimarDatosTecnicos } from "@/lib/estimacion-tecnica";
 import { buscarDuplicados, resumenDuplicados } from "@/lib/duplicados";
 import {
@@ -124,6 +125,7 @@ import {
   ExternalLink,
   Globe2,
   Landmark,
+  Clapperboard,
   ImagePlus,
   List as ListIcon,
   LogOut,
@@ -226,6 +228,7 @@ import { etiquetasPublicas, leerEtiquetas, leyendasFotos, migrarEtiquetas, podar
 import MapaLocalizacionesCliente from "./MapaLocalizacionesCliente";
 import CalculadoraLogistica, { categoriaFiscalPorDistrito } from "./CalculadoraLogistica";
 import { ModalVentanilla } from "./VentanillaPermisos";
+import { ModalFilmCommissions } from "./FilmCommissions";
 import DocumentacionOperativa, { type PestanaDocumento } from "./DocumentacionOperativa";
 import type { CorteDocumento, DatosDocumento } from "@/lib/documentacion-operativa";
 import { actualizarLogisticaLocalizacion } from "../actions/logisticaLocalizacion";
@@ -688,6 +691,8 @@ function ExploradorInterno({
   const [busqueda, setBusqueda] = useState("");
   const [filtroProduccionActivo, setFiltroProduccionActivo] = useState<string | null>(null);
   const [zonaId, setZonaId] = useState<string>(ZONA_CAM.id);
+  // Territorio del catálogo: comunidad autónoma y provincia o isla (se deriva de las coordenadas de cada ficha).
+  const [filtroTerritorio, setFiltroTerritorio] = useState<FiltroTerritorio>(SIN_FILTRO_TERRITORIO);
   const [presetActivo, setPresetActivo] = useState<string | null>(null);
   const [ambitoBusqueda, setAmbitoBusqueda] = useState<AmbitoBusqueda>("todo");
   const [resultadosInternet, setResultadosInternet] = useState<ResultadoInternet[]>([]);
@@ -773,6 +778,7 @@ function ExploradorInterno({
   const [estadoSyncInvitacion, setEstadoSyncInvitacion] = useState<string | null>(null);
   const [modalCalculadora, setModalCalculadora] = useState(false);
   const [modalVentanilla, setModalVentanilla] = useState(false);
+  const [modalFilmCommissions, setModalFilmCommissions] = useState(false);
   const [modalPanelProyecto, setModalPanelProyecto] = useState(false);
   const [importandoListado, setImportandoListado] = useState(false);
   const [lookbookAbierto, setLookbookAbierto] = useState(false);
@@ -1990,6 +1996,7 @@ function ExploradorInterno({
           filtroProduccion.terminos.some((palabra) => texto.includes(normalizar(palabra)))) &&
         (!soloZbedep || localizacion.esZbedepCentro) &&
         (!soloBase || localizacion.espacioBaseProd) &&
+        cumpleTerritorio(localizacion, filtroTerritorio) &&
         cumpleCriterios(
           { gestion: gestionLocal[localizacion.id], galiboCamionesM: localizacion.galiboCamionesM },
           criteriosProduccion,
@@ -2006,6 +2013,7 @@ function ExploradorInterno({
     [
       ambitoBusqueda,
       filtroLuz,
+      filtroTerritorio,
       criteriosProduccion,
       filtroProduccion,
       gestionLocal,
@@ -2927,6 +2935,13 @@ function ExploradorInterno({
     );
   };
 
+  // Cambia el territorio del catálogo y alinea con él la zona de la búsqueda en internet (Madrid conserva sus distritos y municipios).
+  const aplicarTerritorio = (valor: FiltroTerritorio) => {
+    setFiltroTerritorio(valor);
+    setLocalizacionActivaId(null);
+    setZonaId(valor.comunidad && valor.comunidad !== "madrid" ? (valor.unidad ? `unidad:${valor.unidad}` : `comunidad:${valor.comunidad}`) : ZONA_CAM.id);
+  };
+
   const limpiarFiltros = () => {
     setFiltroProduccionActivo(null);
     setSoloZbedep(false);
@@ -2939,6 +2954,7 @@ function ExploradorInterno({
     setFiltroVerificacion([]);
     setFiltroDepartamentos([]);
     setLogConAgua(false);
+    setFiltroTerritorio(SIN_FILTRO_TERRITORIO);
     setLocalizacionActivaId(null);
   };
 
@@ -2961,8 +2977,17 @@ function ExploradorInterno({
   if (ambitoBusqueda !== "catalogo" && zonaId !== ZONA_CAM.id) {
     chipsActivos.push({
       id: "zona",
-      etiqueta: zonaId.includes(":") ? zonaId.slice(zonaId.indexOf(":") + 1) : zonaId,
+      etiqueta: resolverZona(zonaId).nombre,
       quitar: () => setZonaId(ZONA_CAM.id),
+    });
+  }
+  if (filtroTerritorio.comunidad || filtroTerritorio.unidad) {
+    const unidadFiltro = filtroTerritorio.unidad ? unidadPorId(filtroTerritorio.unidad) : null;
+    const comunidadFiltro = comunidadPorId(filtroTerritorio.comunidad || unidadFiltro?.comunidad || "");
+    chipsActivos.push({
+      id: "territorio",
+      etiqueta: unidadFiltro ? `${t(ETIQUETA_UNIDAD[unidadFiltro.comunidad])}: ${unidadFiltro.nombre}` : `${t("Comunidad")}: ${t(comunidadFiltro?.nombre ?? "")}`,
+      quitar: () => aplicarTerritorio(SIN_FILTRO_TERRITORIO),
     });
   }
   if (presetActivo) {
@@ -3540,6 +3565,18 @@ function ExploradorInterno({
                   >
                     <Landmark size={15} className="text-[#14362B]" /> {t("Ventanilla de Permisos")}
                   </button>
+                  <button
+                    className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F4F1EA]"
+                    data-menu-film-commissions=""
+                    onClick={() => {
+                      setMenuBackup(false);
+                      setModalFilmCommissions(true);
+                    }}
+                    role="menuitem"
+                    type="button"
+                  >
+                    <Clapperboard size={15} className="text-[#14362B]" /> {t("Film Commissions")}
+                  </button>
                     </>
                   )}
                   <button
@@ -4048,9 +4085,50 @@ function ExploradorInterno({
                           <option key={nombre} value={`municipio:${nombre}`}>{nombre}</option>
                         ))}
                       </optgroup>
+                      {COMUNIDADES_AMPLIADAS.map((comunidad) => (
+                        <optgroup key={comunidad.id} label={t(comunidad.nombre)}>
+                          <option value={`comunidad:${comunidad.id}`}>{t("Toda")} {t(comunidad.nombre)}</option>
+                          {unidadesAmpliadas(comunidad.id).map((unidad) => (
+                            <option key={unidad.id} value={`unidad:${unidad.id}`}>{unidad.nombre}</option>
+                          ))}
+                        </optgroup>
+                      ))}
                     </select>
                   </label>
                 )}
+                <div className="flex items-center gap-1.5" data-filtro-territorio="">
+                  <label className="flex h-8 items-center gap-1.5 rounded-full border border-[#D6D3D1]/70 bg-white px-3 text-[#6B6962] focus-within:border-[#14362B]">
+                    <MapPin aria-hidden="true" className="shrink-0 text-[#7D5A30]" size={13} />
+                    <select
+                      aria-label={t("Comunidad autónoma")}
+                      className="min-w-0 max-w-[10.5rem] bg-transparent text-[11px] text-[#111111] outline-none"
+                      data-territorio-comunidad=""
+                      onChange={(event) => aplicarTerritorio({ comunidad: event.target.value as ComunidadId | "", unidad: "" })}
+                      value={filtroTerritorio.comunidad}
+                    >
+                      <option value="">{t("Todas las comunidades")}</option>
+                      {COMUNIDADES_TERRITORIO.map((comunidad) => (
+                        <option key={comunidad.id} value={comunidad.id}>{t(comunidad.nombre)}</option>
+                      ))}
+                    </select>
+                  </label>
+                  {filtroTerritorio.comunidad && (
+                    <label className="flex h-8 items-center rounded-full border border-[#D6D3D1]/70 bg-white px-3 text-[#6B6962] focus-within:border-[#14362B]">
+                      <select
+                        aria-label={t(ETIQUETA_UNIDAD[filtroTerritorio.comunidad])}
+                        className="min-w-0 max-w-[9.5rem] bg-transparent text-[11px] text-[#111111] outline-none"
+                        data-territorio-unidad=""
+                        onChange={(event) => aplicarTerritorio({ comunidad: filtroTerritorio.comunidad, unidad: event.target.value })}
+                        value={filtroTerritorio.unidad}
+                      >
+                        <option value="">{t("Todas")} ({t(ETIQUETA_UNIDAD[filtroTerritorio.comunidad]).toLocaleLowerCase("es")})</option>
+                        {unidadesDe(filtroTerritorio.comunidad).map((unidad) => (
+                          <option key={unidad.id} value={unidad.id}>{unidad.nombre}</option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                </div>
                 <PopoverBarra
                   abierto={mostrarFiltrosMovil}
                   ancho={420}
@@ -5018,6 +5096,8 @@ function ExploradorInterno({
               rutaIds={rutaMapa}
               rutasDisponibles={rutasDelMapa}
               rutaSolicitada={rutaSolicitada}
+              territorio={filtroTerritorio}
+              onTerritorio={aplicarTerritorio}
               solarCone={conoSolar && (!localizacionActivaId || conoSolar.id === localizacionActivaId) ? conoSolar : null}
             />
           </div>
@@ -5971,6 +6051,7 @@ function ExploradorInterno({
                         ubicacion={{
                           municipio: localizacionActiva.municipio,
                           direccion: localizacionActiva.direccion,
+                          ...(gestionLocal[localizacionActiva.id]?.ubicacionPendiente ? {} : { latitud: localizacionActiva.latitud, longitud: localizacionActiva.longitud }),
                           fechaRodaje: gestionLocal[localizacionActiva.id]?.fechaRodaje || undefined,
                           corteOEstacionamiento: detectarCondiciones({ nombre: localizacionActiva.nombre, tipoEspacio: localizacionActiva.tipoEspacio, esZbedepCentro: localizacionActiva.esZbedepCentro, afeccionTrafico: localizacionActiva.afeccionTrafico }).corteTotal,
                         }}
@@ -6364,6 +6445,7 @@ function ExploradorInterno({
       )}
 
       {modalVentanilla && !ocultarInterno && <ModalVentanilla onCerrar={() => setModalVentanilla(false)} />}
+      {modalFilmCommissions && !ocultarInterno && <ModalFilmCommissions onCerrar={() => setModalFilmCommissions(false)} />}
 
       {modalCalculadora && !ocultarInterno && (
         <div
