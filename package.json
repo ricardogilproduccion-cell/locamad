@@ -8,6 +8,7 @@
     "vercel-build": "prisma generate && npm run build",
     "start": "next start",
     "lint": "eslint",
+    "test": "node --test \"tests/**/*.test.mjs\"",
     "tema:generar": "node scripts/generar-tema-oscuro.mjs",
     "seed:auth": "tsx prisma/seed-auth.ts",
     "seed:projects": "tsx prisma/seed-projects.ts",

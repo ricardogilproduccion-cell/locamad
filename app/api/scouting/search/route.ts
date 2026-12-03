@@ -1,3 +1,5 @@
+import { getServerSession } from "next-auth/next";
+import { authOptions } from "@/auth";
 import { direccionDesdeNominatim } from "@/lib/direccion";
 import { PRESETS_TIPOLOGIA, resolverZona, type ZonaBusqueda } from "@/lib/zonas-madrid";
 
@@ -98,7 +100,17 @@ function construirConsultas(terminos: string[], zona: ZonaBusqueda, zonasPrefere
   });
 }
 
+/**
+ * Búsqueda de lugares en internet (proxy de Nominatim). Exige sesión iniciada: sin ella, cualquiera podría gastar la cola
+ * de consultas compartida de este servidor. Va antes que cualquier otra cosa: ni se valida ni se consulta nada.
+ * Los roles de solo consulta también pueden buscar (la interfaz la usa al escribir en el buscador); crear fichas a
+ * partir de un resultado sigue exigiendo rol de gestión en /api/localizaciones.
+ */
 export async function GET(request: Request) {
+  const sesion = await getServerSession(authOptions);
+  if (!sesion) {
+    return Response.json({ error: "Inicia sesión para buscar en internet." }, { status: 401, headers: { "Cache-Control": "no-store" } });
+  }
   const { searchParams } = new URL(request.url);
   const query = searchParams.get("q")?.trim() ?? "";
   const presetId = searchParams.get("preset")?.trim() ?? "";
