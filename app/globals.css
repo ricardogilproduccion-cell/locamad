@@ -2481,3 +2481,28 @@ html[data-theme="dark"] .gestor-etiqueta[data-activa="true"] {
 .text-stone-500 {
   color: #66605a;
 }
+
+/* Rumbos solares del día sobre el mapa: etiqueta mínima sobre el rayo discontinuo. */
+.leaflet-tooltip.locamad-rumbo-solar {
+  padding: 1px 5px;
+  border: 0;
+  border-radius: 0;
+  background: rgba(245, 243, 238, 0.92);
+  color: #8a6410;
+  font-size: 10px;
+  font-weight: 700;
+  box-shadow: none;
+}
+.leaflet-tooltip.locamad-rumbo-solar::before {
+  display: none;
+}
+html[data-theme="dark"] .leaflet-tooltip.locamad-rumbo-solar {
+  background: rgba(20, 20, 19, 0.92);
+  color: #e0b050;
+}
+
+/* La hoja de la vista previa es papel: se ve blanca con tinta negra también en Sala Oscura (lo que se ve es lo que se imprime o descarga). */
+html[data-theme="dark"] .locamad-hoja-rodaje.locamad-hoja-rodaje {
+  background-color: #ffffff;
+  color: #000000;
+}

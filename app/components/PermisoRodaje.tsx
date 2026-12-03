@@ -1,7 +1,7 @@
 "use client";
 
 import { useId } from "react";
-import { ArrowUpRight, CircleAlert, FileCheck2 } from "lucide-react";
+import { ArrowUpRight, CircleAlert, FileCheck2, FileText } from "lucide-react";
 import { useIdioma } from "./IdiomaContexto";
 import { BotonTramitarPermiso, type ContextoVentanilla } from "./VentanillaPermisos";
 import { BotonFilmCommissions } from "./FilmCommissions";
@@ -68,6 +68,7 @@ export default function PermisoRodaje({
   editable,
   prefijo,
   ubicacion,
+  onGenerarMemoria,
 }: {
   gestion: Partial<GestionLocalizacion>;
   onChange: (cambios: Partial<GestionLocalizacion>) => void;
@@ -75,6 +76,8 @@ export default function PermisoRodaje({
   prefijo?: string;
   /** Municipio de la ficha: activa el botón «Tramitar permiso en [Municipio]» de la Ventanilla de Permisos. */
   ubicacion?: Pick<ContextoVentanilla, "municipio" | "direccion" | "latitud" | "longitud" | "fechaRodaje" | "corteOEstacionamiento" | "textoFicha">;
+  /** Abre el generador de Memoria Técnica / Solicitud de esta ficha (documento interno: solo se pasa a equipo de gestión). */
+  onGenerarMemoria?: () => void;
 }) {
   const { t } = useIdioma();
   const base = useId();
@@ -245,6 +248,20 @@ export default function PermisoRodaje({
       <div className="mt-3">
         <ChecklistDocumentacion deshabilitado={!editable} marcados={tramite.documentos ?? []} onCambiar={marcarDocumento} />
       </div>
+
+      {onGenerarMemoria && (
+        <div className="mt-3 border-t border-[#e5e8e1] pt-3">
+          <button
+            className="inline-flex min-h-10 items-center gap-2 bg-[#14362B] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#0E271F] sm:min-h-9"
+            data-generar-memoria=""
+            onClick={onGenerarMemoria}
+            type="button"
+          >
+            <FileText aria-hidden="true" size={14} /> {t("Generar Memoria Técnica / Solicitud")}
+          </button>
+          <p className="mt-1.5 text-[11px] text-[#5D645B]">{t("Borrador con los datos de la ficha, editable y descargable en PDF. Para tramitar el permiso con el organismo.")}</p>
+        </div>
+      )}
     </section>
   );
 }

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { cardinalDeAzimut } from '@/lib/solar';
+import { rumbo16 } from '@/lib/estudio-solar';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { AlertTriangle, ChevronDown, Layers, MapPin, Route as RutaIcono } from 'lucide-react';
@@ -174,7 +175,7 @@ export default function MapaLocalizaciones({
   /** Pide mostrar una ruta concreta (y encuadrarla). `n` cambia en cada petición. */
   rutaSolicitada?: { id: string; n: number } | null;
   /** Cono de luz solar sobre la localización indicada (azimut desde el Norte y elevación en grados). */
-  solarCone?: { id: string; azimut: number; elevacion: number; hora: string } | null;
+  solarCone?: { id: string; azimut: number; elevacion: number; hora: string; salida?: number; puesta?: number } | null;
   items: ItemMapaBruto[];
   activeId: string | null;
   focusedId: string | null;
@@ -194,7 +195,7 @@ export default function MapaLocalizaciones({
   const markersRef = useRef(new Map<string, L.Marker>());
   const capasRef = useRef<Partial<Record<IdCapa, L.LayerGroup>>>({});
   const radiosRef = useRef<L.LayerGroup | null>(null);
-  const conoSolarRef = useRef<L.Polygon | null>(null);
+  const conoSolarRef = useRef<L.LayerGroup | null>(null);
   const [capasActivas, setCapasActivas] = useState<Record<IdCapa, boolean>>(() =>
     soloCapas
       ? { zbedep: soloCapas.includes('zbedep'), eliptica: soloCapas.includes('eliptica'), m30: soloCapas.includes('m30'), parques: soloCapas.includes('parques'), ruta: soloCapas.includes('ruta') }
@@ -590,7 +591,8 @@ export default function MapaLocalizaciones({
       if (puntos.length < 3) return;
       const sobreHorizonte = elevacion > 0;
       const cardinal = cardinalDeAzimut(azimut);
-      conoSolarRef.current = L.polygon(puntos, {
+      const grupo = L.layerGroup();
+      L.polygon(puntos, {
         interactive: false,
         color: sobreHorizonte ? '#C27A2C' : '#6B7FA8',
         weight: 1.5,
@@ -599,7 +601,26 @@ export default function MapaLocalizaciones({
         fillOpacity: sobreHorizonte ? 0.4 : 0.22,
       })
         .bindTooltip(`☀ ${solarCone.hora} · ${cardinal} ${Math.round(azimut)}° · elev. ${elevacion.toFixed(0)}°${sobreHorizonte ? '' : ' (bajo el horizonte)'}`, { sticky: true })
-        .addTo(map);
+        .addTo(grupo);
+      // Arco del día: rayos discontinuos hacia el rumbo por donde sale y por donde se pone el sol.
+      const rayos: Array<[number | undefined, string]> = [
+        [solarCone.salida, 'Sale'],
+        [solarCone.puesta, 'Se pone'],
+      ];
+      for (const [rumboDia, etiqueta] of rayos) {
+        const rumboNum = Number(rumboDia);
+        if (rumboDia === undefined || !Number.isFinite(rumboNum)) continue;
+        const rad = (rumboNum * Math.PI) / 180;
+        const fin: L.LatLngTuple = [
+          latitud + (radio * 1.15 * Math.cos(rad)) / 111320,
+          longitud + (radio * 1.15 * Math.sin(rad)) / (111320 * Math.cos((latitud * Math.PI) / 180)),
+        ];
+        if (!Number.isFinite(fin[0]) || !Number.isFinite(fin[1])) continue;
+        L.polyline([[latitud, longitud], fin], { interactive: false, color: '#C27A2C', weight: 1.5, dashArray: '2 6', opacity: 0.9 })
+          .bindTooltip(`☀ ${etiqueta} · ${rumbo16(rumboNum)} ${Math.round(rumboNum)}°`, { permanent: true, direction: 'center', className: 'locamad-rumbo-solar' })
+          .addTo(grupo);
+      }
+      conoSolarRef.current = grupo.addTo(map);
     };
 
     dibujar();

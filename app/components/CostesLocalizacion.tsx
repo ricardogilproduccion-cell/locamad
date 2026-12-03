@@ -1,7 +1,7 @@
 "use client";
 
 import { useId } from "react";
-import { Wallet } from "lucide-react";
+import { FileSignature, Wallet } from "lucide-react";
 import { useIdioma } from "./IdiomaContexto";
 import { formatoEuros, parseImporte, type GestionLocalizacion } from "@/lib/gestion-localizacion";
 import { MAX_CONCEPTO, conCoste, desgloseCoste, leerCostes } from "@/lib/costes-localizacion";
@@ -22,6 +22,7 @@ export default function CostesLocalizacion({
   jornadasMontaje,
   estimacionTasas,
   prefijo,
+  onGenerarContrato,
 }: {
   gestion: Partial<GestionLocalizacion>;
   onChange: (cambios: Partial<GestionLocalizacion>) => void;
@@ -31,6 +32,8 @@ export default function CostesLocalizacion({
   /** Estimación municipal de tasas (la del panel de Permisos y Presupuesto), solo como referencia. */
   estimacionTasas?: number | null;
   prefijo?: string;
+  /** Abre el generador de Contrato / Location Release de esta ficha (documento interno: solo se pasa a equipo de gestión). */
+  onGenerarContrato?: () => void;
 }) {
   const { t } = useIdioma();
   const base = useId();
@@ -128,6 +131,19 @@ export default function CostesLocalizacion({
         </dd>
       </dl>
       {desglose.sinTarifa && <p className="mt-2 text-[11px] text-[#8a6410]">{t("Sin tarifa base: el coste está incompleto.")}</p>}
+      {onGenerarContrato && (
+        <div className="mt-3 border-t border-[#e5e8e1] pt-3">
+          <button
+            className="inline-flex min-h-10 items-center gap-2 bg-[#14362B] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#0E271F] sm:min-h-9"
+            data-generar-contrato=""
+            onClick={onGenerarContrato}
+            type="button"
+          >
+            <FileSignature aria-hidden="true" size={14} /> {t("Generar Contrato / Location Release")}
+          </button>
+          <p className="mt-1.5 text-[11px] text-[#5D645B]">{t("Borrador con tarifa, fianza y fechas de esta ficha, listo para revisar y descargar en PDF.")}</p>
+        </div>
+      )}
     </section>
   );
 }

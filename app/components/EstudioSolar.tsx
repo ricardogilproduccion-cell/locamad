@@ -4,14 +4,17 @@ import { useMemo, useState } from "react";
 import { CalendarCheck, ClipboardPlus, Map as MapaIcono } from "lucide-react";
 import { useIdioma } from "./IdiomaContexto";
 import { ORIENTACIONES, type Orientacion } from "@/lib/luz-solar";
-import { calcularLuzSolar, cardinalDeAzimut, formatoHoraDecimal, formatoHoraMadrid, formatoTramo, posicionSolarEnHora } from "@/lib/solar";
-import { HORA_MAX, HORA_MIN, PASO_HORA, arcoSolar, franjaDelDia, horaDecimalMadrid, hoyEnMadrid, incidenciaSolar, puntoRosa, type Incidencia } from "@/lib/estudio-solar";
+import { calcularLuzSolar, cardinalDeAzimut, formatoHoraDecimal, formatoTramo, posicionSolarEnHora } from "@/lib/solar";
+import { HORA_MAX, HORA_MIN, PASO_HORA, arcoSolar, fraseRumbos, franjaDelDia, horaDecimalMadrid, hoyEnMadrid, incidenciaSolar, puntoRosa, resumenSolar, rumbo16, type Incidencia } from "@/lib/estudio-solar";
 
 export interface ConoSolar {
   id: string;
   azimut: number;
   elevacion: number;
   hora: string;
+  /** Rumbos (azimut) por donde sale y se pone el sol ese día: el mapa los dibuja como rayos discontinuos. */
+  salida?: number;
+  puesta?: number;
 }
 
 const RADIO = 100;
@@ -55,7 +58,7 @@ export default function EstudioSolar({
   onOrientacion?: (orientacion: Orientacion) => void;
   onGuardarPrevision?: (fecha: string, hora: number) => void;
   onAnadirANotas?: (texto: string) => void;
-  onVerEnMapa?: (azimut: number, elevacion: number, hora: string) => void;
+  onVerEnMapa?: (azimut: number, elevacion: number, hora: string, rumbos?: { salida: number; puesta: number }) => void;
 }) {
   const { t } = useIdioma();
   const [fecha, setFecha] = useState(() => fechaPrevista || hoyEnMadrid());
@@ -73,30 +76,35 @@ export default function EstudioSolar({
     [latitud, longitud, luz],
   );
   const sol = useMemo(() => posicionSolarEnHora(latitud, longitud, fecha, hora), [latitud, longitud, fecha, hora]);
+  const resumenDia = useMemo(() => resumenSolar(latitud, longitud, fecha), [latitud, longitud, fecha]);
 
-  if (!luz || !sol) return <p className="es-nota-pie">{t("Sin coordenadas válidas para calcular la luz solar.")}</p>;
+  if (!luz || !sol || !resumenDia) return <p className="es-nota-pie">{t("Sin coordenadas válidas para calcular la luz solar.")}</p>;
 
   const incidencia = incidenciaSolar(sol.azimut, sol.elevacion, azimutFachada);
   const punto = puntoRosa(sol.azimut, sol.elevacion, RADIO);
   const fachada = ORIENTACIONES.find((o) => o.id === activa);
   const sector = [azimutFachada - 60, azimutFachada + 60].map((grados) => puntoRosa(grados, 0, RADIO));
+  const rumboTexto = (azimut: number | null) => (azimut === null ? "" : `${rumbo16(azimut)} ${Math.round(azimut)}°`);
+  // Los cinco hitos del día; cada uno lleva el deslizador a su hora.
   const hitos = [
-    { id: "amanecer", etiqueta: "Amanecer", instante: luz.sunrise, texto: formatoHoraMadrid(luz.sunrise) },
-    { id: "mediodia", etiqueta: "Mediodía solar", instante: luz.solarNoon, texto: formatoHoraMadrid(luz.solarNoon) },
-    { id: "dorada", etiqueta: "Hora dorada (tarde)", instante: luz.goldenHourEvening.inicio, texto: formatoTramo(luz.goldenHourEvening) },
-    { id: "ocaso", etiqueta: "Ocaso", instante: luz.sunset, texto: formatoHoraMadrid(luz.sunset) },
+    { id: "amanecer", etiqueta: "Amanecer", instante: luz.sunrise, texto: resumenDia.amanecer.hora, detalle: resumenDia.amanecer.azimut !== null ? `${t("sale por")} ${rumboTexto(resumenDia.amanecer.azimut)}` : "" },
+    { id: "dorada-manana", etiqueta: "Hora dorada matinal", instante: luz.goldenHourMorning.inicio, texto: formatoTramo(luz.goldenHourMorning), detalle: "" },
+    { id: "cenit", etiqueta: "Cenit solar", instante: luz.solarNoon, texto: resumenDia.cenit.hora, detalle: resumenDia.cenit.elevacion !== null ? `${resumenDia.cenit.elevacion.toFixed(0)}° ${t("de altura")}` : "" },
+    { id: "dorada-tarde", etiqueta: "Hora dorada vespertina", instante: luz.goldenHourEvening.inicio, texto: formatoTramo(luz.goldenHourEvening), detalle: "" },
+    { id: "atardecer", etiqueta: "Atardecer", instante: luz.sunset, texto: resumenDia.atardecer.hora, detalle: resumenDia.atardecer.azimut !== null ? `${t("se pone por")} ${rumboTexto(resumenDia.atardecer.azimut)}` : "" },
   ];
   const otrasHoras = [
     { etiqueta: "Hora azul (mañana)", texto: formatoTramo(luz.blueHourMorning) },
-    { etiqueta: "Hora dorada (mañana)", texto: formatoTramo(luz.goldenHourMorning) },
     { etiqueta: "Hora azul (tarde)", texto: formatoTramo(luz.blueHourEvening) },
   ];
+  const rumbos = resumenDia.amanecer.azimut !== null && resumenDia.atardecer.azimut !== null ? { salida: resumenDia.amanecer.azimut, puesta: resumenDia.atardecer.azimut } : undefined;
   const resumen = () =>
     [
       `Luz natural · ${nombre} · ${fecha.split("-").reverse().join("/")} (Madrid)`,
-      `Amanecer ${hitos[0].texto} · Mediodía solar ${hitos[1].texto} · Ocaso ${hitos[3].texto}`,
-      `Hora dorada: mañana ${otrasHoras[1].texto} · tarde ${hitos[2].texto}`,
-      `Hora azul: mañana ${otrasHoras[0].texto} · tarde ${otrasHoras[2].texto}`,
+      `Amanecer ${hitos[0].texto} · Cenit ${hitos[2].texto} · Atardecer ${hitos[4].texto}`,
+      `Hora dorada: matinal ${hitos[1].texto} · vespertina ${hitos[3].texto}`,
+      `Hora azul: mañana ${otrasHoras[0].texto} · tarde ${otrasHoras[1].texto}`,
+      fraseRumbos(resumenDia, { texto: formatoHoraDecimal(hora), azimut: sol.azimut }),
       `A las ${formatoHoraDecimal(hora)}: sol al ${cardinalDeAzimut(sol.azimut)} (${Math.round(sol.azimut)}°), elevación ${sol.elevacion.toFixed(0)}°. Fachada ${activa}: ${INCIDENCIA[incidencia].titulo.toLowerCase()}.`,
     ].join("\n");
 
@@ -136,6 +144,20 @@ export default function EstudioSolar({
             const p = cenit ? puntoRosa(cenit.azimut, cenit.elevacion, RADIO) : null;
             return p ? <circle className="es-rosa-hito" cx={p.x} cy={p.y} r="3.5" /> : null;
           })()}
+          {rumbos && (
+            <>
+              <line className="es-rosa-rumbo-linea" x1="0" x2={puntoRosa(rumbos.salida, 0, RADIO).x} y1="0" y2={puntoRosa(rumbos.salida, 0, RADIO).y} />
+              <line className="es-rosa-rumbo-linea" x1="0" x2={puntoRosa(rumbos.puesta, 0, RADIO).x} y1="0" y2={puntoRosa(rumbos.puesta, 0, RADIO).y} />
+              {([[rumbos.salida, "↑"], [rumbos.puesta, "↓"]] as const).map(([azimut, flecha]) => {
+                const p = puntoRosa(azimut, 0, RADIO * 0.8);
+                return (
+                  <text className="es-rosa-rumbo" key={flecha} textAnchor="middle" x={p.x} y={p.y + 3}>
+                    {flecha} {rumbo16(azimut)} {Math.round(azimut)}°
+                  </text>
+                );
+              })}
+            </>
+          )}
           {sol.elevacion > 0 && <line className="es-rosa-rayo" x1="0" x2={punto.x} y1="0" y2={punto.y} />}
           <circle className="es-rosa-sol" cx={punto.x} cy={punto.y} data-bajo={sol.elevacion <= 0} r="9" />
           {(["N", "E", "S", "O"] as const).map((letra, i) => (
@@ -164,6 +186,11 @@ export default function EstudioSolar({
         </div>
       </div>
 
+      <p className="es-rumbos" data-rumbos-solares="">
+        {fraseRumbos(resumenDia, { texto: formatoHoraDecimal(hora), azimut: sol.azimut })}
+        {longitud < -13 && <em> {t("Horas en hora de Madrid: en Canarias, una hora menos en el reloj local.")}</em>}
+      </p>
+
       <div className="es-deslizador">
         <div aria-hidden="true" className="es-franja">
           {franja.map((tramo, i) => (
@@ -184,7 +211,7 @@ export default function EstudioSolar({
         {hitos.map((hito) => (
           <div key={hito.id}>
             <dt>{t(hito.etiqueta)}</dt>
-            <dd>
+            <dd data-hito-solar={hito.id}>
               <button
                 disabled={!hito.instante}
                 onClick={() => hito.instante && setHora(Math.min(HORA_MAX, Math.max(HORA_MIN, Math.round(horaDecimalMadrid(hito.instante) / PASO_HORA) * PASO_HORA)))}
@@ -193,13 +220,14 @@ export default function EstudioSolar({
               >
                 {hito.texto}
               </button>
+              {hito.detalle && <small>{hito.detalle}</small>}
             </dd>
           </div>
         ))}
       </dl>
 
       <details className="es-mas-horas">
-        <summary>{t("Horas azules y hora dorada de mañana")}</summary>
+        <summary>{t("Horas azules")}</summary>
         <dl>
           {otrasHoras.map((hora) => (
             <div key={hora.etiqueta}>
@@ -237,7 +265,7 @@ export default function EstudioSolar({
             </button>
           )}
           {onVerEnMapa && (
-            <button className="es-boton" onClick={() => onVerEnMapa(sol.azimut, sol.elevacion, formatoHoraDecimal(hora))} type="button">
+            <button className="es-boton" onClick={() => onVerEnMapa(sol.azimut, sol.elevacion, formatoHoraDecimal(hora), rumbos)} type="button">
               <MapaIcono aria-hidden="true" size={14} /> {t("Ver el sol en el mapa")}
             </button>
           )}

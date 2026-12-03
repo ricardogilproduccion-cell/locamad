@@ -77,7 +77,7 @@ import { subirFotoDataUrl, supabaseConfigurado } from "@/lib/supabase";
 import { useSyncRemota } from "./useSyncRemota";
 import BloquePropiedadPermisos, { AccionesContacto, InsigniaPermiso, ResumenPermiso } from "./PropiedadPermisos";
 import { permisoEstadoValido, emailPrincipal, telefonoPrincipal } from "@/lib/propiedad-permisos";
-import { evaluarTramite } from "@/lib/tramite-permiso";
+import { etiquetaOrganismo, evaluarTramite } from "@/lib/tramite-permiso";
 import { bloqueValido, siguienteBloque, type PestanaFicha } from "@/lib/ficha-bloques";
 import { formatearContador, formatearCoordenadas, formatearGalibo, formatearPotencia } from "@/lib/formato-tecnico";
 import BloqueEntorno, { AccesosCampo, AvisosEntorno, useReferenciaCatastral } from "./EntornoRodaje";
@@ -91,7 +91,7 @@ import { CLASE_ESTADO_PLAZO, ETIQUETA_ESTADO_PLAZO, calcularPlazo, detectarCondi
 import { calcularFila, resumenCompromiso, type EntradaPresupuesto } from "@/lib/presupuesto-proyecto";
 import PermisoRodaje, { InsigniaTramite } from "./PermisoRodaje";
 import HistorialFicha from "./HistorialFicha";
-import { desgloseCoste } from "@/lib/costes-localizacion";
+import { desgloseCoste, leerCostes } from "@/lib/costes-localizacion";
 import { tiempoTranscurrido } from "@/lib/cache-campo";
 import { useCampo } from "./useCampo";
 import { cambiosConHistorial, entradaDeEstado, entradaDeJornada, entradasDeGaleria, fusionarHistorial, gestionConEntradas, type NuevaEntrada } from "@/lib/historial-ficha";
@@ -205,6 +205,7 @@ import {
 import { actualizarProyecto as actualizarProyectoEnServidor } from "../actions/actualizarProyecto";
 import { eliminarProyecto as eliminarProyectoEnServidor } from "../actions/eliminarProyecto";
 import type { DatosLocalizacionDoc } from "@/lib/documentos-rodaje";
+import type { DatosRelease } from "@/lib/location-release";
 import FotosDesdeInternet, { usePegarImagen } from "./FotosDesdeInternet";
 import ImagenSegura from "./ImagenSegura";
 import { MAX_FOTOS_LOCALIZACION, verificarUrlImagen } from "@/lib/fotos-url";
@@ -1321,6 +1322,38 @@ function ExploradorInterno({
       fechaRodaje: gestion?.fechaRodaje ?? "",
       horario: gestion?.horario ?? "",
       jornadas: gestion?.jornadasRodaje ?? 1,
+      organismo: etiquetaOrganismo(gestion?.tramite?.organismo),
+      vehiculosTecnicos: gestion?.vehiculosTecnicos ?? "",
+      parkingBase: gestion?.parkingBase ?? "",
+    };
+  };
+
+  // Datos de la ficha para el borrador de Location Release (INTERNO: lleva tarifa, fianza y contacto de la propiedad).
+  const datosReleaseDe = (localizacion: Localizacion): DatosRelease => {
+    const gestion = gestionLocal[localizacion.id];
+    const base = datosDocumentoDe(localizacion);
+    const contactoPrincipal = localizacion.contactos[0];
+    return {
+      localizacion: localizacion.nombre,
+      direccion: localizacion.direccion,
+      municipio: localizacion.municipio,
+      latitud: localizacion.latitud,
+      longitud: localizacion.longitud,
+      proyecto: base.proyecto,
+      productoraProyecto: base.productora,
+      propietario: gestion?.contacto || contactoPrincipal?.nombre || "",
+      propietarioRol: gestion?.contactoRol || contactoPrincipal?.rolCargo || "",
+      propietarioTelefono: telefonoPrincipal(gestion ?? {}) || contactoPrincipal?.telefono || "",
+      propietarioEmail: emailPrincipal(gestion ?? {}) || contactoPrincipal?.email || "",
+      tarifa: gestion?.tarifaUnidad && gestion.tarifaUnidad !== "jornada" ? gestion.tarifaOtra || gestion.tarifaRodaje || "" : gestion?.tarifaRodaje || "",
+      tarifaUnidad: gestion?.tarifaUnidad ?? "",
+      tarifaMontaje: gestion?.tarifaMontaje ?? "",
+      fianza: leerCostes(gestion?.costes).fianza ?? "",
+      condicionesAcceso: gestion?.condicionesAcceso ?? "",
+      fechaRodaje: gestion?.fechaRodaje ?? "",
+      jornadas: gestion?.jornadasRodaje ?? 1,
+      jornadasMontaje: gestion?.jornadasMontaje ?? 0,
+      horario: gestion?.horario ?? "",
     };
   };
 
@@ -5477,7 +5510,7 @@ function ExploradorInterno({
                       : undefined
                   }
                   onOrientacion={puedeGestionar ? (orientacionFachada) => actualizarGestion(localizacionActiva.id, { orientacionFachada }) : undefined}
-                  onVerEnMapa={fichaSinUbicar ? undefined : (azimut, elevacion, hora) => verSolEnMapa({ id: localizacionActiva.id, azimut, elevacion, hora })}
+                  onVerEnMapa={fichaSinUbicar ? undefined : (azimut, elevacion, hora, rumbos) => verSolEnMapa({ id: localizacionActiva.id, azimut, elevacion, hora, salida: rumbos?.salida, puesta: rumbos?.puesta })}
                   orientacion={orientacionDe(localizacionActiva).id}
                 />
 
@@ -6047,6 +6080,7 @@ function ExploradorInterno({
                         gestion={gestionLocal[localizacionActiva.id] ?? {}}
                         key={`permiso-${localizacionActiva.id}`}
                         onChange={(cambios) => actualizarGestion(localizacionActiva.id, cambios)}
+                        onGenerarMemoria={() => setGeneradorDocs({ id: localizacionActiva.id, pestana: "memoria" })}
                         prefijo={`ficha-permiso-${localizacionActiva.id}`}
                         ubicacion={{
                           municipio: localizacionActiva.municipio,
@@ -6068,6 +6102,7 @@ function ExploradorInterno({
                             jornadasRodaje={fila.jornadasRodaje}
                             key={`costes-${localizacionActiva.id}`}
                             onChange={(cambios) => actualizarGestion(localizacionActiva.id, cambios)}
+                            onGenerarContrato={() => setGeneradorDocs({ id: localizacionActiva.id, pestana: "contrato" })}
                             prefijo={`ficha-costes-${localizacionActiva.id}`}
                           />
                         );
@@ -6413,6 +6448,7 @@ function ExploradorInterno({
               key={`${localizacion.id}-${generadorDocs.pestana}`}
               localizacion={datosGeneradorDe(localizacion)}
               onClose={() => setGeneradorDocs(null)}
+              release={datosReleaseDe(localizacion)}
               pestanaInicial={generadorDocs.pestana}
             />
           );

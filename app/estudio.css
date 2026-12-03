@@ -594,6 +594,36 @@
   font-size: 12px;
   font-weight: 700;
 }
+.es-rosa-rumbo-linea {
+  stroke: var(--es-suave);
+  stroke-width: 1;
+  stroke-dasharray: 3 4;
+  opacity: 0.8;
+}
+.es-rosa-rumbo {
+  fill: var(--es-verde-texto);
+  font-size: 8.5px;
+  font-weight: 700;
+  paint-order: stroke;
+  stroke: var(--es-fondo, transparent);
+  stroke-width: 3px;
+}
+.es-rumbos {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--es-tinta);
+}
+.es-rumbos em {
+  display: block;
+  font-size: 11px;
+  color: var(--es-suave);
+}
+.es-hitos small {
+  display: block;
+  font-size: 11px;
+  color: var(--es-suave);
+}
 
 .es-lectura {
   display: grid;
@@ -674,7 +704,7 @@
 }
 @container (min-width: 520px) {
   .es-hitos {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 .es-hitos > div {

@@ -29,6 +29,8 @@ export interface ConoSolarMapa {
   azimut: number;
   elevacion: number;
   hora: string;
+  salida?: number;
+  puesta?: number;
 }
 
 interface MapaLocalizacionesClienteProps {
