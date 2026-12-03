@@ -5,6 +5,8 @@ import type { Celda } from "./csv";
 import { urlGoogleMaps } from "./direccion";
 import { diagnosticoEntorno } from "./entorno-rodaje";
 import { CHECKLIST_SCOUTING, NIVELES_VERIFICACION, checklistMarcada, nivelVerificacion, parseImporte, type GestionLocalizacion } from "./gestion-localizacion";
+import { desgloseCoste, grupoEconomico, leerCostes } from "./costes-localizacion";
+import { etiquetaEstadoTramite, etiquetaOrganismo, evaluarTramite, leerTramite } from "./tramite-permiso";
 import { PERMISO_ESTADOS, PERMISO_TIPOS, TARIFA_UNIDADES, emailPrincipal, telefonoPrincipal } from "./propiedad-permisos";
 
 export interface EntradaTabla {
@@ -17,7 +19,22 @@ export interface EntradaTabla {
   ordenDossier: number | null;
   base: { nombre: string; km: number } | null;
   plazoDias: number;
+  /** Jornadas de rodaje previstas en la asignación al proyecto (para el coste estimado). */
+  jornadasAsignadas?: number | null;
 }
+
+const desgloseDe = (e: EntradaTabla) => {
+  const g = e.gestion;
+  const jornadas = (n: unknown) => (typeof n === "number" && Number.isInteger(n) && n >= 0 ? n : null);
+  return desgloseCoste({
+    tarifaRodaje: parseImporte(g.tarifaRodaje),
+    tarifaMontaje: parseImporte(g.tarifaMontaje),
+    jornadasRodaje: jornadas(g.jornadasRodaje) ?? (e.jornadasAsignadas && e.jornadasAsignadas > 0 ? e.jornadasAsignadas : 1),
+    jornadasMontaje: jornadas(g.jornadasMontaje) ?? 1,
+    costes: g.costes,
+  });
+};
+const GRUPOS: Record<string, string> = { aprobadas: "Aprobada / contratada", enGestion: "En gestión / valoración" };
 
 const ESTADOS: Record<string, string> = { PROPUESTA: "Propuesta", PENDIENTE: "En trámite", APROBADA: "Aprobada", CONTRATADA: "Contratada", DESCARTADA: "Descartada" };
 const si = (valor: unknown) => (valor ? "Sí" : "No");
@@ -82,6 +99,21 @@ const COLUMNAS: ReadonlyArray<readonly [string, (e: EntradaTabla) => Celda]> = [
   ["Notas de producción", (e) => e.notasProduccion],
   ["Número de fotos", (e) => e.localizacion.fotos.filter((foto) => !foto.startsWith("data:image/svg+xml")).length],
   ["Portada", (e) => e.localizacion.fotos.find((foto) => /^https?:\/\//i.test(foto)) ?? ""],
+  // Gestor de permisos y control económico (internos).
+  ["Organismo tramitador", (e) => etiquetaOrganismo(leerTramite(e.gestion.tramite).organismo)],
+  ["Estado del trámite", (e) => etiquetaEstadoTramite(leerTramite(e.gestion.tramite).estado)],
+  ["Expediente", (e) => leerTramite(e.gestion.tramite).expediente],
+  ["Fecha límite de tramitación", (e) => leerTramite(e.gestion.tramite).fechaLimite],
+  ["Aviso de permiso", (e) => {
+    const alerta = evaluarTramite(e.gestion.tramite);
+    return alerta.requiereAtencion ? alerta.texto : "";
+  }],
+  ["Tasas y vía pública (€)", (e) => parseImporte(leerCostes(e.gestion.costes).tasas)],
+  ["Fianza (€)", (e) => parseImporte(leerCostes(e.gestion.costes).fianza)],
+  ["Costes extra (€)", (e) => parseImporte(leerCostes(e.gestion.costes).extra)],
+  ["Concepto de los extras", (e) => leerCostes(e.gestion.costes).extraConcepto],
+  ["Coste estimado (€)", (e) => (grupoEconomico(e.estado) ? desgloseDe(e).coste : null)],
+  ["Grupo económico", (e) => GRUPOS[grupoEconomico(e.estado) ?? ""] ?? ""],
   ["Grado de verificación", (e) => (NIVELES_VERIFICACION.find((n) => n.id === nivelVerificacion(e.gestion.verificacion)) ?? NIVELES_VERIFICACION[0]).etiqueta],
   ["Scouting técnico", (e) => `${checklistMarcada(e.gestion.checklist).length}/${CHECKLIST_SCOUTING.length}`],
 ];

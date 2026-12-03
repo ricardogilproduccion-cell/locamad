@@ -1,0 +1,141 @@
+"use client";
+
+import { useId } from "react";
+import { CircleAlert, FileCheck2 } from "lucide-react";
+import { useIdioma } from "./IdiomaContexto";
+import type { GestionLocalizacion } from "@/lib/gestion-localizacion";
+import {
+  ESTADOS_TRAMITE,
+  MAX_EXPEDIENTE,
+  ORGANISMOS_TRAMITE,
+  cambiosDeTramite,
+  conTramite,
+  evaluarTramite,
+  leerTramite,
+  type NivelAlertaTramite,
+} from "@/lib/tramite-permiso";
+
+const claseNivel: Record<NivelAlertaTramite, string> = {
+  sin_datos: "bg-[#eceee9] text-[#31382f]",
+  ok: "bg-[#e1f0e5] text-[#2c6b44]",
+  pendiente: "bg-[#fbf0d2] text-[#8a6410]",
+  urgente: "bg-[#f8e6cf] text-[#8a4a10]",
+  vencido: "bg-[#f1e3e0] text-[#9a4338]",
+};
+
+/** Aviso corto de un permiso pendiente o fuera de plazo (nada si está concedido o sin datos). Solo equipo interno. */
+export function InsigniaTramite({ tramite, compacta = false }: { tramite: unknown; compacta?: boolean }) {
+  const { t } = useIdioma();
+  const alerta = evaluarTramite(tramite);
+  if (!alerta.requiereAtencion) return null;
+  const corto = alerta.nivel === "vencido" ? "Permiso fuera de plazo" : alerta.nivel === "urgente" ? "Permiso urgente" : "Permiso pendiente";
+  return (
+    <span
+      className={`inline-flex items-center gap-1 rounded-full px-2 font-mono text-[10px] font-semibold uppercase tracking-wider ${compacta ? "h-5" : "h-6"} ${claseNivel[alerta.nivel]}`}
+      data-tramite-insignia={alerta.nivel}
+      title={t(alerta.texto)}
+    >
+      <CircleAlert aria-hidden="true" size={compacta ? 10 : 12} /> {t(corto)}
+    </span>
+  );
+}
+
+const campo = "mt-1 h-10 w-full border border-[#dfe3db] bg-white px-2.5 text-sm font-normal normal-case tracking-normal text-[#111111] outline-none focus:border-[#718a72] disabled:bg-[#f4f1ea]";
+const rotulo = "block text-[11px] font-semibold text-[#31382f]";
+
+/**
+ * Gestor de permisos de rodaje: organismo tramitador, estado del trámite, expediente y fecha límite, con aviso visible si
+ * está pendiente o fuera de plazo. SOLO equipo interno (el llamador no lo monta para invitados ni en vista de cliente).
+ * Al editar guarda también permisoEstado y permisoFecha, para que insignias, tablero, jornadas y filtros sigan coherentes.
+ */
+export default function PermisoRodaje({
+  gestion,
+  onChange,
+  editable,
+  prefijo,
+}: {
+  gestion: Partial<GestionLocalizacion>;
+  onChange: (cambios: Partial<GestionLocalizacion>) => void;
+  editable: boolean;
+  prefijo?: string;
+}) {
+  const { t } = useIdioma();
+  const base = useId();
+  const id = prefijo ?? base;
+  const tramite = leerTramite(gestion.tramite);
+  const alerta = evaluarTramite(tramite);
+  const cambiar = (cambios: Parameters<typeof conTramite>[1]) => onChange(cambiosDeTramite(conTramite(tramite, cambios), gestion));
+
+  return (
+    <section aria-label={t("Gestor de permisos de rodaje")} className="locamad-no-print border border-[#D6D3D1]/70 bg-white p-3.5" data-permiso-rodaje="">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="flex items-center gap-1.5 font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">
+          <FileCheck2 aria-hidden="true" size={13} /> {t("Permisos de rodaje")}
+        </h3>
+        {alerta.nivel !== "sin_datos" && (
+          <span className={`px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.06em] ${claseNivel[alerta.nivel]}`} data-nivel-tramite={alerta.nivel}>
+            {alerta.nivel === "ok" ? t("Concedido") : alerta.nivel === "vencido" ? t("Fuera de plazo") : alerta.nivel === "urgente" ? t("Urgente") : t("Pendiente")}
+          </span>
+        )}
+      </div>
+      <p className="mt-1 text-[11px] text-[#737a71]">{t("Solo equipo interno: no aparece en el enlace de cliente, ni para invitados, ni en el Dossier de cliente.")}</p>
+
+      {alerta.requiereAtencion && (
+        <p className={`mt-2.5 flex items-start gap-1.5 border-l-4 px-2.5 py-2 text-xs font-semibold ${claseNivel[alerta.nivel]} ${alerta.nivel === "vencido" ? "border-[#9a4338]" : "border-[#b68a3a]"}`} data-aviso-tramite={alerta.nivel} role="status">
+          <CircleAlert aria-hidden="true" className="mt-px shrink-0" size={14} /> {t(alerta.texto)}
+        </p>
+      )}
+
+      <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
+        <label className={rotulo} htmlFor={`${id}-organismo`}>
+          {t("Organismo tramitador")}
+          <select className={campo} disabled={!editable} id={`${id}-organismo`} onChange={(evento) => cambiar({ organismo: evento.target.value })} value={tramite.organismo ?? ""}>
+            <option value="">{t("Sin definir")}</option>
+            {ORGANISMOS_TRAMITE.map((organismo) => (
+              <option key={organismo.id} value={organismo.id}>
+                {t(organismo.etiqueta)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className={rotulo} htmlFor={`${id}-fecha`}>
+          {t("Fecha límite de tramitación")}
+          <input className={campo} disabled={!editable} id={`${id}-fecha`} onChange={(evento) => cambiar({ fechaLimite: evento.target.value })} type="date" value={tramite.fechaLimite ?? ""} />
+        </label>
+        <label className={`${rotulo} sm:col-span-2`} htmlFor={`${id}-expediente`}>
+          {t("Referencia de expediente")}
+          <input
+            className={campo}
+            disabled={!editable}
+            id={`${id}-expediente`}
+            maxLength={MAX_EXPEDIENTE}
+            onChange={(evento) => cambiar({ expediente: evento.target.value })}
+            placeholder={t("Nº de expediente o registro")}
+            value={tramite.expediente ?? ""}
+          />
+        </label>
+      </div>
+
+      <div aria-label={t("Estado del permiso")} className="mt-3 flex flex-wrap gap-1.5" role="group">
+        {ESTADOS_TRAMITE.map((estado) => {
+          const activo = tramite.estado === estado.id;
+          return (
+            <button
+              aria-pressed={activo}
+              className={`min-h-11 sm:min-h-9 rounded-full border px-3.5 text-xs font-semibold transition-colors disabled:opacity-60 ${
+                activo ? "border-[#14362B] bg-[#14362B] text-white" : "border-[#D6D3D1]/70 bg-white text-[#14362B] hover:bg-[#F4F1EA]"
+              }`}
+              data-estado-tramite={estado.id}
+              disabled={!editable}
+              key={estado.id}
+              onClick={() => cambiar({ estado: activo ? "" : estado.id })}
+              type="button"
+            >
+              {t(estado.etiqueta)}
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}

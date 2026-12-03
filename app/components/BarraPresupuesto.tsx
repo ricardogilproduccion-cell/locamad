@@ -44,13 +44,13 @@ export default function BarraPresupuesto({
       <div className="flex flex-wrap items-end gap-x-5 gap-y-1.5">
         <p data-comprometido>
           <span className={`block ${rotulo}`}>
-            {t("Comprometido")} · {compromiso.aprobadas}
+            {t("Aprobadas")} · {compromiso.aprobadas}
           </span>
           <span className={cifra}>{euros(comprometido)}</span>
         </p>
         <p data-negociacion>
           <span className={`block ${rotulo}`}>
-            {t("En negociación")} · {compromiso.enNegociacion}
+            {t("En gestión / valoración")} · {compromiso.enNegociacion}
           </span>
           <span className={`${cifra} text-[#6B6962]`}>{euros(negociacion)}</span>
         </p>
@@ -112,8 +112,16 @@ export default function BarraPresupuesto({
         </div>
       )}
 
+      {(compromiso.fianzaComprometida > 0 || compromiso.fianzaNegociacion > 0) && (
+        <p className="mt-1.5 text-[11px] text-[#2B2F2A]" data-fianzas>
+          <span className={rotulo}>{t("Fianzas a depositar")}</span>{" "}
+          {euros(compromiso.fianzaComprometida)} {t("aprobadas")}
+          {compromiso.fianzaNegociacion > 0 ? ` · ${euros(compromiso.fianzaNegociacion)} ${t("en gestión / valoración")}` : ""} · {t("se devuelven: no cuentan en el total")}
+        </p>
+      )}
+
       <p className="mt-1.5 text-[10px] text-[#8C8A82]">
-        {t("Tarifas por jornadas registradas, sin tasas municipales.")}
+        {t("Tarifas por jornadas, tasas reales y costes extra registrados en cada ficha.")}
         {compromiso.sinTarifa > 0 && ` ${compromiso.sinTarifa} ${t("sin tarifa.")}`}
         {compromiso.porHoraOBloque > 0 && ` ${compromiso.porHoraOBloque} ${t("con tarifa por hora o bloque, sin sumar.")}`}
         {maximo !== null && ` ${t(guardadoEnProyecto ? "Objetivo guardado en el proyecto." : "Objetivo guardado solo en este navegador.")}`}

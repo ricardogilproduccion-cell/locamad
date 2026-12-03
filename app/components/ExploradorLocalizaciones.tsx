@@ -79,7 +79,10 @@ import SetPlotter, { SetPlotterImpresion } from "./SetPlotter";
 import VentanaMeteo from "./VentanaMeteo";
 import PanelControlProyecto, { FechaPrevistaRodaje } from "./PanelControlProyecto";
 import { CLASE_ESTADO_PLAZO, ETIQUETA_ESTADO_PLAZO, calcularPlazo, fechaMadridIso, motivoPlazo } from "@/lib/plazos-tramitacion";
-import { resumenCompromiso, type EntradaPresupuesto } from "@/lib/presupuesto-proyecto";
+import { calcularFila, resumenCompromiso, type EntradaPresupuesto } from "@/lib/presupuesto-proyecto";
+import PermisoRodaje, { InsigniaTramite } from "./PermisoRodaje";
+import { descargarBytes, generarPackProduccion } from "./packProduccion";
+import CostesLocalizacion from "./CostesLocalizacion";
 import { leerPlanta } from "@/lib/set-plotter";
 import {
   FileSpreadsheet,
@@ -110,6 +113,7 @@ import {
   LogIn,
   Globe,
   LoaderCircle,
+  PackageOpen,
   FileText,
   Megaphone,
   CloudUpload,
@@ -1986,6 +1990,7 @@ function ExploradorInterno({
               baseProd: localizacion.espacioBaseProd,
               motivoPermiso: motivoPlazo(localizacion, { corteTotal: gestionLocal[localizacion.id]?.corteTotal, parquePatrimonio: gestionLocal[localizacion.id]?.parquePatrimonio }),
               verificacion: nivelVerificacion(gestionLocal[localizacion.id]?.verificacion),
+              tramite: gestionLocal[localizacion.id]?.tramite,
               tieneContacto: Boolean(gestionLocal[localizacion.id]?.contacto || telefonoPrincipal(gestionLocal[localizacion.id] ?? {}) || emailPrincipal(gestionLocal[localizacion.id] ?? {}) || localizacion.contactos.length > 0),
             },
       })),
@@ -2876,18 +2881,8 @@ function ExploradorInterno({
   // Catálogo del proyecto activo (todas, sin importar los filtros) o, si hay marcadas, solo esas.
   const delCatalogo = () =>
     localizacionesCatalogo.filter((localizacion) => proyectoActivoId === "todos" || localizacion.asignaciones.some((asignacion) => asignacion.proyectoId === proyectoActivoId));
-  const descargarCsv = () => {
-    if (!puedeGestionarReal) return;
-    const porId = new Map(localizacionesCatalogo.map((localizacion) => [localizacion.id, localizacion]));
-    const seleccionadas = localizacionesSeleccionadas
-      .map((id) => porId.get(id))
-      .filter((localizacion): localizacion is Localizacion => Boolean(localizacion));
-    const origen = seleccionadas.length > 0 ? seleccionadas : delCatalogo();
-    if (origen.length === 0) {
-      setNotificacion("No hay localizaciones para exportar.");
-      return;
-    }
-    const tabla = tablaDeLocalizaciones(
+  const tablaCsv = (origen: Localizacion[]) =>
+    tablaDeLocalizaciones(
       origen.map((localizacion) => {
         const posicion = localizacionesSeleccionadas.indexOf(localizacion.id);
         return {
@@ -2904,9 +2899,57 @@ function ExploradorInterno({
           ordenDossier: posicion >= 0 ? posicion + 1 : null,
           base: localizacion.espacioBaseProd ? null : (basesCercanas.get(localizacion.id) ?? null),
           plazoDias: calcularTramitacionMunicipal(localizacion).antelacionDias,
+          jornadasAsignadas: entradaPresupuesto(localizacion).jornadasAsignadas,
         };
       }),
     );
+
+  // Pack completo de producción (.zip): Dossier PDF limpio + ficha resumen CSV + imágenes por set. Solo roles de gestión.
+  const [generandoPack, setGenerandoPack] = useState(false);
+  const descargarPack = async () => {
+    if (!puedeGestionarReal || ocultarInterno || vistaCliente || generandoPack) return;
+    if (proyectoActivoId === "todos") {
+      setNotificacion("Elige primero un proyecto para descargar su pack de producción.");
+      return;
+    }
+    const proyecto = proyectos.find((candidato) => candidato.id === proyectoActivoId);
+    const origen = delCatalogo();
+    if (origen.length === 0) {
+      setNotificacion("No hay localizaciones en el proyecto activo.");
+      return;
+    }
+    setGenerandoPack(true);
+    try {
+      // El Dossier y las imágenes salen de la lista blanca de cliente; el CSV es la ficha interna de producción.
+      const resultado = await generarPackProduccion({
+        proyecto: proyecto?.nombre ?? "Proyecto",
+        cliente: proyecto?.productora ?? "",
+        fecha: fechaMadridIso(),
+        localizaciones: presentacionDe(origen),
+        csv: generarCsv(tablaCsv(origen)),
+        alProgreso: setNotificacion,
+      });
+      descargarBytes(resultado.nombre, resultado.bytes, "application/zip");
+      setNotificacion(resultado.omitidas.length > 0 ? `Pack descargado. ${resultado.omitidas.length} imágenes no se pudieron incluir (consta en el LEEME).` : "Pack de producción descargado.");
+    } catch {
+      setNotificacion("No se pudo generar el pack. Inténtalo de nuevo.");
+    } finally {
+      setGenerandoPack(false);
+    }
+  };
+
+  const descargarCsv = () => {
+    if (!puedeGestionarReal) return;
+    const porId = new Map(localizacionesCatalogo.map((localizacion) => [localizacion.id, localizacion]));
+    const seleccionadas = localizacionesSeleccionadas
+      .map((id) => porId.get(id))
+      .filter((localizacion): localizacion is Localizacion => Boolean(localizacion));
+    const origen = seleccionadas.length > 0 ? seleccionadas : delCatalogo();
+    if (origen.length === 0) {
+      setNotificacion("No hay localizaciones para exportar.");
+      return;
+    }
+    const tabla = tablaCsv(origen);
     const proyecto = proyectos.find((candidato) => candidato.id === proyectoActivoId);
     descargarArchivo(`localizaciones-${nombreDeArchivo(proyecto?.nombre ?? "catalogo") || "catalogo"}-${fechaMadridIso()}.csv`, generarCsv(tabla), "text/csv;charset=utf-8");
   };
@@ -3399,6 +3442,25 @@ function ExploradorInterno({
                           {localizacionesSeleccionadas.length > 0 ? localizacionesSeleccionadas.length : delCatalogo().length}
                         </span>
                       </button>
+                      {!ocultarInterno && (
+                        <>
+                      <button
+                        className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F4F1EA] disabled:opacity-50"
+                        data-pack-produccion=""
+                        disabled={proyectoActivoId === "todos" || generandoPack}
+                        onClick={() => {
+                          setMenuBackup(false);
+                          void descargarPack();
+                        }}
+                        role="menuitem"
+                        title={t("Dossier PDF limpio, ficha resumen CSV e imágenes por set, en un ZIP")}
+                        type="button"
+                      >
+                        {generandoPack ? <LoaderCircle className="animate-spin text-[#14362B]" size={15} /> : <PackageOpen size={15} className="text-[#14362B]" />} {t("Pack completo de producción (.zip)")}
+                      </button>
+                      {proyectoActivoId === "todos" && <p className="px-3 pb-1 text-[10px] text-[#8C8A82]">{t("Elige un proyecto para descargar su pack.")}</p>}
+                        </>
+                      )}
                       {puedeGestionar && (
                         <button
                           className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F4F1EA] disabled:opacity-50"
@@ -4507,6 +4569,7 @@ function ExploradorInterno({
                                 {!ocultarInterno && permisoEstadoValido(gestionLocal[localizacion.id]?.permisoEstado) && (
                                   <InsigniaPermiso compacta estado={gestionLocal[localizacion.id]?.permisoEstado} />
                                 )}
+                                {!ocultarInterno && <InsigniaTramite compacta tramite={gestionLocal[localizacion.id]?.tramite} />}
                                 {departamentos.map((departamento) => (
                                   <span className="border border-[#D9D5CB] px-1.5 py-px font-mono text-[9px] uppercase tracking-wider text-stone-600" key={departamento}>{t(departamento)}</span>
                                 ))}
@@ -4959,6 +5022,7 @@ function ExploradorInterno({
                 {!ocultarInterno && permisoEstadoValido(gestionLocal[localizacionActiva.id]?.permisoEstado) && (
                   <InsigniaPermiso estado={gestionLocal[localizacionActiva.id]?.permisoEstado} />
                 )}
+                {!ocultarInterno && <InsigniaTramite tramite={gestionLocal[localizacionActiva.id]?.tramite} />}
                 <BadgesSemaforo gestion={gestionLocal[localizacionActiva.id]} />
               </div>
             </div>
@@ -5384,6 +5448,28 @@ function ExploradorInterno({
 
                 {!ocultarInterno && (
                   <>
+                    <PermisoRodaje
+                      editable={puedeGestionar}
+                      gestion={gestionLocal[localizacionActiva.id] ?? {}}
+                      key={`permiso-${localizacionActiva.id}`}
+                      onChange={(cambios) => actualizarGestion(localizacionActiva.id, cambios)}
+                      prefijo={`ficha-permiso-${localizacionActiva.id}`}
+                    />
+                    {(() => {
+                      const fila = calcularFila(entradaPresupuesto(localizacionActiva), gestionLocal[localizacionActiva.id]);
+                      return (
+                        <CostesLocalizacion
+                          editable={puedeGestionar}
+                          estimacionTasas={fila.tasas.total}
+                          gestion={gestionLocal[localizacionActiva.id] ?? {}}
+                          jornadasMontaje={fila.jornadasMontaje}
+                          jornadasRodaje={fila.jornadasRodaje}
+                          key={`costes-${localizacionActiva.id}`}
+                          onChange={(cambios) => actualizarGestion(localizacionActiva.id, cambios)}
+                          prefijo={`ficha-costes-${localizacionActiva.id}`}
+                        />
+                      );
+                    })()}
                     <section className="scroll-mt-14" id="ficha-bloque-propiedad">
                       <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">{t("Propiedad, tarifas y permisos")}</h3>
                       <BloquePropiedadPermisos

@@ -4,6 +4,7 @@ import { Building2, Check, CircleAlert, Minus, ShieldAlert, Truck, X, Zap } from
 import { diagnosticoEntorno } from "@/lib/entorno-rodaje";
 import { calcularPlazo, CLASE_ESTADO_PLAZO, DIAS_PLAZO, ETIQUETA_ESTADO_PLAZO } from "@/lib/plazos-tramitacion";
 import { ETIQUETA_NIVEL, evaluarPreparacion, type ResultadoPreparacion } from "@/lib/preparacion";
+import { evaluarTramite } from "@/lib/tramite-permiso";
 import type { LocalizacionJornada } from "@/lib/jornada";
 import { useIdioma } from "./IdiomaContexto";
 
@@ -67,6 +68,7 @@ export function DatosOperativos({ loc, fechaJornada }: { loc: LocalizacionJornad
   if (!o) return null;
   const entorno = Number.isFinite(loc.latitud) ? diagnosticoEntorno({ ...loc, distritoBarrio: loc.distrito, afeccionTrafico: null }, loc.parquePatrimonio) : null;
   const zona = entorno?.zbedep ? `ZBEDEP ${entorno.zbedep}` : (entorno?.parque ?? (entorno?.interiorM30 ? t("Zona SER") : null));
+  const tramite = evaluarTramite(o.tramite);
   const plazo = DIAS_PLAZO[o.motivoPermiso] > 0 && loc.permisoEstado !== "APROBADO" ? calcularPlazo(o.motivoPermiso, fechaJornada) : null;
   return (
     <ul aria-label={t("Datos operativos")} className="op-datos">
@@ -82,6 +84,11 @@ export function DatosOperativos({ loc, fechaJornada }: { loc: LocalizacionJornad
       {zona && (
         <li data-estado="alerta">
           <ShieldAlert aria-hidden="true" size={12} /> {zona}
+        </li>
+      )}
+      {tramite.requiereAtencion && (
+        <li className="op-plazo" data-estado="alerta" data-tramite={tramite.nivel}>
+          <CircleAlert aria-hidden="true" size={12} /> {t(tramite.texto)}
         </li>
       )}
       {plazo && plazo.estado !== "noAplica" && (

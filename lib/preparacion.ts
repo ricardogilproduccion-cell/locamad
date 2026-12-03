@@ -3,6 +3,7 @@
 // plazo respecto a la fecha de la jornada), visita y contacto. Es información INTERNA de producción: nunca se calcula
 // ni se pinta para invitados ni en la vista de cliente.
 import { calcularPlazo, DIAS_PLAZO, type MotivoPlazo } from "./plazos-tramitacion";
+import { evaluarTramite } from "./tramite-permiso";
 
 export type NivelPreparacion = "lista" | "casi" | "pendiente" | "bloqueada";
 export type EstadoItem = "ok" | "falta" | "alerta" | "na";
@@ -17,6 +18,10 @@ export interface DatosPreparacion {
   motivoPermiso: MotivoPlazo;
   /** Estado del permiso: PENDIENTE, EN_TRAMITE, APROBADO, CONDICIONADO, DENEGADO o vacío. */
   permisoEstado: string;
+  /** Trámite del permiso (organismo, estado, expediente y fecha límite) si se ha registrado; ver lib/tramite-permiso.ts. */
+  tramite?: unknown;
+  /** Hoy (YYYY-MM-DD); solo para pruebas. */
+  hoy?: string;
   /** Fecha (YYYY-MM-DD) de la jornada, para saber si se llega a tiempo con el permiso. */
   fechaJornada?: string | null;
   /** Nivel de verificación de la ficha: estimado, visitado o verificado. */
@@ -80,8 +85,10 @@ export function evaluarPreparacion(datos: DatosPreparacion): ResultadoPreparacio
       : { id: "base", etiqueta: "Base de producción", estado: "falta", detalle: "Sin base" },
   );
 
-  // Permiso: solo cuenta si la ficha dice que hace falta
-  if (DIAS_PLAZO[datos.motivoPermiso] === 0) {
+  // Permiso: cuenta si la ficha dice que hace falta o si ya hay un trámite registrado
+  const alertaTramite = evaluarTramite(datos.tramite, datos.hoy);
+  const hayTramite = alertaTramite.nivel !== "sin_datos";
+  if (DIAS_PLAZO[datos.motivoPermiso] === 0 && !hayTramite) {
     items.push({ id: "permiso", etiqueta: "Permiso", estado: "na", detalle: "No requerido" });
   } else {
     const plazo = calcularPlazo(datos.motivoPermiso, datos.fechaJornada);
@@ -92,12 +99,16 @@ export function evaluarPreparacion(datos: DatosPreparacion): ResultadoPreparacio
       items.push({ id: "permiso", etiqueta: "Permiso", estado: "ok", detalle: "Aprobado" });
     } else if (datos.permisoEstado === "CONDICIONADO") {
       items.push({ id: "permiso", etiqueta: "Permiso", estado: "alerta", detalle: "Aprobado con condiciones" });
+    } else if (alertaTramite.nivel === "vencido") {
+      items.push({ id: "permiso", etiqueta: "Permiso", estado: "alerta", detalle: "Trámite fuera de plazo" });
+      bloqueos.push("Fecha límite del trámite del permiso vencida");
     } else if (plazo.estado === "fuera") {
       items.push({ id: "permiso", etiqueta: "Permiso", estado: "alerta", detalle: "Sin aprobar y fuera de plazo" });
       bloqueos.push("Plazo del permiso vencido para esta fecha");
     } else {
       const base = datos.permisoEstado === "EN_TRAMITE" ? "En trámite" : "Sin solicitar";
-      items.push({ id: "permiso", etiqueta: "Permiso", estado: plazo.estado === "urgente" ? "alerta" : "falta", detalle: plazo.estado === "urgente" ? `${base} · plazo urgente` : base });
+      const urgente = plazo.estado === "urgente" || alertaTramite.nivel === "urgente";
+      items.push({ id: "permiso", etiqueta: "Permiso", estado: urgente ? "alerta" : "falta", detalle: urgente ? `${base} · plazo urgente` : base });
     }
   }
 

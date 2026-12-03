@@ -187,5 +187,20 @@ drop policy if exists "locamad_photos_lectura_publica" on storage.objects;
 -- invitados, ?vista=cliente y el Dossier de cliente no reciben las claves internas.
 -- RLS no se toca: las tres tablas siguen con RLS activada y sin políticas para anon/authenticated.
 
+-- Nota (Mejora 6: permisos de rodaje, control económico y pack de producción) ------------------
+-- NO requiere cambios de esquema (por eso no hay ningún `add column if not exists`: una columna nueva sin uso solo
+-- añadiría riesgo al sincronizar contra la base real). Los datos nuevos viajan dentro de la columna jsonb existente
+-- public.locations.extra -> 'gestion', que ya acepta cualquier clave, así que este script sigue siendo idempotente:
+--   tramite  { organismo: ayuntamiento|comunidad|patrimonio|privado|otros,
+--              estado: sin_iniciar|presentado|tasa_pagada|concedido, expediente, fechaLimite (YYYY-MM-DD) }   (interno)
+--   costes   { tasas, fianza, extra, extraConcepto }   (interno; la tarifa base sigue en gestion.tarifaRodaje)
+-- permisoEstado y permisoFecha se mantienen coherentes con el trámite para los consumidores existentes.
+-- El Pack ZIP se genera en el navegador a partir de la lista blanca de cliente (Dossier) y de los datos que el usuario ya
+-- puede ver (CSV); no se guarda nada nuevo en el servidor.
+-- La privacidad se aplica en el servidor (lib/privacidad.ts y lib/presentacion-cliente.ts, listas blancas): invitados,
+-- ?vista=cliente y el Dossier de cliente no reciben trámite, expediente, tarifas, tasas, fianzas ni presupuestos, y
+-- lib/economia.ts impide que una copia recortada borre las claves económicas guardadas.
+-- RLS no se toca: las tres tablas siguen con RLS activada y sin políticas para anon/authenticated.
+
 -- 5) Refresca la caché de esquema de PostgREST para que la API vea lo nuevo ----------------
 notify pgrst, 'reload schema';

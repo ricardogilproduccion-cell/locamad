@@ -27,6 +27,10 @@ import { CamposPropiedadPermisos } from "./PropiedadPermisos";
 import { CamposLogisticaRodaje } from "./EntornoRodaje";
 import GestorFotos from "./GestorFotos";
 import TechScout from "./TechScout";
+import PermisoRodaje from "./PermisoRodaje";
+import CostesLocalizacion from "./CostesLocalizacion";
+import { leerCostes } from "@/lib/costes-localizacion";
+import { leerTramite } from "@/lib/tramite-permiso";
 import { leerEtiquetas, leyendasFotos, podarEtiquetas, type EtiquetasFoto } from "@/lib/etiquetas-foto";
 import { leerNotasDepartamento, leerTechScout } from "@/lib/tech-scout";
 import VisorFotos from "./VisorFotos";
@@ -290,6 +294,8 @@ export default function ModalFormularioLocalizacion({
   const [etiquetasFoto, setEtiquetasFoto] = useState<EtiquetasFoto>(leerEtiquetas(gestionInicial.etiquetasFoto));
   const [notasDepartamento, setNotasDepartamento] = useState(leerNotasDepartamento(gestionInicial.notasDepartamento));
   const [techScout, setTechScout] = useState(leerTechScout(gestionInicial.techScout));
+  const [tramite, setTramite] = useState(leerTramite(gestionInicial.tramite));
+  const [costes, setCostes] = useState(gestionInicial.costes ?? {});
   const [visorIndice, setVisorIndice] = useState<number | null>(null);
   const [procesandoFotos, setProcesandoFotos] = useState(false);
   const [arrastrando, setArrastrando] = useState(false);
@@ -605,7 +611,7 @@ export default function ModalFormularioLocalizacion({
         ...logistica,
         piesFoto: podarPies(pies, fotos),
         etiquetasFoto: podarEtiquetas(etiquetasFoto, fotos),
-        ...(ocultarPrivado ? {} : { notasDepartamento, techScout }),
+        ...(ocultarPrivado ? {} : { notasDepartamento, techScout, tramite, costes: leerCostes(costes) }),
         notaArte: notaArte.trim(),
         sonido,
         epoca,
@@ -1164,6 +1170,30 @@ export default function ModalFormularioLocalizacion({
                   {!ocultarPrivado && (
                     <div className="col-span-2">
                       <CamposPropiedadPermisos onChange={(cambios) => setPropiedad((actual) => ({ ...actual, ...cambios }))} prefijo="formulario" valor={propiedad} />
+                    </div>
+                  )}
+                  {!ocultarPrivado && (
+                    <div className="col-span-2 space-y-3">
+                      <PermisoRodaje
+                        editable
+                        gestion={{ tramite, permisoEstado: propiedad.permisoEstado, permisoFecha: propiedad.permisoFecha }}
+                        onChange={(cambios) => {
+                          if (cambios.tramite) setTramite(cambios.tramite);
+                          setPropiedad((actual) => ({ ...actual, permisoEstado: cambios.permisoEstado ?? actual.permisoEstado, permisoFecha: cambios.permisoFecha ?? actual.permisoFecha }));
+                        }}
+                        prefijo="formulario-permiso"
+                      />
+                      <CostesLocalizacion
+                        editable
+                        gestion={{ tarifaRodaje: propiedad.tarifaRodaje, tarifaMontaje: propiedad.tarifaMontaje, costes }}
+                        jornadasMontaje={gestionInicial.jornadasMontaje ?? 1}
+                        jornadasRodaje={gestionInicial.jornadasRodaje ?? 1}
+                        onChange={(cambios) => {
+                          if (cambios.costes) setCostes(cambios.costes);
+                          if (cambios.tarifaRodaje !== undefined) setPropiedad((actual) => ({ ...actual, tarifaRodaje: cambios.tarifaRodaje }));
+                        }}
+                        prefijo="formulario-costes"
+                      />
                     </div>
                   )}
                   {!ocultarPrivado && (

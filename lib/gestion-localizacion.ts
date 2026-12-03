@@ -1,5 +1,7 @@
 import type { PlantaSet } from "./set-plotter";
 import type { Anotaciones } from "./anotaciones";
+import type { CostesLocalizacion } from "./costes-localizacion";
+import type { TramitePermiso } from "./tramite-permiso";
 import type { PermisoEstado, PermisoTipo, TarifaEstado, TarifaUnidad } from "./propiedad-permisos";
 // Datos de gestión de una localización que solo viven en el navegador (localStorage).
 
@@ -73,6 +75,10 @@ export interface GestionLocalizacion {
   notasDepartamento?: Partial<Record<"direccion" | "fotografia" | "arte" | "produccion", string>>;
   /** Checklist de viabilidad técnica (ver lib/tech-scout.ts). INTERNO. */
   techScout?: { checks: Partial<Record<"camiones" | "corriente" | "ruido" | "permiso", "ok" | "revisar" | "no">>; permisoTipo?: PermisoTipo };
+  /** Trámite del permiso de rodaje (organismo, estado, expediente y fecha límite; ver lib/tramite-permiso.ts). INTERNO. */
+  tramite?: TramitePermiso;
+  /** Tasas, fianza y costes extra (ver lib/costes-localizacion.ts). INTERNO. */
+  costes?: CostesLocalizacion;
   /** Id de la localización de la que se duplicó como sub-set (mismo emplazamiento, otro decorado). */
   subsetDe?: string;
 }

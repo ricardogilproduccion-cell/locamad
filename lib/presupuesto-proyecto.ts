@@ -1,4 +1,5 @@
 import { parseImporte } from "./gestion-localizacion";
+import { desgloseCoste } from "./costes-localizacion";
 import { calcularPlazo, detectarCondiciones, motivoPlazo, type MotivoPlazo, type ResultadoPlazo } from "./plazos-tramitacion";
 import { calcularTasasOcupacion, categoriaFiscalPorDistrito, type CategoriaFiscal, type CorteCarril, type DesgloseTasas } from "./tasas-madrid";
 
@@ -27,6 +28,8 @@ export interface GestionPresupuesto {
   jornadasMontaje?: number;
   corteTotal?: boolean;
   parquePatrimonio?: boolean;
+  /** Tasas reales, fianza y costes extra (ver lib/costes-localizacion.ts). */
+  costes?: unknown;
 }
 
 export interface FilaPresupuesto {
@@ -135,10 +138,13 @@ export function resumenPresupuesto(filasBase: FilaPresupuesto[], objetivo: numbe
 export const ESTADOS_PRESUPUESTO = ["APROBADA", "CONTRATADA", "PENDIENTE"] as const;
 
 export interface Compromiso {
-  /** Alquileres de localizaciones aprobadas o contratadas. */
+  /** Coste (alquileres, tasas y extras) de localizaciones aprobadas o contratadas. */
   comprometido: number;
-  /** Alquileres de propuestas y localizaciones en trámite. */
+  /** Coste de propuestas y localizaciones en gestión o valoración. */
   negociacion: number;
+  /** Fianzas a depositar (no son coste: se devuelven) de las aprobadas y de las que están en gestión. */
+  fianzaComprometida: number;
+  fianzaNegociacion: number;
   /** Comprometido más en negociación. */
   total: number;
   aprobadas: number;
@@ -151,18 +157,22 @@ export interface Compromiso {
 
 /** Suma las tarifas registradas (tarifa × jornadas, igual que el panel; sin tasas municipales). */
 export function resumenCompromiso(entradas: readonly EntradaPresupuesto[], gestion: Record<string, (GestionPresupuesto & { tarifaOtra?: string }) | undefined>): Compromiso {
-  const suma: Compromiso = { comprometido: 0, negociacion: 0, total: 0, aprobadas: 0, enNegociacion: 0, sinTarifa: 0, porHoraOBloque: 0 };
+  const suma: Compromiso = { comprometido: 0, negociacion: 0, fianzaComprometida: 0, fianzaNegociacion: 0, total: 0, aprobadas: 0, enNegociacion: 0, sinTarifa: 0, porHoraOBloque: 0 };
   for (const entrada of entradas) {
     const aprobada = entrada.estado === "APROBADA" || entrada.estado === "CONTRATADA";
     if (!aprobada && entrada.estado !== "PENDIENTE" && entrada.estado !== "PROPUESTA") continue;
     const g = gestion[entrada.id];
     const fila = calcularFila(entrada, g);
+    // Alquileres + tasas reales + extras de localización; la fianza se cuenta aparte.
+    const desglose = desgloseCoste({ tarifaRodaje: fila.tarifaRodaje, tarifaMontaje: fila.tarifaMontaje, jornadasRodaje: fila.jornadasRodaje, jornadasMontaje: fila.jornadasMontaje, costes: g?.costes });
     if (aprobada) {
       suma.aprobadas += 1;
-      suma.comprometido += fila.alquiler;
+      suma.comprometido += desglose.coste;
+      suma.fianzaComprometida += desglose.fianza;
     } else {
       suma.enNegociacion += 1;
-      suma.negociacion += fila.alquiler;
+      suma.negociacion += desglose.coste;
+      suma.fianzaNegociacion += desglose.fianza;
     }
     if (fila.tarifaRodaje === null && fila.tarifaMontaje === null) {
       if (parseImporte(g?.tarifaOtra) !== null) suma.porHoraOBloque += 1;

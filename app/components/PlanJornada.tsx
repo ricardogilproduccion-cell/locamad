@@ -33,6 +33,8 @@ import { fechaIsoMadrid } from "@/lib/solar";
 import { ETIQUETA_NIVEL, resumenNiveles } from "@/lib/preparacion";
 import { DatosOperativos, IndicadorPreparacion, InsigniaEstado, preparacionDe } from "./OperativaParada";
 import { InsigniaPermiso } from "./PropiedadPermisos";
+import { InsigniaTramite } from "./PermisoRodaje";
+import { etiquetaOrganismo, evaluarTramite, leerTramite } from "@/lib/tramite-permiso";
 import { useToast } from "./ToastContext";
 
 const MIME = "application/x-locamad-parada";
@@ -43,14 +45,20 @@ const botonIcono = "grid size-8 place-items-center rounded-[2px] border border-[
 const botonSecundario = "flex min-h-10 items-center justify-center gap-1.5 rounded-[2px] border border-[#D6D3D1]/70 bg-white px-3.5 font-mono text-[11px] uppercase tracking-wider text-[#111111] hover:bg-[#F1F0EC] disabled:opacity-40";
 
 const fechaCorta = (fecha: string) => fecha.split("-").reverse().join("/");
-const etiquetaPermiso = (loc: LocalizacionJornada) =>
-  [
+const etiquetaPermiso = (loc: LocalizacionJornada) => {
+  const tramite = leerTramite(loc.operativa?.tramite);
+  const alerta = evaluarTramite(tramite);
+  return [
     PERMISO_ESTADOS.find(([id]) => id === loc.permisoEstado)?.[1] ?? "Sin registrar",
     PERMISO_TIPOS.find(([id]) => id === loc.permisoTipo)?.[1],
-    loc.permisoFecha ? fechaCorta(loc.permisoFecha) : null,
+    etiquetaOrganismo(tramite.organismo) || null,
+    tramite.expediente ? `exp. ${tramite.expediente}` : null,
+    loc.permisoFecha ? `límite ${fechaCorta(loc.permisoFecha)}` : null,
+    alerta.requiereAtencion ? `⚠ ${alerta.texto}` : null,
   ]
     .filter(Boolean)
     .join(" · ");
+};
 const direccionDe = (loc: LocalizacionJornada) => [loc.direccion, loc.distrito || loc.municipio].filter(Boolean).join(" · ");
 
 /** Línea operativa para la hoja impresa (solo quien gestiona): base, potencia, gálibo y preparación. */
@@ -389,6 +397,23 @@ export default function PlanJornada({
             );
           })()}
 
+          {!ocultarInterno && (() => {
+            const conAviso = paradas.flatMap((p) => {
+              const alerta = evaluarTramite(p.loc?.operativa?.tramite);
+              return p.loc && alerta.requiereAtencion ? [{ nombre: p.loc.nombre, alerta }] : [];
+            });
+            if (conAviso.length === 0) return null;
+            const vencidos = conAviso.filter((c) => c.alerta.nivel === "vencido").length;
+            return (
+              <p className={`mt-3 flex items-start gap-1.5 border-l-4 px-3 py-2 text-xs font-semibold ${vencidos > 0 ? "border-[#9a4338] bg-[#f1e3e0] text-[#9a4338]" : "border-[#b68a3a] bg-[#fbf0d2] text-[#8a6410]"}`} data-aviso-permisos-jornada={vencidos > 0 ? "vencido" : "pendiente"} role="status">
+                <TriangleAlert aria-hidden="true" className="mt-px shrink-0" size={14} />
+                <span>
+                  {conAviso.length} {conAviso.length === 1 ? "parada con permiso pendiente" : "paradas con permiso pendiente"}{vencidos > 0 ? ` (${vencidos} fuera de plazo)` : ""}: {conAviso.map((c) => c.nombre).join(", ")}
+                </span>
+              </p>
+            );
+          })()}
+
           {/* Salida a calle */}
           <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
             {tramos.length > 0 ? (
@@ -577,6 +602,7 @@ export default function PlanJornada({
                         {p.loc && !ocultarInterno && (
                           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-[#2B2F2A]" data-contacto>
                             <InsigniaPermiso compacta estado={p.loc.permisoEstado} />
+                            <InsigniaTramite compacta tramite={p.loc.operativa?.tramite} />
                             <span>{[p.loc.contacto, p.loc.telefono].filter(Boolean).join(" · ") || "Sin contacto registrado"}</span>
                             {llamada && (
                               <a className="font-semibold text-[#14362B] underline" href={llamada}>

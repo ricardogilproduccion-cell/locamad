@@ -1,7 +1,7 @@
 // Datos económicos de una localización (viven en locations.extra.gestion). El servidor no los entrega a los roles sin
 // gestión (ver lib/privacidad.ts) y nunca los pierde si le llega una copia que no los incluye.
 
-export const CLAVES_ECONOMICAS = ["tarifaRodaje", "tarifaMontaje", "tarifaOtra", "tarifaUnidad", "tarifaEstado", "condicionesAcceso", "notasNegociacion"] as const;
+export const CLAVES_ECONOMICAS = ["tarifaRodaje", "tarifaMontaje", "tarifaOtra", "tarifaUnidad", "tarifaEstado", "condicionesAcceso", "notasNegociacion", "costes", "tramite"] as const;
 
 type Fila = { id?: unknown; extra?: unknown };
 

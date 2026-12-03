@@ -6,6 +6,7 @@ import { formatearKm, trasladoUrbano } from "./direccion";
 import { diagnosticoEntorno } from "./entorno-rodaje";
 import { calcularLuzSolar, fechaIsoMadrid, formatoHoraMadrid } from "./solar";
 import type { MotivoPlazo } from "./plazos-tramitacion";
+import { evaluarTramite } from "./tramite-permiso";
 
 export const DURACION_POR_DEFECTO_MIN = 45;
 export const HORA_INICIO_POR_DEFECTO = "09:00";
@@ -250,6 +251,8 @@ export interface LocalizacionJornada {
     motivoPermiso: MotivoPlazo;
     verificacion: string;
     tieneContacto: boolean;
+    /** Trámite del permiso (organismo, estado, expediente y fecha límite). INTERNO. */
+    tramite?: unknown;
   };
 }
 
@@ -292,6 +295,11 @@ function avisosDe(loc: LocalizacionJornada, fecha: string, llegada: number, fin:
     { ...loc, distritoBarrio: loc.distrito, afeccionTrafico: null },
     loc.parquePatrimonio,
   );
+  // Permiso de rodaje pendiente o fuera de plazo (solo hay datos operativos para quien gestiona).
+  if (loc.operativa?.tramite !== undefined) {
+    const alerta = evaluarTramite(loc.operativa.tramite);
+    if (alerta.requiereAtencion) avisos.push({ tono: alerta.nivel === "vencido" || alerta.nivel === "urgente" ? "alerta" : "aviso", texto: alerta.texto });
+  }
   if (entorno.zbedep) avisos.push({ tono: "alerta", texto: `ZBEDEP ${entorno.zbedep}: gestionar el acceso de vehículos.` });
   if (entorno.interiorM30 || entorno.aparcamiento) avisos.push({ tono: "aviso", texto: entorno.aparcamiento ?? "Zona SER (interior M-30): aparcamiento regulado." });
   if (entorno.parque || entorno.patrimonioManual) avisos.push({ tono: "aviso", texto: `${entorno.parque ?? "Parque / patrimonio histórico"}: requiere autorización específica.` });
