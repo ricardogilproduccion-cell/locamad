@@ -130,6 +130,9 @@ drop view if exists public.projects_public;
 
 -- 3) Hojas de jornada ----------------------------------------------------------------
 -- Una por proyecto: fecha, minutos de visita y paradas { id_localizacion: { franja, orden, nota } }.
+-- Mejora 9: el documento de jornadas guardado en 'paradas' (jsonb) admite, sin cambios de esquema, datos operativos
+-- solo para el equipo interno: por parada convocatoria (HH:MM), cargaDescarga, baseProd y acceso (estacionamiento de
+-- vehículos técnicos), y por jornada baseId (base de producción). El servidor los elimina para invitados y vista=cliente.
 create table if not exists public.hojas_jornada (
   project_id  text primary key,
   fecha       text,

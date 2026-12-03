@@ -13,6 +13,9 @@ export const HORA_INICIO_POR_DEFECTO = "09:00";
 export const MAX_PARADAS = 30;
 const MAX_JORNADAS_PLAN = 40;
 const MAX_NOTA = 500;
+/** Longitud máxima de los datos operativos de set (punto de carga, base) y de las instrucciones de acceso. */
+export const MAX_DATO_OPERATIVO = 200;
+export const MAX_ACCESO = 500;
 const MAX_TITULO = 80;
 // Marca de las jornadas convertidas desde el formato antiguo: cualquier edición posterior gana.
 const ANTIGUA = "1970-01-01T00:00:00.000Z";
@@ -24,6 +27,15 @@ export interface ParadaRuta {
   llegada: string | null;
   duracionMin: number;
   nota: string;
+  /**
+   * DATOS OPERATIVOS DE SET (INTERNOS: solo equipo de gestión; planDeConsulta los vacía para invitados y no existen en vista de cliente).
+   * Hora prevista de convocatoria del equipo en la localización ("HH:MM"), punto de carga/descarga, base de producción y
+   * acceso / estacionamiento de vehículos técnicos.
+   */
+  convocatoria: string | null;
+  cargaDescarga: string;
+  baseProd: string;
+  acceso: string;
 }
 
 export interface Jornada {
@@ -34,6 +46,8 @@ export interface Jornada {
   /** Hora de la primera parada cuando no tiene una fijada. */
   horaInicio: string;
   paradas: ParadaRuta[];
+  /** Localización que hace de base de producción de la jornada (origen y regreso de la ruta). INTERNO. */
+  baseId: string | null;
   /** Instante del último cambio (ISO): al sincronizar gana la versión más reciente de cada jornada. */
   actualizada: string;
 }
@@ -56,6 +70,7 @@ const HORA = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 const fechaValida = (valor: unknown) => (typeof valor === "string" && FECHA.test(valor) && !Number.isNaN(Date.parse(`${valor}T12:00:00Z`)) ? valor : null);
 const instante = (valor: unknown) => (typeof valor === "string" && !Number.isNaN(Date.parse(valor)) ? new Date(valor).toISOString() : ANTIGUA);
+const texto = (valor: unknown, maximo: number) => (typeof valor === "string" ? valor.trim().slice(0, maximo) : "");
 const duracion = (valor: unknown) =>
   typeof valor === "number" && Number.isFinite(valor) ? Math.min(480, Math.max(5, Math.round(valor))) : DURACION_POR_DEFECTO_MIN;
 
@@ -67,6 +82,10 @@ function leerParada(bruto: unknown): ParadaRuta | null {
     llegada: typeof p.llegada === "string" && HORA.test(p.llegada) ? p.llegada : null,
     duracionMin: duracion(p.duracionMin),
     nota: typeof p.nota === "string" ? p.nota.slice(0, MAX_NOTA) : "",
+    convocatoria: typeof p.convocatoria === "string" && HORA.test(p.convocatoria) ? p.convocatoria : null,
+    cargaDescarga: texto(p.cargaDescarga, MAX_DATO_OPERATIVO),
+    baseProd: texto(p.baseProd, MAX_DATO_OPERATIVO),
+    acceso: texto(p.acceso, MAX_ACCESO),
   };
 }
 
@@ -85,6 +104,7 @@ function leerJornada(bruto: unknown): Jornada | null {
     fecha,
     horaInicio: typeof j.horaInicio === "string" && HORA.test(j.horaInicio) ? j.horaInicio : HORA_INICIO_POR_DEFECTO,
     paradas,
+    baseId: typeof j.baseId === "string" && ID.test(j.baseId) ? j.baseId : null,
     actualizada: instante(j.actualizada),
   };
 }
@@ -120,6 +140,7 @@ export function planDesdeHojaAntigua(bruto: unknown): PlanProyecto {
         fecha: fechaValida(hoja.fecha) ?? fechaIsoMadrid(),
         horaInicio: INICIO_FRANJA_ANTIGUA[paradas[0].franja],
         paradas: paradas.map((p) => ({ id: p.id, llegada: null, duracionMin: hoja.visitaMin, nota: p.datos.nota })),
+        baseId: null,
         actualizada: ANTIGUA,
       },
     ],
@@ -183,6 +204,7 @@ export const nuevaJornada = (titulo: string, fecha: string): Jornada => ({
   fecha: fechaValida(fecha) ?? fechaIsoMadrid(),
   horaInicio: HORA_INICIO_POR_DEFECTO,
   paradas: [],
+  baseId: null,
   actualizada: ahora(),
 });
 
@@ -199,7 +221,7 @@ export const eliminarJornada = (plan: PlanProyecto, id: string): PlanProyecto =>
 
 export function anadirParadas(jornada: Jornada, ids: readonly string[]): Jornada {
   const presentes = new Set(jornada.paradas.map((p) => p.id));
-  const nuevas = [...new Set(ids)].filter((id) => !presentes.has(id)).map((id) => ({ id, llegada: null, duracionMin: DURACION_POR_DEFECTO_MIN, nota: "" }));
+  const nuevas = [...new Set(ids)].filter((id) => !presentes.has(id)).map((id) => ({ id, llegada: null, duracionMin: DURACION_POR_DEFECTO_MIN, nota: "", convocatoria: null, cargaDescarga: "", baseProd: "", acceso: "" }));
   return { ...jornada, paradas: [...jornada.paradas, ...nuevas].slice(0, MAX_PARADAS) };
 }
 
@@ -329,6 +351,10 @@ export function calcularRuta(jornada: Jornada, localizaciones: readonly Localiza
     const llegada: number = parada.llegada ? aMinutos(parada.llegada) : posible;
     const fin = llegada + parada.duracionMin;
     const avisos: AvisoRuta[] = loc ? avisosDe(loc, jornada.fecha, llegada, fin) : [];
+    const convocatoria = parada.convocatoria ? aMinutos(parada.convocatoria) : null;
+    if (convocatoria !== null && llegada > convocatoria) {
+      avisos.unshift({ tono: "alerta", texto: `Convocatoria a las ${hhmm(convocatoria)}: llegas a las ${hhmm(llegada)}, después de la hora prevista.` });
+    }
     if (libreDesde !== null && llegada < posible) {
       avisos.unshift({ tono: "alerta", texto: `No llegas a las ${hhmm(llegada)}: contando el traslado, no antes de las ${hhmm(posible)}.` });
     }
@@ -337,6 +363,119 @@ export function calcularRuta(jornada: Jornada, localizaciones: readonly Localiza
     if (tieneCoordenadas(loc)) anterior = loc;
   }
   return resultado;
+}
+
+// ---------------------------------------------------------------- Alertas logísticas de un vistazo
+/** Altura libre mínima para entrar con camiones (coincide con el filtro «Gálibo ≥ 4 m»). */
+export const GALIBO_CAMION_M = 4;
+
+export type TipoAlerta = "zbedep" | "galibo" | "potencia" | "permiso";
+
+export interface AlertaLogistica {
+  tipo: TipoAlerta;
+  /** alerta = hay que actuar; aviso = falta confirmar; ok = resuelto. */
+  nivel: "alerta" | "aviso" | "ok";
+  /** Texto breve para la insignia ("ZBEDEP", "Gálibo 3.2 m", "kW sin confirmar", "Permiso vencido"). */
+  corto: string;
+  texto: string;
+}
+
+const numeroCorto = (valor: number) => String(Math.round(valor * 100) / 100);
+
+/**
+ * Lo que condiciona la logística de una parada: ZBEDEP, gálibo, potencia y permiso. ZBEDEP sale de datos públicos; el resto
+ * (gálibo, kW, permiso) viene de `operativa`, que solo existe para el equipo de gestión: sin ella no se emite nada de eso.
+ */
+export function alertasLogisticas(loc: LocalizacionJornada | null): AlertaLogistica[] {
+  if (!loc) return [];
+  const alertas: AlertaLogistica[] = [];
+  const entorno = diagnosticoEntorno({ ...loc, distritoBarrio: loc.distrito, afeccionTrafico: null }, loc.parquePatrimonio);
+  if (entorno.zbedep || loc.esZbedepCentro) {
+    alertas.push({ tipo: "zbedep", nivel: "alerta", corto: "ZBEDEP", texto: `ZBEDEP ${entorno.zbedep ?? "Distrito Centro"}: gestionar el acceso de los vehículos.` });
+  }
+  const o = loc.operativa;
+  if (!o) return alertas;
+
+  if (o.galiboM === null) alertas.push({ tipo: "galibo", nivel: "aviso", corto: "Gálibo sin medir", texto: "Gálibo sin medir: confirmar el acceso de camiones." });
+  else if (o.galiboM < GALIBO_CAMION_M) alertas.push({ tipo: "galibo", nivel: "alerta", corto: `Gálibo ${numeroCorto(o.galiboM)} m`, texto: `Gálibo de ${numeroCorto(o.galiboM)} m: no entran camiones de ${GALIBO_CAMION_M} m.` });
+  else alertas.push({ tipo: "galibo", nivel: "ok", corto: `Gálibo ${numeroCorto(o.galiboM)} m`, texto: `Gálibo de ${numeroCorto(o.galiboM)} m: acceso de camiones posible.` });
+
+  if (o.potenciaKw === null) alertas.push({ tipo: "potencia", nivel: "aviso", corto: "kW sin confirmar", texto: "Potencia eléctrica sin confirmar." });
+  else alertas.push({ tipo: "potencia", nivel: "ok", corto: `${numeroCorto(o.potenciaKw)} kW`, texto: `Potencia disponible: ${numeroCorto(o.potenciaKw)} kW.` });
+
+  const tramite = evaluarTramite(o.tramite);
+  if (tramite.requiereAtencion) {
+    const critico = tramite.nivel === "vencido" || tramite.nivel === "urgente";
+    alertas.push({ tipo: "permiso", nivel: critico ? "alerta" : "aviso", corto: tramite.nivel === "vencido" ? "Permiso vencido" : tramite.nivel === "urgente" ? "Permiso urgente" : "Permiso pendiente", texto: tramite.texto });
+  } else if (loc.permisoEstado === "DENEGADO") {
+    alertas.push({ tipo: "permiso", nivel: "alerta", corto: "Permiso denegado", texto: "El permiso de rodaje está denegado." });
+  } else if (loc.permisoEstado === "APROBADO") {
+    alertas.push({ tipo: "permiso", nivel: "ok", corto: "Permiso aprobado", texto: "Permiso de rodaje aprobado." });
+  } else if (["PENDIENTE", "EN_TRAMITE", "CONDICIONADO"].includes(loc.permisoEstado)) {
+    alertas.push({ tipo: "permiso", nivel: "aviso", corto: loc.permisoEstado === "CONDICIONADO" ? "Permiso condicionado" : "Permiso pendiente", texto: loc.permisoEstado === "CONDICIONADO" ? "Permiso concedido con condiciones." : "Permiso de rodaje en gestión." });
+  } else {
+    alertas.push({ tipo: "permiso", nivel: "aviso", corto: "Permiso sin registrar", texto: "Todavía no hay permiso registrado." });
+  }
+  return alertas;
+}
+
+export interface ResumenAlertas {
+  /** Paradas con al menos una alerta (o aviso) de cada tipo. */
+  alertas: Record<TipoAlerta, number>;
+  avisos: Record<TipoAlerta, number>;
+  /** Paradas sin ninguna alerta ni aviso. */
+  limpias: number;
+  total: number;
+}
+
+const porTipo = (): Record<TipoAlerta, number> => ({ zbedep: 0, galibo: 0, potencia: 0, permiso: 0 });
+
+export function resumenAlertas(paradas: readonly Pick<ParadaCalculada, "loc">[]): ResumenAlertas {
+  const resumen: ResumenAlertas = { alertas: porTipo(), avisos: porTipo(), limpias: 0, total: paradas.length };
+  for (const { loc } of paradas) {
+    const lista = alertasLogisticas(loc);
+    for (const a of lista) {
+      if (a.nivel === "alerta") resumen.alertas[a.tipo] += 1;
+      else if (a.nivel === "aviso") resumen.avisos[a.tipo] += 1;
+    }
+    if (!lista.some((a) => a.nivel !== "ok")) resumen.limpias += 1;
+  }
+  return resumen;
+}
+
+export interface TramoRuta {
+  km: number;
+  minutos: number;
+}
+
+export interface ResumenRutaJornada {
+  /** Base → primera parada, y última parada → base (null si no hay base o falta alguna coordenada). */
+  salida: TramoRuta | null;
+  regreso: TramoRuta | null;
+  /** Kilómetros y minutos en coche de toda la jornada, incluidos los tramos con la base. */
+  km: number;
+  minutosCoche: number;
+  /** Minutos desde medianoche a los que hay que salir de la base y a los que se vuelve a ella. */
+  salidaBase: number | null;
+  regresoBase: number | null;
+}
+
+/** Totales de la jornada con la base de producción como origen y regreso (si hay base con coordenadas). */
+export function resumenRutaJornada(paradas: readonly ParadaCalculada[], base: LocalizacionJornada | null): ResumenRutaJornada {
+  const entreParadas = { km: paradas.reduce((suma, p) => suma + (p.traslado?.km ?? 0), 0), minutos: paradas.reduce((suma, p) => suma + (p.traslado?.minutos ?? 0), 0) };
+  const conCoordenadas = paradas.filter((p) => tieneCoordenadas(p.loc));
+  const primera = conCoordenadas[0];
+  const ultima = conCoordenadas[conCoordenadas.length - 1];
+  const salida = tieneCoordenadas(base) && primera?.loc && tieneCoordenadas(primera.loc) ? trasladoUrbano(base, primera.loc) : null;
+  const regreso = tieneCoordenadas(base) && ultima?.loc && tieneCoordenadas(ultima.loc) ? trasladoUrbano(ultima.loc, base) : null;
+  return {
+    salida,
+    regreso,
+    km: entreParadas.km + (salida?.km ?? 0) + (regreso?.km ?? 0),
+    minutosCoche: entreParadas.minutos + (salida?.minutos ?? 0) + (regreso?.minutos ?? 0),
+    salidaBase: salida && primera ? primera.llegada - salida.minutos : null,
+    regresoBase: regreso && ultima ? ultima.fin + regreso.minutos : null,
+  };
 }
 
 // ---------------------------------------------------------------- Google Maps
@@ -372,18 +511,25 @@ export const fechaLargaJornada = (fecha: string, locale = "es-ES") => {
 };
 
 /** Hoja de ruta en texto para WhatsApp o correo del equipo. */
-export function textoJornada(proyecto: string, jornada: Jornada, paradas: readonly ParadaCalculada[]): string {
+export function textoJornada(proyecto: string, jornada: Jornada, paradas: readonly ParadaCalculada[], opciones: { interno?: boolean } = {}): string {
+  const interno = opciones.interno ?? true;
   const lineas = [`HOJA DE RUTA · ${jornada.titulo}`, `${proyecto} · ${fechaLargaJornada(jornada.fecha)}`, ""];
   paradas.forEach((p, i) => {
     if (p.traslado) lineas.push(`   ↓ ${p.traslado.minutos} min · ${formatearKm(p.traslado.km)}`);
     lineas.push(`${i + 1}. ${hhmm(p.llegada)}–${hhmm(p.fin)} · ${p.loc?.nombre ?? "Localización no disponible"}`);
     if (p.loc) {
       lineas.push(`   ${p.loc.direccion}${p.loc.distrito ? ` (${p.loc.distrito})` : ""}`);
-      const contacto = [p.loc.contacto, p.loc.telefono].filter(Boolean).join(" · ");
+      const contacto = interno ? [p.loc.contacto, p.loc.telefono].filter(Boolean).join(" · ") : "";
       if (contacto) lineas.push(`   Contacto: ${contacto}`);
     }
+    if (interno) {
+      if (p.parada.convocatoria) lineas.push(`   Convocatoria: ${p.parada.convocatoria}`);
+      if (p.parada.cargaDescarga) lineas.push(`   Carga / descarga: ${p.parada.cargaDescarga}`);
+      if (p.parada.baseProd) lineas.push(`   Base de producción: ${p.parada.baseProd}`);
+      if (p.parada.acceso) lineas.push(`   Acceso y estacionamiento: ${p.parada.acceso}`);
+    }
     for (const aviso of p.avisos) lineas.push(`   ⚠ ${aviso.texto}`);
-    if (p.parada.nota.trim()) lineas.push(`   Nota: ${p.parada.nota.trim()}`);
+    if (interno && p.parada.nota.trim()) lineas.push(`   Nota: ${p.parada.nota.trim()}`);
   });
   if (paradas.length === 0) lineas.push("(Sin paradas)");
   const puntos = paradas.map((p) => p.loc).filter(tieneCoordenadas);

@@ -1740,6 +1740,10 @@ html[data-theme="dark"] .gestor-etiqueta[data-activa="true"] {
   color: #14362b;
   box-shadow: 0 2px 6px rgb(0 0 0 / 0.25);
 }
+.locamad-ruta-chip.locamad-ruta-base {
+  border-radius: 4px;
+  background: #7d5a30;
+}
 .locamad-ruta-chip {
   display: grid;
   width: 20px;
@@ -1916,6 +1920,8 @@ html[data-theme="dark"] .gestor-etiqueta[data-activa="true"] {
   html[data-theme="dark"] .mapa-radio[aria-pressed="true"] { border-color: #c27a2c; background: #c27a2c; color: #fff; }
   html[data-theme="dark"] .locamad-tramo span { border-color: #3a3631; background: rgb(22 22 20 / 0.96); color: #7fddb3; }
   html[data-theme="dark"] .locamad-ruta-chip { background: #26805D; }
+  html[data-theme="dark"] .locamad-ruta-linea { stroke: #7fddb3; stroke-opacity: 0.9; }
+  html[data-theme="dark"] .locamad-ruta-chip.locamad-ruta-base { background: #a9803f; }
   html[data-theme="dark"] .ficha-mapa { border-color: #262321; background: #161614; box-shadow: 0 22px 44px -16px rgb(0 0 0 / 0.85); }
   html[data-theme="dark"] .ficha-mapa-foto { background: #1e1e1c; }
   html[data-theme="dark"] .ficha-mapa-sin-foto,

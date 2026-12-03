@@ -35,8 +35,10 @@ import {
   DEPARTAMENTOS_SCOUTING,
   INTERRUPTORES_CAMPO,
   type GestionLocalizacion,
+  type NivelVerificacion,
   type TonoSemaforo,
 } from "@/lib/gestion-localizacion";
+import { PERMISO_FILTROS, cumpleCriterios, type CriteriosProduccion, type PermisoFiltro } from "@/lib/filtros-produccion";
 import { nombreRol, puedeGestionarLocalizaciones } from "@/lib/roles";
 import { IdiomaProvider, useIdioma } from "./IdiomaContexto";
 import { ToastProvider, useToast } from "./ToastContext";
@@ -186,7 +188,7 @@ import { useAsistenteIA } from "./useAsistenteIA";
 import { decodificarTexto, descargarArchivo, generarCsv, nombreDeArchivo } from "@/lib/csv";
 import { recortarAlmacen } from "@/lib/respaldo";
 import { tablaDeLocalizaciones } from "@/lib/tabla-localizaciones";
-import { quitarLocalizacionDePlan, documentoDePlan, fusionarPlanes, leerPlan, leerPlanes, mismoPlan, planDesdeHojaAntigua, planVacio, type LocalizacionJornada, type PlanProyecto } from "@/lib/jornada";
+import { quitarLocalizacionDePlan, documentoDePlan, fusionarPlanes, leerPlan, leerPlanes, mismoPlan, planDesdeHojaAntigua, planVacio, tieneCoordenadas, type LocalizacionJornada, type PlanProyecto } from "@/lib/jornada";
 import { ORIENTACIONES, orientacionEstimada, type Orientacion } from "@/lib/luz-solar";
 import GeneradorDocumentosRodaje, { type PestanaGenerador } from "./GeneradorDocumentosRodaje";
 import {
@@ -690,7 +692,13 @@ function ExploradorInterno({
   const [idsAñadidos, setIdsAñadidos] = useState<string[]>([]);
   const [soloZbedep, setSoloZbedep] = useState(false);
   const [soloBase, setSoloBase] = useState(false);
-  const [filtroPermiso, setFiltroPermiso] = useState<"" | "aprobado" | "pendiente">("");
+  // Hoja de jornada → Mapa Pro: ruta que el mapa debe mostrar y encuadrar.
+  const [rutaSolicitada, setRutaSolicitada] = useState<{ id: string; n: number } | null>(null);
+  const [filtroPermisos, setFiltroPermisos] = useState<PermisoFiltro[]>([]);
+  // Filtros de producción: gálibo mínimo (m), verificación y departamento que valida.
+  const [galiboMinimo, setGaliboMinimo] = useState("");
+  const [filtroVerificacion, setFiltroVerificacion] = useState<NivelVerificacion[]>([]);
+  const [filtroDepartamentos, setFiltroDepartamentos] = useState<string[]>([]);
   const [estadosLocales, setEstadosLocales] = useState<Record<string, string>>({});
   const [menuEstadoId, setMenuEstadoId] = useState<string | null>(null);
   // Pestaña visible de la ficha lateral (vuelve a "Técnica y Logística" al cambiar de localización).
@@ -737,7 +745,6 @@ function ExploradorInterno({
   const [incluirChecklist, setIncluirChecklist] = useState(true);
   const [notasJefatura, setNotasJefatura] = useState<Record<string, string>>({});
   const [logSinZbedep, setLogSinZbedep] = useState(false);
-  const [logGalibo4, setLogGalibo4] = useState(false);
   const [logConAgua, setLogConAgua] = useState(false);
   const [potenciaMinima, setPotenciaMinima] = useState("");
   const [localizacionActivaId, setLocalizacionActivaId] = useState<string | null>(null);
@@ -1944,6 +1951,20 @@ function ExploradorInterno({
     [gestionLocal],
   );
 
+  // Permiso, gálibo mínimo, verificación y departamento: una función pura (lib/filtros-produccion) decide si cumple.
+  const criteriosProduccion = useMemo<CriteriosProduccion>(() => {
+    const galibo = Number(galiboMinimo.replace(",", "."));
+    return {
+      permisos: filtroPermisos,
+      galiboMin: galiboMinimo.trim() !== "" && Number.isFinite(galibo) && galibo > 0 ? galibo : null,
+      potenciaMin: null,
+      base: false,
+      zbedep: null,
+      verificacion: filtroVerificacion,
+      departamentos: filtroDepartamentos,
+    };
+  }, [filtroDepartamentos, filtroPermisos, filtroVerificacion, galiboMinimo]);
+
   const filtradas = useMemo(
     () => localizacionesCatalogo.filter((localizacion) => {
       const texto = normalizar(
@@ -1957,12 +1978,13 @@ function ExploradorInterno({
           filtroProduccion.terminos.some((palabra) => texto.includes(normalizar(palabra)))) &&
         (!soloZbedep || localizacion.esZbedepCentro) &&
         (!soloBase || localizacion.espacioBaseProd) &&
-        (!filtroPermiso || ocultarInterno || (filtroPermiso === "aprobado"
-          ? gestionLocal[localizacion.id]?.permisoEstado === "APROBADO"
-          : ["PENDIENTE", "EN_TRAMITE"].includes(gestionLocal[localizacion.id]?.permisoEstado ?? ""))) &&
+        cumpleCriterios(
+          { gestion: gestionLocal[localizacion.id], galiboCamionesM: localizacion.galiboCamionesM },
+          criteriosProduccion,
+          { interno: !ocultarInterno },
+        ) &&
         (!filtroLuz || (filtroLuz === "tarde" ? ["O", "SO", "S"] : ["E", "SE", "NE"]).includes(orientacionDe(localizacion).id)) &&
         (!logSinZbedep || !localizacion.esZbedepCentro) &&
-        (!logGalibo4 || localizacion.galiboCamionesM == null || localizacion.galiboCamionesM >= 4) &&
         (!logConAgua || localizacion.tomaAgua) &&
         (proyectoActivoId === "todos" ||
           localizacion.asignaciones.some((asignacion) => asignacion.proyectoId === proyectoActivoId)) &&
@@ -1972,14 +1994,13 @@ function ExploradorInterno({
     [
       ambitoBusqueda,
       filtroLuz,
-      filtroPermiso,
+      criteriosProduccion,
       filtroProduccion,
       gestionLocal,
       ocultarInterno,
       localizacionesCatalogo,
       orientacionDe,
       logConAgua,
-      logGalibo4,
       logSinZbedep,
       minimoKw,
       proyectoActivoId,
@@ -2248,9 +2269,23 @@ function ExploradorInterno({
             { id: "seleccion", etiqueta: t("Selección"), ids: rutaMapa },
             ...planActual.jornadas
               .filter((jornada) => jornada.paradas.length >= 2)
-              .map((jornada) => ({ id: jornada.id, etiqueta: jornada.titulo?.trim() || `${t("Jornada")} ${jornada.fecha}`, ids: jornada.paradas.map((parada) => parada.id) })),
+              .map((jornada) => {
+                const porId = new Map(catalogoJornada.map((loc) => [loc.id, loc]));
+                const base = jornada.baseId ? porId.get(jornada.baseId) : undefined;
+                return {
+                  id: jornada.id,
+                  etiqueta: jornada.titulo?.trim() || `${t("Jornada")} ${jornada.fecha}`,
+                  ids: jornada.paradas.map((parada) => parada.id),
+                  // Coordenadas propias de la ruta: no dependen de los filtros del catálogo.
+                  puntos: jornada.paradas.flatMap((parada) => {
+                    const loc = porId.get(parada.id);
+                    return loc && tieneCoordenadas(loc) ? [{ id: loc.id, latitud: loc.latitud, longitud: loc.longitud }] : [];
+                  }),
+                  base: base && tieneCoordenadas(base) ? { nombre: base.nombre, latitud: base.latitud, longitud: base.longitud } : undefined,
+                };
+              }),
           ],
-    [ocultarInterno, planActual, rutaMapa, t],
+    [catalogoJornada, ocultarInterno, planActual, rutaMapa, t],
   );
 
   const elementosMapa = useMemo(() => {
@@ -2670,7 +2705,10 @@ function ExploradorInterno({
       setSoloZbedep(false);
       setLogSinZbedep(false);
       setSoloBase(false);
-      setFiltroPermiso("");
+      setFiltroPermisos([]);
+      setGaliboMinimo("");
+      setFiltroVerificacion([]);
+      setFiltroDepartamentos([]);
       setPotenciaMinima("");
       setLocalizacionActivaId(id);
       setNotificacion(aviso);
@@ -2731,6 +2769,14 @@ function ExploradorInterno({
 
   /** Presupuesto objetivo del proyecto activo (el mismo «previsto» del panel de Permisos y Presupuesto). */
   const fijarPresupuesto = (valor: number | null) => presupuestoRemoto.fijar(proyectoActivoId, valor);
+
+  // Muestra en el Mapa Pro la ruta de una jornada (con la base de producción si la tiene).
+  const verJornadaEnMapa = (jornadaId: string) => {
+    setRutaSolicitada((actual) => ({ id: jornadaId, n: (actual?.n ?? 0) + 1 }));
+    setLocalizacionActivaId(null);
+    setVistaMovil("mapa");
+    fijarVista("mapa");
+  };
 
   const elegirVista = (elegida: Parameters<typeof fijarVista>[0] | "lookbook") => {
     if (elegida !== "lookbook") return fijarVista(elegida);
@@ -2873,11 +2919,13 @@ function ExploradorInterno({
     setFiltroProduccionActivo(null);
     setSoloZbedep(false);
     setSoloBase(false);
-    setFiltroPermiso("");
+    setFiltroPermisos([]);
     setFiltroLuz("");
     setPotenciaMinima("");
     setLogSinZbedep(false);
-    setLogGalibo4(false);
+    setGaliboMinimo("");
+    setFiltroVerificacion([]);
+    setFiltroDepartamentos([]);
     setLogConAgua(false);
     setLocalizacionActivaId(null);
   };
@@ -2919,13 +2967,43 @@ function ExploradorInterno({
   }
   if (soloZbedep) chipsActivos.push({ id: "zbedep", etiqueta: t("ZBEDEP Centro"), quitar: () => { setSoloZbedep(false); setLocalizacionActivaId(null); } });
   if (filtroLuz) chipsActivos.push({ id: "luz", etiqueta: filtroLuz === "tarde" ? t("Luz de tarde (O/S)") : t("Luz de mañana (E)"), quitar: () => { setFiltroLuz(""); setLocalizacionActivaId(null); } });
-  if (filtroPermiso && !ocultarInterno)
-    chipsActivos.push({ id: "permiso", etiqueta: t(filtroPermiso === "aprobado" ? "Permiso aprobado" : "Permiso pendiente"), quitar: () => setFiltroPermiso("") });
+  if (!ocultarInterno)
+    for (const permiso of filtroPermisos) {
+      chipsActivos.push({ id: `permiso-${permiso}`, etiqueta: t(PERMISO_FILTROS.find((p) => p.id === permiso)?.etiqueta ?? permiso), quitar: () => setFiltroPermisos((actuales) => actuales.filter((p) => p !== permiso)) });
+    }
+  for (const nivel of filtroVerificacion) {
+    chipsActivos.push({ id: `verif-${nivel}`, etiqueta: `${t("Verificación")}: ${t(NIVELES_VERIFICACION.find((n) => n.id === nivel)?.corta ?? nivel)}`, quitar: () => setFiltroVerificacion((actuales) => actuales.filter((n) => n !== nivel)) });
+  }
+  for (const departamento of filtroDepartamentos) {
+    chipsActivos.push({ id: `depto-${departamento}`, etiqueta: `${t("Departamento")}: ${t(departamento)}`, quitar: () => setFiltroDepartamentos((actuales) => actuales.filter((d) => d !== departamento)) });
+  }
   if (soloBase) chipsActivos.push({ id: "base", etiqueta: t("Base prod."), quitar: () => { setSoloBase(false); setLocalizacionActivaId(null); } });
   if (logSinZbedep) chipsActivos.push({ id: "sinzbedep", etiqueta: t("Sin ZBEDEP Centro"), quitar: () => { setLogSinZbedep(false); setLocalizacionActivaId(null); } });
-  if (logGalibo4) chipsActivos.push({ id: "galibo", etiqueta: t("Gálibo ≥ 4 m (Camiones)"), quitar: () => { setLogGalibo4(false); setLocalizacionActivaId(null); } });
+  if (criteriosProduccion.galiboMin !== null) chipsActivos.push({ id: "galibo", etiqueta: galiboMinimo.trim() === "4" ? t("Gálibo ≥ 4 m (Camiones)") : `${t("Gálibo")} ≥ ${criteriosProduccion.galiboMin} m`, quitar: () => { setGaliboMinimo(""); setLocalizacionActivaId(null); } });
   if (logConAgua) chipsActivos.push({ id: "agua", etiqueta: t("Con toma de agua"), quitar: () => { setLogConAgua(false); setLocalizacionActivaId(null); } });
   if (potenciaMinima !== "") chipsActivos.push({ id: "potencia", etiqueta: `≥ ${potenciaMinima} kW`, quitar: () => { setPotenciaMinima(""); setLocalizacionActivaId(null); } });
+
+  // Ctrl K: lleva los filtros escritos (permiso:pendiente galibo:4 kw:30 base:si zbedep:si verif:visitado) a los filtros del catálogo.
+  const aplicarCriteriosPaleta = (criterios: CriteriosProduccion, texto: string) => {
+    if (criterios.permisos.length > 0 && !ocultarInterno) setFiltroPermisos(criterios.permisos);
+    if (criterios.galiboMin !== null) setGaliboMinimo(String(criterios.galiboMin));
+    if (criterios.potenciaMin !== null) setPotenciaMinima(String(criterios.potenciaMin));
+    if (criterios.base) setSoloBase(true);
+    if (criterios.zbedep === "con") {
+      setSoloZbedep(true);
+      setLogSinZbedep(false);
+    }
+    if (criterios.zbedep === "sin") {
+      setLogSinZbedep(true);
+      setSoloZbedep(false);
+    }
+    if (criterios.verificacion.length > 0) setFiltroVerificacion(criterios.verificacion);
+    if (criterios.departamentos.length > 0) setFiltroDepartamentos(criterios.departamentos);
+    setBusqueda(texto.trim());
+    setAmbitoBusqueda((ambito) => (ambito === "internet" ? "todo" : ambito));
+    setLocalizacionActivaId(null);
+    setLocalizacionEnfocadaId(null);
+  };
 
   const quitarTodosLosFiltros = () => {
     limpiarFiltros();
@@ -2943,7 +3021,7 @@ function ExploradorInterno({
         setSoloZbedep(false);
       },
     },
-    { id: "galibo", etiqueta: "Gálibo ≥ 4 m (Camiones)", activo: logGalibo4, alternar: () => setLogGalibo4((v) => !v) },
+    { id: "galibo", etiqueta: "Gálibo ≥ 4 m (Camiones)", activo: galiboMinimo.trim() === "4", alternar: () => setGaliboMinimo((v) => (v.trim() === "4" ? "" : "4")) },
     { id: "agua", etiqueta: "Con toma de agua", activo: logConAgua, alternar: () => setLogConAgua((v) => !v) },
   ];
 
@@ -3992,21 +4070,6 @@ function ExploradorInterno({
               >
                 <Building2 size={12} /> {t("Base prod.")}
               </button>
-              {!ocultarInterno &&
-                (["aprobado", "pendiente"] as const).map((id) => (
-                  <button
-                    aria-pressed={filtroPermiso === id}
-                    className={chipFiltro(filtroPermiso === id)}
-                    key={id}
-                    onClick={() => {
-                      setFiltroPermiso((actual) => (actual === id ? "" : id));
-                      setLocalizacionActivaId(null);
-                    }}
-                    type="button"
-                  >
-                    <FileText size={12} /> {t(id === "aprobado" ? "Permiso aprobado" : "Permiso pendiente")}
-                  </button>
-                ))}
               <button
                 aria-pressed={filtroLuz === "tarde"}
                 className={chipFiltro(filtroLuz === "tarde")}
@@ -4085,6 +4148,80 @@ function ExploradorInterno({
                     />
                     <span className="text-[10px] text-[#6B6962]">kW</span>
                   </label>
+                  <label className="flex h-8 w-[142px] items-center gap-1.5 rounded-full border border-[#D6D3D1]/70 bg-white px-3 text-[#6B6962] focus-within:border-[#14362B]" title={t("Las localizaciones sin gálibo medido se mantienen")}>
+                    <Route size={12} className="shrink-0 text-[#7D5A30]" />
+                    <span className="shrink-0 text-[11px]">{t("Gálibo")}</span>
+                    <input
+                      aria-label={t("Gálibo mínimo en metros")}
+                      className="w-full min-w-0 bg-transparent text-[11px] text-[#111111] outline-none placeholder:text-[#6B6962]"
+                      min="0"
+                      onChange={(event) => {
+                        setGaliboMinimo(event.target.value);
+                        setLocalizacionActivaId(null);
+                      }}
+                      placeholder="m"
+                      step="0.1"
+                      type="number"
+                      value={galiboMinimo}
+                    />
+                    <span className="text-[10px] text-[#6B6962]">m</span>
+                  </label>
+                </div>
+                {!ocultarInterno && (
+                  <>
+                    <p className="mb-1.5 mt-3 border-t border-[#D6D3D1]/50 pt-2.5 text-[9px] font-bold uppercase tracking-[0.16em] text-[#7D5A30]">{t("Permiso de rodaje")}</p>
+                    <div aria-label={t("Permiso de rodaje")} className="flex flex-wrap gap-1.5" data-filtro="permiso" role="group">
+                      {PERMISO_FILTROS.map((filtro) => (
+                        <button
+                          aria-pressed={filtroPermisos.includes(filtro.id)}
+                          className={chipFiltro(filtroPermisos.includes(filtro.id))}
+                          key={filtro.id}
+                          onClick={() => {
+                            setFiltroPermisos((actuales) => (actuales.includes(filtro.id) ? actuales.filter((p) => p !== filtro.id) : [...actuales, filtro.id]));
+                            setLocalizacionActivaId(null);
+                          }}
+                          title={t(filtro.ayuda)}
+                          type="button"
+                        >
+                          {t(filtro.etiqueta)}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                )}
+                <p className="mb-1.5 mt-3 border-t border-[#D6D3D1]/50 pt-2.5 text-[9px] font-bold uppercase tracking-[0.16em] text-[#7D5A30]">{t("Verificación por departamento")}</p>
+                <div aria-label={t("Grado de verificación técnica")} className="flex flex-wrap gap-1.5" data-filtro="verificacion" role="group">
+                  {NIVELES_VERIFICACION.map((nivel) => (
+                    <button
+                      aria-pressed={filtroVerificacion.includes(nivel.id)}
+                      className={chipFiltro(filtroVerificacion.includes(nivel.id))}
+                      key={nivel.id}
+                      onClick={() => {
+                        setFiltroVerificacion((actuales) => (actuales.includes(nivel.id) ? actuales.filter((n) => n !== nivel.id) : [...actuales, nivel.id]));
+                        setLocalizacionActivaId(null);
+                      }}
+                      title={t(nivel.etiqueta)}
+                      type="button"
+                    >
+                      {t(nivel.corta.split(" / ")[0].charAt(0) + nivel.corta.split(" / ")[0].slice(1).toLowerCase())}
+                    </button>
+                  ))}
+                </div>
+                <div aria-label={t("Departamentos")} className="mt-1.5 flex flex-wrap gap-1.5" data-filtro="departamento" role="group">
+                  {DEPARTAMENTOS_SCOUTING.map((departamento) => (
+                    <button
+                      aria-pressed={filtroDepartamentos.includes(departamento)}
+                      className={chipFiltro(filtroDepartamentos.includes(departamento))}
+                      key={departamento}
+                      onClick={() => {
+                        setFiltroDepartamentos((actuales) => (actuales.includes(departamento) ? actuales.filter((d) => d !== departamento) : [...actuales, departamento]));
+                        setLocalizacionActivaId(null);
+                      }}
+                      type="button"
+                    >
+                      {t(departamento)}
+                    </button>
+                  ))}
                 </div>
                 <p className="mb-1.5 mt-3 border-t border-[#D6D3D1]/50 pt-2.5 text-[9px] font-bold uppercase tracking-[0.16em] text-[#7D5A30]">
                   {t("Búsqueda por tipología de rodaje")}
@@ -4200,6 +4337,7 @@ function ExploradorInterno({
                 jornadaInicialId={jornadaFoco?.id ?? null}
                 key={`${proyectoActivoId}-${jornadaFoco?.clave ?? 0}`}
                 onAbrirFicha={seleccionarLocalizacion}
+                onVerEnMapa={ocultarInterno ? undefined : verJornadaEnMapa}
                 onCambiar={(plan) => setRutas((actuales) => ({ ...actuales, [proyectoActivoId]: plan }))}
                 onReintentar={syncJornadas.reintentar}
                 plan={planActual}
@@ -4348,10 +4486,12 @@ function ExploradorInterno({
                         setBusqueda("");
                         setSoloZbedep(false);
                         setLogSinZbedep(false);
-                        setLogGalibo4(false);
+                        setGaliboMinimo("");
+                        setFiltroVerificacion([]);
+                        setFiltroDepartamentos([]);
                         setLogConAgua(false);
                         setSoloBase(false);
-                        setFiltroPermiso("");
+                        setFiltroPermisos([]);
                         setPotenciaMinima("");
                         setProyectoActivoId("todos");
                         setFiltroProduccionActivo(null);
@@ -4853,6 +4993,7 @@ function ExploradorInterno({
               onEnviarAJornada={puedeEnviarAJornada ? (id) => abrirEnvioJornada([id]) : undefined}
               rutaIds={rutaMapa}
               rutasDisponibles={rutasDelMapa}
+              rutaSolicitada={rutaSolicitada}
               solarCone={conoSolar && (!localizacionActivaId || conoSolar.id === localizacionActivaId) ? conoSolar : null}
             />
           </div>
@@ -6101,7 +6242,19 @@ function ExploradorInterno({
             barrio: localizacion.distritoBarrio ?? null,
             municipio: localizacion.municipio ?? null,
             etiquetas: [...(gestionLocal[localizacion.id]?.departamentos ?? []), ...(localizacion.esZbedepCentro ? ["ZBEDEP"] : [])],
+            // El estado del permiso y el trámite son internos: quien solo consulta no los recibe en la paleta.
+            datos: {
+              esZbedepCentro: localizacion.esZbedepCentro,
+              espacioBaseProd: localizacion.espacioBaseProd,
+              galiboCamionesM: localizacion.galiboCamionesM,
+              potenciaElectricaKw: localizacion.potenciaElectricaKw,
+              gestion: ocultarInterno
+                ? { verificacion: gestionLocal[localizacion.id]?.verificacion, departamentos: gestionLocal[localizacion.id]?.departamentos }
+                : gestionLocal[localizacion.id],
+            },
           }))}
+          interno={!ocultarInterno}
+          onAplicarFiltros={aplicarCriteriosPaleta}
           etiquetaAcciones={t("Acciones")}
           etiquetaLocalizaciones={t("Localizaciones")}
           onCerrar={() => setPaletaAbierta(false)}

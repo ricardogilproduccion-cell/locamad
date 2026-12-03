@@ -455,3 +455,108 @@
     color: #e0c36a;
   }
 }
+
+/* Esquema de la ruta del día (SVG sin mapa de fondo). */
+.esquema-ruta {
+  margin: 0.75rem 0 0;
+  padding: 0.5rem 0.75rem 0.6rem;
+  border: 1px solid #e0dcd0;
+  background: #fbfaf6;
+}
+.esquema-ruta svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 14rem;
+}
+.esquema-ruta-linea {
+  stroke: #1b3b2b;
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+  opacity: 0.55;
+}
+.esquema-ruta-base {
+  fill: #7d5a30;
+  stroke: #fff;
+  stroke-width: 1.5;
+}
+.esquema-ruta-nodo {
+  fill: #1b3b2b;
+  stroke: #fff;
+  stroke-width: 2;
+}
+.esquema-ruta g[data-nivel="aviso"] .esquema-ruta-nodo {
+  fill: #7d5a30;
+}
+.esquema-ruta g[data-nivel="alerta"] .esquema-ruta-nodo {
+  fill: #9b2c2c;
+}
+.esquema-ruta-texto {
+  fill: #fff;
+  font: 700 11px Arial, sans-serif;
+  pointer-events: none;
+}
+.esquema-ruta figcaption {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.9rem;
+  margin-top: 0.35rem;
+  font: 500 11px/1.4 var(--font-geist-mono, ui-monospace, monospace);
+  color: #5d645b;
+}
+.esquema-ruta figcaption strong {
+  margin-left: auto;
+  color: #1b3b2b;
+}
+.esquema-ruta figcaption i {
+  display: inline-block;
+  width: 0.6rem;
+  height: 0.6rem;
+  margin-right: 0.2rem;
+  border-radius: 50%;
+  background: #1b3b2b;
+}
+.esquema-ruta figcaption i[data-nivel="aviso"] {
+  background: #7d5a30;
+}
+.esquema-ruta figcaption i[data-nivel="alerta"] {
+  background: #9b2c2c;
+}
+
+:root[data-theme="dark"] .esquema-ruta {
+  border-color: #3a3631;
+  background: #161614;
+}
+:root[data-theme="dark"] .esquema-ruta-linea {
+  stroke: #7fddb3;
+}
+:root[data-theme="dark"] .esquema-ruta-nodo,
+:root[data-theme="dark"] .esquema-ruta figcaption i[data-nivel="ok"] {
+  fill: #26805d;
+  background: #26805d;
+}
+:root[data-theme="dark"] .esquema-ruta-base {
+  fill: #a9803f;
+}
+:root[data-theme="dark"] .esquema-ruta g[data-nivel="aviso"] .esquema-ruta-nodo,
+:root[data-theme="dark"] .esquema-ruta figcaption i[data-nivel="aviso"] {
+  fill: #a9803f;
+  background: #a9803f;
+}
+:root[data-theme="dark"] .esquema-ruta g[data-nivel="alerta"] .esquema-ruta-nodo,
+:root[data-theme="dark"] .esquema-ruta figcaption i[data-nivel="alerta"] {
+  fill: #c0504d;
+  background: #c0504d;
+}
+:root[data-theme="dark"] .esquema-ruta figcaption {
+  color: #a8a398;
+}
+:root[data-theme="dark"] .esquema-ruta figcaption strong {
+  color: #7fddb3;
+}
+@media print {
+  .esquema-ruta {
+    display: none;
+  }
+}

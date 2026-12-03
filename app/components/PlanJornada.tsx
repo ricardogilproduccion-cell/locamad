@@ -2,9 +2,11 @@
 
 import { useState, type DragEvent, type FormEvent } from "react";
 import { createPortal } from "react-dom";
-import { ArrowDown, ArrowUp, Copy, CornerDownRight, GripVertical, Navigation, Plus, Printer, RotateCcw, Trash2, TriangleAlert, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Building2, Copy, CornerDownRight, GripVertical, Map as MapIcon, Navigation, Plus, Printer, RotateCcw, Trash2, TriangleAlert, X } from "lucide-react";
 import { formatearKm, urlGoogleMaps } from "@/lib/direccion";
 import {
+  MAX_ACCESO,
+  MAX_DATO_OPERATIVO,
   MAX_PARADAS,
   PUNTOS_POR_ENLACE,
   PUNTOS_POR_ENLACE_MOVIL,
@@ -19,6 +21,8 @@ import {
   nuevaJornada,
   ocasoEn,
   quitarParada,
+  resumenAlertas,
+  resumenRutaJornada,
   textoJornada,
   tieneCoordenadas,
   tramosRuta,
@@ -36,6 +40,7 @@ import { InsigniaPermiso } from "./PropiedadPermisos";
 import { InsigniaTramite } from "./PermisoRodaje";
 import { etiquetaOrganismo, evaluarTramite, leerTramite } from "@/lib/tramite-permiso";
 import { useToast } from "./ToastContext";
+import EsquemaRuta from "./EsquemaRuta";
 
 const MIME = "application/x-locamad-parada";
 
@@ -82,7 +87,21 @@ interface Resumen {
   inicio: number | null;
   fin: number | null;
   ocaso: number | null;
+  /** Base de producción de la jornada (solo equipo de gestión): nombre y horas de salida y regreso. */
+  baseNombre: string | null;
+  salidaBase: number | null;
+  regresoBase: number | null;
 }
+
+/** ¿Tiene la parada algún dato operativo de set? */
+const hayDatosDeSet = (parada: { convocatoria: string | null; cargaDescarga: string; baseProd: string; acceso: string }) =>
+  Boolean(parada.convocatoria || parada.cargaDescarga || parada.baseProd || parada.acceso);
+
+const CLASE_ALERTA = {
+  alerta: "bg-[#f1e3e0] text-[#9a4338]",
+  aviso: "bg-[#fbf0d2] text-[#8a6410]",
+  ok: "bg-[#e1f0e5] text-[#2c6b44]",
+} as const;
 
 /** Versión para imprimir / PDF (ver app/jornada.css). Para el equipo de gestión incluye contactos y permisos. */
 function HojaImpresa({ proyecto, jornada, paradas, resumen, enlaces, ocultarInterno }: { proyecto: string; jornada: Jornada; paradas: readonly ParadaCalculada[]; resumen: Resumen; enlaces: string[]; ocultarInterno: boolean }) {
@@ -112,6 +131,13 @@ function HojaImpresa({ proyecto, jornada, paradas, resumen, enlaces, ocultarInte
                 {resumen.minutosCoche > 0 ? ` · ${formatearKm(resumen.km)} y ${resumen.minutosCoche} min en coche` : ""}
                 {resumen.ocaso !== null ? ` · ocaso ${hhmm(resumen.ocaso)}` : ""}
               </p>
+              {!ocultarInterno && resumen.baseNombre && (
+                <p className="hr-datos">
+                  Base de producción: {resumen.baseNombre}
+                  {resumen.salidaBase !== null ? ` · salida ${hhmm(resumen.salidaBase)}` : ""}
+                  {resumen.regresoBase !== null ? ` · regreso ${hhmm(resumen.regresoBase)}` : ""}
+                </p>
+              )}
               {enlaces.map((enlace, i) => (
                 <p className="hr-enlace" key={enlace}>
                   <a href={enlace}>{enlaces.length > 1 ? `Abrir en Google Maps, tramo ${i + 1} de ${enlaces.length}` : "Abrir la ruta en Google Maps"} ↗</a>
@@ -157,6 +183,26 @@ function HojaImpresa({ proyecto, jornada, paradas, resumen, enlaces, ocultarInte
                             {p.loc.operativa && (
                               <p>
                                 <b>Operativa:</b> {textoOperativo(p.loc, jornada.fecha)}
+                              </p>
+                            )}
+                            {p.parada.convocatoria && (
+                              <p>
+                                <b>Convocatoria:</b> {p.parada.convocatoria}
+                              </p>
+                            )}
+                            {p.parada.cargaDescarga && (
+                              <p>
+                                <b>Carga / descarga:</b> {p.parada.cargaDescarga}
+                              </p>
+                            )}
+                            {p.parada.baseProd && (
+                              <p>
+                                <b>Base de producción:</b> {p.parada.baseProd}
+                              </p>
+                            )}
+                            {p.parada.acceso && (
+                              <p>
+                                <b>Acceso y estacionamiento:</b> {p.parada.acceso}
                               </p>
                             )}
                           </>
@@ -224,6 +270,7 @@ export default function PlanJornada({
   onCambiar,
   onReintentar,
   onAbrirFicha,
+  onVerEnMapa,
   jornadaInicialId = null,
 }: {
   /** Jornada que se abre primero (por ejemplo, la que acaba de recibir una localización). */
@@ -241,6 +288,8 @@ export default function PlanJornada({
   onCambiar: (plan: PlanProyecto) => void;
   onReintentar: () => void;
   onAbrirFicha: (id: string) => void;
+  /** Lleva la ruta de esta jornada al Mapa Pro. */
+  onVerEnMapa?: (jornadaId: string) => void;
 }) {
   const { avisar } = useToast();
   const [elegida, setElegida] = useState<string | null>(jornadaInicialId);
@@ -256,13 +305,21 @@ export default function PlanJornada({
   const puntos = paradas.map((p) => p.loc).filter(tieneCoordenadas);
   const tramos = tramosRuta(puntos, PUNTOS_POR_ENLACE).map(urlRutaGoogle);
   const tramosMovil = puntos.length > PUNTOS_POR_ENLACE_MOVIL ? tramosRuta(puntos, PUNTOS_POR_ENLACE_MOVIL).map(urlRutaGoogle) : [];
+  // La base de producción de la jornada es un dato interno: sin ella no hay tramos de salida ni de regreso.
+  const baseLoc = !ocultarInterno && jornada?.baseId ? (catalogo.find((l) => l.id === jornada.baseId) ?? null) : null;
+  const ruta = resumenRutaJornada(paradas, baseLoc);
+  const alertas = resumenAlertas(paradas);
   const resumen: Resumen = {
-    km: paradas.reduce((suma, p) => suma + (p.traslado?.km ?? 0), 0),
-    minutosCoche: paradas.reduce((suma, p) => suma + (p.traslado?.minutos ?? 0), 0),
+    km: ruta.km,
+    minutosCoche: ruta.minutosCoche,
     inicio: paradas[0]?.llegada ?? null,
     fin: paradas.length > 0 ? paradas[paradas.length - 1].fin : null,
     ocaso: jornada && puntos[0] ? ocasoEn(puntos[0].latitud, puntos[0].longitud, jornada.fecha) : null,
+    baseNombre: baseLoc?.nombre ?? null,
+    salidaBase: ruta.salidaBase,
+    regresoBase: ruta.regresoBase,
   };
+  const basesDisponibles = catalogo.filter((l) => l.operativa?.baseProd || l.id === jornada?.baseId).sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
 
   const enJornada = new Set(jornada?.paradas.map((p) => p.id));
   const disponibles = catalogo.filter((l) => idsProyecto.includes(l.id) && !enJornada.has(l.id)).sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
@@ -287,7 +344,7 @@ export default function PlanJornada({
   const copiar = async () => {
     if (!jornada) return;
     try {
-      await navigator.clipboard.writeText(textoJornada(proyecto, jornada, paradas));
+      await navigator.clipboard.writeText(textoJornada(proyecto, jornada, paradas, { interno: !ocultarInterno }));
       avisar("Hoja de ruta copiada: pégala en WhatsApp o en el correo al equipo.", "exito");
     } catch {
       avisar("No se pudo copiar. Revisa los permisos del portapapeles.", "error");
@@ -363,6 +420,25 @@ export default function PlanJornada({
               Salida
               <input className={campo} disabled={!editable} onChange={(event) => event.target.value && cambiar({ ...jornada, horaInicio: event.target.value })} type="time" value={jornada.horaInicio} />
             </label>
+            {!ocultarInterno && (editable || baseLoc) && (
+              <label className={`${etiquetaMono} flex min-w-[12rem] flex-col gap-1`} data-base-jornada>
+                Base de producción
+                <select
+                  aria-label="Base de producción de la jornada"
+                  className={campo}
+                  disabled={!editable}
+                  onChange={(event) => cambiar({ ...jornada, baseId: event.target.value || null })}
+                  value={jornada.baseId ?? ""}
+                >
+                  <option value="">{basesDisponibles.length === 0 ? "Sin bases en el catálogo" : "Sin base"}</option>
+                  {basesDisponibles.map((loc) => (
+                    <option key={loc.id} value={loc.id}>
+                      {loc.nombre}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             {editable && (
               <button aria-label="Eliminar jornada" className={`${botonIcono} size-9`} onClick={borrar} title="Eliminar jornada" type="button">
                 <Trash2 size={14} />
@@ -376,6 +452,37 @@ export default function PlanJornada({
             {resumen.minutosCoche > 0 ? ` · ${formatearKm(resumen.km)} · ${resumen.minutosCoche} min en coche` : ""}
             {resumen.ocaso !== null ? ` · ocaso ${hhmm(resumen.ocaso)}` : ""}
           </p>
+          {resumen.baseNombre && (
+            <p className={`${etiquetaMono} mt-1 flex flex-wrap items-center gap-x-2`} data-base-resumen>
+              <Building2 aria-hidden="true" size={12} /> {resumen.baseNombre}
+              {ruta.salida ? ` · salida ${hhmm(resumen.salidaBase ?? 0)} (${formatearKm(ruta.salida.km)} · ${ruta.salida.minutos} min)` : " · sin coordenadas para medir la salida"}
+              {ruta.regreso ? ` · regreso ${hhmm(resumen.regresoBase ?? 0)} (${formatearKm(ruta.regreso.km)} · ${ruta.regreso.minutos} min)` : ""}
+            </p>
+          )}
+
+          {/* Alertas logísticas del día de un vistazo */}
+          {paradas.length > 0 && (() => {
+            const chips: Array<{ id: string; nivel: keyof typeof CLASE_ALERTA; texto: string }> = [];
+            const en = (n: number) => `${n} ${n === 1 ? "parada" : "paradas"}`;
+            if (alertas.alertas.zbedep > 0) chips.push({ id: "zbedep", nivel: "alerta", texto: `ZBEDEP · ${en(alertas.alertas.zbedep)}` });
+            if (alertas.alertas.galibo > 0) chips.push({ id: "galibo", nivel: "alerta", texto: `Gálibo < 4 m · ${en(alertas.alertas.galibo)}` });
+            if (alertas.avisos.galibo > 0) chips.push({ id: "galibo-aviso", nivel: "aviso", texto: `Gálibo sin medir · ${en(alertas.avisos.galibo)}` });
+            if (alertas.avisos.potencia > 0) chips.push({ id: "potencia", nivel: "aviso", texto: `kW sin confirmar · ${en(alertas.avisos.potencia)}` });
+            if (alertas.alertas.permiso > 0) chips.push({ id: "permiso-alerta", nivel: "alerta", texto: `Permiso urgente o vencido · ${en(alertas.alertas.permiso)}` });
+            if (alertas.avisos.permiso > 0) chips.push({ id: "permiso-aviso", nivel: "aviso", texto: `Permiso pendiente · ${en(alertas.avisos.permiso)}` });
+            if (chips.length === 0) chips.push({ id: "limpio", nivel: "ok", texto: "Sin alertas logísticas" });
+            return (
+              <ul aria-label="Alertas logísticas de la jornada" className="mt-3 flex flex-wrap gap-1.5" data-resumen-alertas role="status">
+                {chips.map((chip) => (
+                  <li className={`flex h-6 items-center gap-1 rounded-sm px-2 font-mono text-[10px] font-semibold uppercase tracking-wider ${CLASE_ALERTA[chip.nivel]}`} data-nivel={chip.nivel} key={chip.id}>
+                    {chip.nivel !== "ok" && <TriangleAlert aria-hidden="true" size={11} />} {chip.texto}
+                  </li>
+                ))}
+              </ul>
+            );
+          })()}
+
+          <EsquemaRuta base={baseLoc} km={ruta.km} minutos={ruta.minutosCoche} paradas={paradas} />
 
           {!ocultarInterno && (() => {
             const niveles = paradas.flatMap((p) => {
@@ -431,6 +538,11 @@ export default function PlanJornada({
               ))
             ) : (
               <p className="text-xs text-[#6B6962]">Añade paradas con coordenadas para abrir la ruta en Google Maps.</p>
+            )}
+            {onVerEnMapa && (
+              <button className={botonSecundario} data-ver-en-mapa disabled={puntos.length < 2} onClick={() => onVerEnMapa(jornada.id)} title="Abre el Mapa Pro con la ruta de esta jornada" type="button">
+                <MapIcon size={13} /> Ver en el mapa
+              </button>
             )}
             <button className={botonSecundario} disabled={paradas.length === 0} onClick={() => window.print()} type="button">
               <Printer size={13} /> Imprimir / PDF Hoja de Ruta
@@ -615,6 +727,68 @@ export default function PlanJornada({
                               </a>
                             )}
                           </div>
+                        )}
+
+                        {!ocultarInterno && (editable || hayDatosDeSet(p.parada)) && (
+                          <details className="mt-3 rounded-md border border-[#D6D3D1]/70 bg-white" data-datos-set>
+                            <summary className="flex cursor-pointer items-center gap-2 px-3 py-2 font-mono text-[11px] uppercase tracking-wider text-[#111111]">
+                              Datos operativos de set
+                              <span className="ml-auto flex flex-wrap gap-1 normal-case tracking-normal text-[#4A4842]">
+                                {p.parada.convocatoria && <span>Convoc. {p.parada.convocatoria}</span>}
+                                {p.parada.cargaDescarga && <span>· Carga</span>}
+                                {p.parada.acceso && <span>· Acceso</span>}
+                              </span>
+                            </summary>
+                            <div className="grid gap-3 border-t border-[#D6D3D1]/50 p-3 sm:grid-cols-2">
+                              <label className={`${etiquetaMono} flex flex-col gap-1`}>
+                                Convocatoria (hora prevista)
+                                <input
+                                  aria-label={`Hora de convocatoria en ${nombre}`}
+                                  className={campo}
+                                  disabled={!editable}
+                                  onChange={(event) => cambiar(cambiarParada(jornada, p.parada.id, { convocatoria: event.target.value || null }))}
+                                  type="time"
+                                  value={p.parada.convocatoria ?? ""}
+                                />
+                              </label>
+                              <label className={`${etiquetaMono} flex flex-col gap-1`}>
+                                Punto de carga / descarga
+                                <input
+                                  aria-label={`Punto de carga y descarga de ${nombre}`}
+                                  className={campo}
+                                  disabled={!editable}
+                                  maxLength={MAX_DATO_OPERATIVO}
+                                  onChange={(event) => cambiar(cambiarParada(jornada, p.parada.id, { cargaDescarga: event.target.value }))}
+                                  placeholder="Puerta de servicio, calle lateral…"
+                                  value={p.parada.cargaDescarga}
+                                />
+                              </label>
+                              <label className={`${etiquetaMono} flex flex-col gap-1 sm:col-span-2`}>
+                                Base de producción en este set
+                                <input
+                                  aria-label={`Base de producción en ${nombre}`}
+                                  className={campo}
+                                  disabled={!editable}
+                                  maxLength={MAX_DATO_OPERATIVO}
+                                  onChange={(event) => cambiar(cambiarParada(jornada, p.parada.id, { baseProd: event.target.value }))}
+                                  placeholder="Dónde se monta la base, comedor y camerinos"
+                                  value={p.parada.baseProd}
+                                />
+                              </label>
+                              <label className={`${etiquetaMono} flex flex-col gap-1 sm:col-span-2`}>
+                                Acceso y estacionamiento de vehículos técnicos
+                                <textarea
+                                  aria-label={`Acceso y estacionamiento de vehículos técnicos en ${nombre}`}
+                                  className="min-h-16 rounded-md border border-[#D6D3D1]/70 bg-white px-2.5 py-2 text-sm font-normal normal-case tracking-normal text-[#111111] outline-none focus:border-[#14362B] disabled:opacity-60"
+                                  disabled={!editable}
+                                  maxLength={MAX_ACCESO}
+                                  onChange={(event) => cambiar(cambiarParada(jornada, p.parada.id, { acceso: event.target.value }))}
+                                  placeholder="Altura de acceso, giro de camiones, dónde aparcar, llaves y a quién avisar…"
+                                  value={p.parada.acceso}
+                                />
+                              </label>
+                            </div>
+                          </details>
                         )}
 
                         {editable ? (

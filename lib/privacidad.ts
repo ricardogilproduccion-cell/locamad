@@ -142,12 +142,16 @@ export function localizacionDeConsulta<T extends LocalizacionCompleta>(localizac
   };
 }
 
-/** Jornadas sin las notas operativas de cada parada. */
+/**
+ * Jornadas para quien solo consulta: sin las notas operativas ni los datos operativos de set (convocatoria, carga y descarga,
+ * base de producción, acceso y estacionamiento) ni la base de la jornada. Lo interno no sale del servidor.
+ */
 export const planDeConsulta = (plan: PlanProyecto): PlanProyecto => ({
   ...plan,
   jornadas: plan.jornadas.map((jornada) => ({
     ...jornada,
     titulo: depurarTexto(jornada.titulo),
-    paradas: jornada.paradas.map((parada) => ({ ...parada, nota: "" })),
+    baseId: null,
+    paradas: jornada.paradas.map((parada) => ({ ...parada, nota: "", convocatoria: null, cargaDescarga: "", baseProd: "", acceso: "" })),
   })),
 });

@@ -42,6 +42,9 @@ export const PERMISO_ESTADOS: ReadonlyArray<readonly [PermisoEstado, string]> = 
   ["DENEGADO", "Denegado"],
 ];
 
+/** Etiqueta del estado del permiso, o null si no es un estado válido. */
+export const etiquetaPermisoCorta = (valor: unknown): string | null => PERMISO_ESTADOS.find(([id]) => id === valor)?.[1] ?? null;
+
 export const TARIFA_UNIDADES: ReadonlyArray<readonly [TarifaUnidad, string]> = [
   ["jornada", "Por jornada"],
   ["hora", "Por hora"],

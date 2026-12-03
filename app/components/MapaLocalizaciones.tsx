@@ -66,6 +66,10 @@ export interface RutaMapa {
   id: string;
   etiqueta: string;
   ids: string[];
+  /** Puntos de la ruta con sus coordenadas (jornadas): así no dependen de los filtros del catálogo. */
+  puntos?: ReadonlyArray<{ id: string; latitud: number; longitud: number }>;
+  /** Base de producción: origen y regreso de la ruta (solo equipo de gestión). */
+  base?: { nombre: string; latitud: number; longitud: number };
 }
 
 const CENTRO_MADRID: L.LatLngTuple = [40.4168, -3.7038];
@@ -143,6 +147,7 @@ export default function MapaLocalizaciones({
   onPinSelect,
   rutaIds = [],
   rutasDisponibles,
+  rutaSolicitada = null,
   solarCone = null,
   soloCapas,
   herramientasPro = false,
@@ -159,6 +164,8 @@ export default function MapaLocalizaciones({
   rutaIds?: string[];
   /** Rutas entre las que elegir (selección, jornadas del proyecto…); sin ellas se usa `rutaIds`. */
   rutasDisponibles?: readonly RutaMapa[];
+  /** Pide mostrar una ruta concreta (y encuadrarla). `n` cambia en cada petición. */
+  rutaSolicitada?: { id: string; n: number } | null;
   /** Cono de luz solar sobre la localización indicada (azimut desde el Norte y elevación en grados). */
   solarCone?: { id: string; azimut: number; elevacion: number; hora: string } | null;
   items: ItemMapaBruto[];
@@ -224,12 +231,44 @@ export default function MapaLocalizaciones({
   const [rutaElegida, setRutaElegida] = useState('seleccion');
   const rutaActual = opcionesRuta.find((opcion) => opcion.id === rutaElegida) ?? opcionesRuta[0];
   const resumenRuta = useMemo(() => {
-    const puntos = (rutaActual?.ids ?? []).flatMap((id) => {
-      const item = items.find((candidato) => candidato.id === id);
-      return item ? [{ id, latitud: item.latitud, longitud: item.longitud }] : [];
-    });
-    return { puntos, ...tramosDeRuta(puntos) };
+    const puntos =
+      rutaActual?.puntos ??
+      (rutaActual?.ids ?? []).flatMap((id) => {
+        const item = items.find((candidato) => candidato.id === id);
+        return item ? [{ id, latitud: item.latitud, longitud: item.longitud }] : [];
+      });
+    const base = rutaActual?.base && puntos.length >= 2 ? rutaActual.base : null;
+    // Con base: sale de ella, recorre las paradas y vuelve.
+    const camino = base ? [{ id: '__base', ...base }, ...puntos, { id: '__base-regreso', ...base }] : puntos;
+    return { puntos, base, camino, ...tramosDeRuta(camino) };
   }, [rutaActual, items]);
+
+  // Petición desde la hoja de jornada: se muestra esa ruta, con la capa activa, y el mapa la encuadra.
+  const [solicitudAtendida, setSolicitudAtendida] = useState(0);
+  if (rutaSolicitada && rutaSolicitada.n !== solicitudAtendida) {
+    setSolicitudAtendida(rutaSolicitada.n);
+    setRutaElegida(rutaSolicitada.id);
+    setCapasActivas((actuales) => ({ ...actuales, ruta: true }));
+  }
+  const resumenRutaRef = useRef(resumenRuta);
+  useEffect(() => {
+    resumenRutaRef.current = resumenRuta;
+  });
+  useEffect(() => {
+    const mapa = mapInstanceRef.current;
+    const camino = resumenRutaRef.current.camino;
+    if (!solicitudAtendida || !mapa || camino.length < 2) return;
+    // Al llegar desde la hoja de jornada el mapa acaba de mostrarse: se recalcula su tamaño antes de encuadrar y se deja
+    // margen para la cabecera, el dock de vistas y el panel de capas, de modo que ninguna parada (ni la base) quede tapada.
+    const limites = L.latLngBounds(camino.map((punto) => [punto.latitud, punto.longitud] as L.LatLngTuple));
+    const encuadrar = () => {
+      mapa.invalidateSize();
+      mapa.fitBounds(limites, { paddingTopLeft: [70, 90], paddingBottomRight: [70, 110], maxZoom: 15, animate: false });
+    };
+    encuadrar();
+    const temporizador = window.setTimeout(encuadrar, 450);
+    return () => window.clearTimeout(temporizador);
+  }, [solicitudAtendida]);
 
   useEffect(() => {
     if (!mapContainerRef.current || mapInstanceRef.current) return;
@@ -370,11 +409,11 @@ export default function MapaLocalizaciones({
     const capa = capasRef.current.ruta;
     if (!capa) return;
     capa.clearLayers();
-    const { puntos, tramos } = resumenRuta;
+    const { puntos, tramos, camino, base } = resumenRuta;
     if (puntos.length < 2) return;
     L.polyline(
-      puntos.map((punto) => [punto.latitud, punto.longitud] as L.LatLngTuple),
-      { color: COLOR_RUTA, weight: 3, opacity: 0.85, dashArray: '9 8', interactive: false },
+      camino.map((punto) => [punto.latitud, punto.longitud] as L.LatLngTuple),
+      { color: COLOR_RUTA, weight: 3, opacity: 0.85, dashArray: '9 8', interactive: false, className: 'locamad-ruta-linea' },
     ).addTo(capa);
     puntos.forEach((punto, indice) => {
       L.marker([punto.latitud, punto.longitud], {
@@ -389,6 +428,19 @@ export default function MapaLocalizaciones({
         }),
       }).addTo(capa);
     });
+    if (base) {
+      L.marker([base.latitud, base.longitud], {
+        interactive: false,
+        keyboard: false,
+        zIndexOffset: 1100,
+        icon: L.divIcon({
+          className: 'locamad-ruta-numero',
+          html: `<span class="locamad-ruta-chip locamad-ruta-base" title="Base de producción">B</span>`,
+          iconSize: [20, 20],
+          iconAnchor: [-2, 44],
+        }),
+      }).addTo(capa);
+    }
     if (herramientasPro) {
       tramos.forEach((tramo) => {
         L.marker(tramo.medio, {

@@ -4,8 +4,7 @@ import { Building2, Check, CircleAlert, Minus, ShieldAlert, Truck, X, Zap } from
 import { diagnosticoEntorno } from "@/lib/entorno-rodaje";
 import { calcularPlazo, CLASE_ESTADO_PLAZO, DIAS_PLAZO, ETIQUETA_ESTADO_PLAZO } from "@/lib/plazos-tramitacion";
 import { ETIQUETA_NIVEL, evaluarPreparacion, type ResultadoPreparacion } from "@/lib/preparacion";
-import { evaluarTramite } from "@/lib/tramite-permiso";
-import type { LocalizacionJornada } from "@/lib/jornada";
+import { alertasLogisticas, type LocalizacionJornada } from "@/lib/jornada";
 import { useIdioma } from "./IdiomaContexto";
 
 const fechaCorta = (fecha: string) => fecha.split("-").reverse().join("/");
@@ -61,34 +60,36 @@ export function IndicadorPreparacion({ resultado }: { resultado: ResultadoPrepar
   );
 }
 
-/** Base de producción, potencia, gálibo, zona y plazo del permiso, de un vistazo. Solo con datos operativos. */
+const ICONO_ALERTA = { zbedep: ShieldAlert, galibo: Truck, potencia: Zap, permiso: CircleAlert } as const;
+const ESTADO_ALERTA = { ok: "ok", aviso: "falta", alerta: "alerta" } as const;
+
+/**
+ * Base de producción, ZBEDEP, gálibo, kW y permiso de un vistazo, con su nivel (alerta / por confirmar / resuelto), más el
+ * plazo del permiso. Los datos de gálibo, kW y permiso solo existen con datos operativos (equipo de gestión).
+ */
 export function DatosOperativos({ loc, fechaJornada }: { loc: LocalizacionJornada; fechaJornada?: string | null }) {
   const { t } = useIdioma();
   const o = loc.operativa;
   if (!o) return null;
   const entorno = Number.isFinite(loc.latitud) ? diagnosticoEntorno({ ...loc, distritoBarrio: loc.distrito, afeccionTrafico: null }, loc.parquePatrimonio) : null;
-  const zona = entorno?.zbedep ? `ZBEDEP ${entorno.zbedep}` : (entorno?.parque ?? (entorno?.interiorM30 ? t("Zona SER") : null));
-  const tramite = evaluarTramite(o.tramite);
+  const otraZona = entorno?.zbedep ? null : (entorno?.parque ?? (entorno?.interiorM30 ? t("Zona SER") : null));
   const plazo = DIAS_PLAZO[o.motivoPermiso] > 0 && loc.permisoEstado !== "APROBADO" ? calcularPlazo(o.motivoPermiso, fechaJornada) : null;
   return (
     <ul aria-label={t("Datos operativos")} className="op-datos">
       <li data-estado={o.baseProd ? "ok" : "falta"}>
         <Building2 aria-hidden="true" size={12} /> {o.baseProd ? t("Base prod.") : t("Sin base")}
       </li>
-      <li data-estado={o.potenciaKw !== null ? "ok" : "falta"}>
-        <Zap aria-hidden="true" size={12} /> {o.potenciaKw !== null ? `${o.potenciaKw} kW` : t("kW sin confirmar")}
-      </li>
-      <li data-estado={o.galiboM !== null ? "ok" : "falta"}>
-        <Truck aria-hidden="true" size={12} /> {o.galiboM !== null ? `${t("Gálibo")} ${o.galiboM} m` : t("Gálibo sin medir")}
-      </li>
-      {zona && (
+      {alertasLogisticas(loc).map((alerta) => {
+        const Icono = ICONO_ALERTA[alerta.tipo];
+        return (
+          <li className={alerta.tipo === "permiso" ? "op-plazo" : undefined} data-alerta={alerta.tipo} data-estado={ESTADO_ALERTA[alerta.nivel]} key={alerta.tipo} title={t(alerta.texto)}>
+            <Icono aria-hidden="true" size={12} /> {alerta.tipo === "zbedep" ? alerta.corto : t(alerta.corto)}
+          </li>
+        );
+      })}
+      {otraZona && (
         <li data-estado="alerta">
-          <ShieldAlert aria-hidden="true" size={12} /> {zona}
-        </li>
-      )}
-      {tramite.requiereAtencion && (
-        <li className="op-plazo" data-estado="alerta" data-tramite={tramite.nivel}>
-          <CircleAlert aria-hidden="true" size={12} /> {t(tramite.texto)}
+          <ShieldAlert aria-hidden="true" size={12} /> {otraZona}
         </li>
       )}
       {plazo && plazo.estado !== "noAplica" && (

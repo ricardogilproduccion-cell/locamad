@@ -42,6 +42,7 @@ interface MapaLocalizacionesClienteProps {
   onPinSelect: (id: string) => void;
   rutaIds?: string[];
   rutasDisponibles?: readonly RutaMapa[];
+  rutaSolicitada?: { id: string; n: number } | null;
   herramientasPro?: boolean;
   onEnviarAJornada?: (id: string) => void;
   soloCapas?: readonly IdCapa[];
@@ -68,6 +69,7 @@ export default function MapaLocalizacionesCliente({
   onPinSelect,
   rutaIds,
   rutasDisponibles,
+  rutaSolicitada,
   herramientasPro,
   onEnviarAJornada,
   solarCone,
@@ -86,6 +88,7 @@ export default function MapaLocalizacionesCliente({
       onPinSelect={onPinSelect}
       rutaIds={rutaIds}
       rutasDisponibles={rutasDisponibles}
+      rutaSolicitada={rutaSolicitada}
       herramientasPro={herramientasPro}
       onEnviarAJornada={onEnviarAJornada}
       solarCone={solarCone}
