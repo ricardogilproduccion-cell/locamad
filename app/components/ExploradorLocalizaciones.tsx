@@ -81,6 +81,11 @@ import PanelControlProyecto, { FechaPrevistaRodaje } from "./PanelControlProyect
 import { CLASE_ESTADO_PLAZO, ETIQUETA_ESTADO_PLAZO, calcularPlazo, fechaMadridIso, motivoPlazo } from "@/lib/plazos-tramitacion";
 import { calcularFila, resumenCompromiso, type EntradaPresupuesto } from "@/lib/presupuesto-proyecto";
 import PermisoRodaje, { InsigniaTramite } from "./PermisoRodaje";
+import HistorialFicha from "./HistorialFicha";
+import { desgloseCoste } from "@/lib/costes-localizacion";
+import { tiempoTranscurrido } from "@/lib/cache-campo";
+import { useCampo } from "./useCampo";
+import { cambiosConHistorial, entradaDeEstado, entradaDeJornada, entradasDeGaleria, fusionarHistorial, gestionConEntradas, type NuevaEntrada } from "@/lib/historial-ficha";
 import { descargarBytes, generarPackProduccion } from "./packProduccion";
 import CostesLocalizacion from "./CostesLocalizacion";
 import { leerPlanta } from "@/lib/set-plotter";
@@ -114,6 +119,7 @@ import {
   Globe,
   LoaderCircle,
   PackageOpen,
+  CloudDownload,
   FileText,
   Megaphone,
   CloudUpload,
@@ -948,7 +954,10 @@ function ExploradorInterno({
           setAsignacionesLocales((actuales) => (actuales[id] ? actuales : { ...actuales, [id]: [fila.project_id as string] }));
         }
       }
-      setGestionLocal((actuales) => ({ ...actuales, [id]: { ...actuales[id], ...gestion } }));
+      setGestionLocal((actuales) => ({
+        ...actuales,
+        [id]: { ...actuales[id], ...gestion, ...(actuales[id]?.historial || gestion.historial ? { historial: fusionarHistorial(actuales[id]?.historial, gestion.historial) } : {}) },
+      }));
       setEstadosLocales((actuales) => ({ ...actuales, [id]: estado }));
       setNotasJefatura((actuales) => ({ ...actuales, [id]: notas }));
     }
@@ -1095,8 +1104,17 @@ function ExploradorInterno({
     });
   }, [almacenCargado, localizacionesCatalogo]);
 
-  const actualizarGestion = (id: string, cambios: Partial<GestionLocalizacion>) =>
-    setGestionLocal((actual) => ({ ...actual, [id]: { ...actual[id], ...cambios } }));
+  // Historial de actividad de la ficha (interno): solo lo escribe quien gestiona; el sello se toma aquí, fuera de las funciones de estado.
+  const contextoHistorial = () => ({ ahora: new Date(), autor: usuario?.nombre });
+  const anotarHistorial = (id: string, entradas: readonly NuevaEntrada[]) => {
+    if (!puedeGestionarReal || entradas.length === 0) return;
+    const contexto = contextoHistorial();
+    setGestionLocal((actual) => ({ ...actual, [id]: gestionConEntradas(actual[id], entradas, contexto) }));
+  };
+  const actualizarGestion = (id: string, cambios: Partial<GestionLocalizacion>) => {
+    const contexto = contextoHistorial();
+    setGestionLocal((actual) => ({ ...actual, [id]: { ...actual[id], ...(puedeGestionarReal ? cambiosConHistorial(actual[id], cambios, contexto) : cambios) } }));
+  };
 
   // La nota se guarda en el estado local y, con Supabase conectado, viaja en el campo notes de la fila.
   const guardarNotaScouting = (id: string, texto: string, manual: boolean) => {
@@ -2004,12 +2022,43 @@ function ExploradorInterno({
     [localizacionesCatalogo, proyectoActivoId],
   );
   const planActual = rutas[proyectoActivoId] ?? planVacio();
+  // Caché de campo: fotos del proyecto activo guardadas en el dispositivo para seguir si se corta la red (solo equipo de gestión).
+  const fotosPorFichaCampo = useMemo(
+    () =>
+      proyectoActivoId === "todos"
+        ? []
+        : localizacionesCatalogo
+            .filter((localizacion) => localizacion.asignaciones.some((asignacion) => asignacion.proyectoId === proyectoActivoId) && (estadosLocales[localizacion.id] ?? localizacion.estado) !== "DESCARTADA")
+            .map((localizacion) => localizacion.fotos.filter((foto) => !esPlaceholder(foto))),
+    [estadosLocales, localizacionesCatalogo, proyectoActivoId],
+  );
+  const campo = useCampo({
+    activo: almacenCargado && puedeGestionarReal && !vistaCliente && !cerrandoSesion,
+    alTerminar: setNotificacion,
+    enLinea,
+    fotosPorFicha: fotosPorFichaCampo,
+    jornadas: planActual.jornadas.length,
+    proyectoId: proyectoActivoId,
+  });
+  const describirCampo = (g: NonNullable<typeof campo.algoGuardado>) => {
+    const { n, unidad } = tiempoTranscurrido(new Date(), g.guardadoEn);
+    const hace = unidad === "ahora" ? t("hace un momento") : `${t("hace")} ${n} ${unidad === "min" ? "min" : unidad === "h" ? "h" : t(n === 1 ? "día" : "días")}`;
+    return `${t("Guardado")} ${hace} · ${g.fichas} ${t("fichas")} · ${g.fotos}/${g.fotosTotal} ${t("fotos")} · ${g.jornadas} ${t(g.jornadas === 1 ? "jornada" : "jornadas")}`;
+  };
+  const textoCampo = campo.guardado
+    ? describirCampo(campo.guardado)
+    : t(proyectoActivoId === "todos" ? "Elige un proyecto para guardarlo para trabajo sin conexión." : "Aún no guardado en este dispositivo.");
   // Enviar a jornada: producción y administración; nunca en la vista de cliente ni para invitados.
   const puedeEnviarAJornada = puedeGestionar && !ocultarInterno && !vistaCliente;
   const abrirEnvioJornada = (ids: string[]) => {
     if (puedeEnviarAJornada && ids.length > 0) setEnvioJornada(ids);
   };
   const confirmarEnvioJornada = (resultado: ResultadoEnvio) => {
+    const jornadaEnviada = resultado.plan.jornadas.find((jornada) => jornada.id === resultado.jornadaId);
+    const yaEnJornada = new Set(planActual.jornadas.find((jornada) => jornada.id === resultado.jornadaId)?.paradas.map((parada) => parada.id));
+    for (const id of envioJornada ?? []) {
+      if (!yaEnJornada.has(id) && jornadaEnviada?.paradas.some((parada) => parada.id === id)) anotarHistorial(id, [entradaDeJornada(resultado.titulo, jornadaEnviada.fecha)]);
+    }
     setRutas((actuales) => ({ ...actuales, [proyectoActivoId]: resultado.plan }));
     setEnvioJornada(null);
     setNotificacion(
@@ -2540,8 +2589,16 @@ function ExploradorInterno({
       if (localizacionEditando) {
         const id = localizacionEditando.id;
         const esLocal = id.startsWith("local-");
+        const contexto = contextoHistorial();
+        const entradasFicha: NuevaEntrada[] = [
+          ...(estado !== estadoActual(localizacionEditando) ? [entradaDeEstado(estadoActual(localizacionEditando), estado, (valor) => estadoLabel[valor] ?? valor)] : []),
+          ...entradasDeGaleria(localizacionEditando.fotos.filter((foto) => !esPlaceholder(foto)), datos.fotos.filter((foto) => !esPlaceholder(foto))),
+        ];
         setEdicionesLocales((actuales) => ({ ...actuales, [id]: datos }));
-        setGestionLocal((actuales) => ({ ...actuales, [id]: { ...actuales[id], ...gestion } }));
+        setGestionLocal((actuales) => {
+          const siguiente = { ...actuales[id], ...cambiosConHistorial(actuales[id], gestion, contexto) };
+          return { ...actuales, [id]: gestionConEntradas(siguiente, entradasFicha, contexto) };
+        });
         setEstadosLocales((actuales) => ({ ...actuales, [id]: estado }));
         setNotasJefatura((actuales) => ({ ...actuales, [id]: notas }));
         let aviso = "Ficha guardada.";
@@ -2696,6 +2753,7 @@ function ExploradorInterno({
     setMenuEstadoId(null);
     if (nuevoEstado === anterior) return;
     setEstadosLocales((actuales) => ({ ...actuales, [localizacion.id]: nuevoEstado }));
+    anotarHistorial(localizacion.id, [entradaDeEstado(anterior, nuevoEstado, (estado) => estadoLabel[estado] ?? estado)]);
     // Las localizaciones que solo existen en este navegador o en Supabase (altas sin conexión o de otro
     // dispositivo) no están en la base de datos principal: su estado se guarda en local y se sincroniza.
     const soloLocalOSupabase =
@@ -2733,12 +2791,17 @@ function ExploradorInterno({
 
   const datosComparador = (localizacion: Localizacion) => {
     const sinUbicar = estaSinUbicar(gestionLocal[localizacion.id]);
+    // Coste y fianza son internos: quien solo consulta (o la vista de cliente) no los recibe.
+    const filaCoste = ocultarInterno ? null : calcularFila(entradaPresupuesto(localizacion), gestionLocal[localizacion.id]);
     const punto = sinUbicar ? null : (referencias[proyectoActivoId] ?? referencias.todos ?? baseMasCercana(localizacion, localizacionesUbicadas));
     return {
       orientacion: orientacionDe(localizacion),
       distancia: punto ? { ...trasladoUrbano(punto, localizacion), origen: punto.nombre } : null,
       kmBaseCercana: basesCercanas.get(localizacion.id)?.km ?? null,
       diasTramite: calcularTramitacionMunicipal(localizacion).antelacionDias,
+      coste: filaCoste
+        ? desgloseCoste({ tarifaRodaje: filaCoste.tarifaRodaje, tarifaMontaje: filaCoste.tarifaMontaje, jornadasRodaje: filaCoste.jornadasRodaje, jornadasMontaje: filaCoste.jornadasMontaje, costes: gestionLocal[localizacion.id]?.costes })
+        : null,
       notasProduccion: [
         ...new Set(
           [
@@ -3004,6 +3067,7 @@ function ExploradorInterno({
   const etiquetasDeFicha = (id: string): EtiquetasFoto => (ocultarInterno ? etiquetasPublicas(gestionLocal[id]?.etiquetasFoto) : leerEtiquetas(gestionLocal[id]?.etiquetasFoto));
   const leyendasDe = (id: string): PiesFoto => leyendasFotos(fotosRealesDe(id), piesDe(id), etiquetasDeFicha(id));
   const fijarFotosLocalizacion = (id: string, fotos: string[]) => {
+    anotarHistorial(id, entradasDeGaleria(fotosRealesDe(id), fotos.slice(0, MAX_FOTOS_LOCALIZACION).filter((foto) => !esPlaceholder(foto))));
     setEdicionesLocales((actuales) => ({ ...actuales, [id]: { ...actuales[id], fotos: fotos.slice(0, MAX_FOTOS_LOCALIZACION) } }));
     // La tarjeta vuelve a enseñar la portada.
     setMiniaturaCard((actuales) => ({ ...actuales, [id]: 0 }));
@@ -3421,6 +3485,27 @@ function ExploradorInterno({
                       {asistenteIA.config && <span className="ml-auto rounded-full bg-[#E8F2EA] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-[#2C6B44]">{t("Activo")}</span>}
                     </button>
                   )}
+                  {puedeGestionarReal && !vistaCliente && (
+                    <>
+                      <p className="mt-1 border-t border-[#D6D3D1]/50 px-3 pb-1 pt-2.5 text-[9px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">{t("Trabajo sin conexión")}</p>
+                      <button
+                        className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F4F1EA] disabled:opacity-50"
+                        data-guardar-campo=""
+                        disabled={proyectoActivoId === "todos" || !enLinea || campo.progreso !== null}
+                        onClick={() => void campo.guardar()}
+                        role="menuitem"
+                        title={t("Guarda en este dispositivo las fotos del proyecto activo; las fichas y las jornadas ya se guardan en el navegador.")}
+                        type="button"
+                      >
+                        {campo.progreso ? <LoaderCircle className="animate-spin text-[#14362B]" size={15} /> : <CloudDownload size={15} className="text-[#14362B]" />} {t("Guardar proyecto para campo")}
+                        {campo.progreso && <span className="ml-auto font-mono text-[10px] text-[#8C8A82]">{campo.progreso.hechas}/{campo.progreso.total}</span>}
+                      </button>
+                      <p aria-live="polite" className="px-3 pb-1.5 text-[10px] text-[#8C8A82]" data-estado-campo="" role="status">
+                        {!enLinea && proyectoActivoId !== "todos" ? `${t("Sin conexión")} · ` : ""}
+                        {textoCampo}
+                      </p>
+                    </>
+                  )}
                   {puedeGestionarReal && (
                     <>
                       <p className="mt-1 border-t border-[#D6D3D1]/50 px-3 pb-1 pt-2.5 text-[9px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">{t("Copias de seguridad e importación")}</p>
@@ -3561,8 +3646,9 @@ function ExploradorInterno({
             <span
               aria-label={t("Modo Offline · Guardando en local")}
               className="flex h-10 shrink-0 items-center gap-1.5 rounded-full border border-[#EBD3AE] bg-[#FBF3E6] px-3 text-[11px] font-semibold text-[#7A4E14]"
+              data-indicador-sin-conexion=""
               role="status"
-              title={t("Modo Offline · Guardando en local")}
+              title={`${t("Modo Offline · Guardando en local")}${campo.algoGuardado ? ` · ${describirCampo(campo.algoGuardado)}` : ""}`}
             >
               <WifiOff aria-hidden="true" size={15} />
               <span className="hidden min-[1700px]:inline">{t("Modo Offline · Guardando en local")}</span>
@@ -5540,6 +5626,7 @@ function ExploradorInterno({
                       prefijo={`ficha-${localizacionActiva.id}`}
                       techScout={gestionLocal[localizacionActiva.id]?.techScout}
                     />
+                    <HistorialFicha historial={gestionLocal[localizacionActiva.id]?.historial} key={`historial-${localizacionActiva.id}`} />
                   </>
                 )}
 

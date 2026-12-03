@@ -7,6 +7,9 @@
  *  - Teselas del mapa y fotografías: CacheFirst, 30 días, para consultar lo ya visitado sin red.
  *  - Páginas: NetworkFirst (si no hay red, la última copia guardada) y página de respaldo.
  *  - autoUpdate: la nueva versión se activa sola (skipWaiting + clientsClaim).
+ *  - Lo que NUNCA se guarda: respuestas de /api (datos de sesión, claves, sincronización), cabeceras de sesión ni cookies.
+ *    Solo se cachean estáticos, teselas, fotos públicas y la última copia de las páginas. Las fotos que el usuario pide guardar
+ *    para campo (app/components/cacheCampo.ts) van a la misma caché «locamad-fotos» que sirve la ruta de imágenes de abajo.
  */
 import { clientsClaim } from "workbox-core";
 import { cleanupOutdatedCaches, matchPrecache, precacheAndRoute } from "workbox-precaching";

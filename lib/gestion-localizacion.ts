@@ -2,6 +2,7 @@ import type { PlantaSet } from "./set-plotter";
 import type { Anotaciones } from "./anotaciones";
 import type { CostesLocalizacion } from "./costes-localizacion";
 import type { TramitePermiso } from "./tramite-permiso";
+import type { EntradaHistorial } from "./historial-ficha";
 import type { PermisoEstado, PermisoTipo, TarifaEstado, TarifaUnidad } from "./propiedad-permisos";
 // Datos de gestión de una localización que solo viven en el navegador (localStorage).
 
@@ -79,6 +80,8 @@ export interface GestionLocalizacion {
   tramite?: TramitePermiso;
   /** Tasas, fianza y costes extra (ver lib/costes-localizacion.ts). INTERNO. */
   costes?: CostesLocalizacion;
+  /** Historial de actividad de la ficha (ver lib/historial-ficha.ts). INTERNO: nunca sale del equipo de gestión. */
+  historial?: EntradaHistorial[];
   /** Id de la localización de la que se duplicó como sub-set (mismo emplazamiento, otro decorado). */
   subsetDe?: string;
 }

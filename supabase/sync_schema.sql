@@ -202,5 +202,16 @@ drop policy if exists "locamad_photos_lectura_publica" on storage.objects;
 -- lib/economia.ts impide que una copia recortada borre las claves económicas guardadas.
 -- RLS no se toca: las tres tablas siguen con RLS activada y sin políticas para anon/authenticated.
 
+-- Nota (Mejora 7: comparador, caché de campo e historial de ficha) -------------------------------
+-- NO requiere cambios de esquema (ningún `add column`: el script sigue siendo idempotente y sin cambios destructivos).
+--   historial  public.locations.extra -> 'gestion' -> 'historial': lista de como mucho 40 entradas
+--              { t (ISO), tipo: estado|permiso|presupuesto|jornada|galeria, texto, autor, campo, antes, despues }   (interno)
+-- Es INTERNO: lib/privacidad.ts y lib/presentacion-cliente.ts solo dejan pasar claves de una lista blanca y esta no está en
+-- ella, así que invitados, ?vista=cliente y el Dossier de cliente no la reciben. Del expediente del permiso solo se anota que
+-- cambió, nunca su número.
+-- La caché de campo (fotos del proyecto activo) vive solo en el navegador (Cache API + una clave de localStorage con las URLs
+-- públicas de las fotos y la fecha): no se guarda nada nuevo en el servidor ni ninguna clave o sesión.
+-- RLS no se toca: las tres tablas siguen con RLS activada y sin políticas para anon/authenticated.
+
 -- 5) Refresca la caché de esquema de PostgREST para que la API vea lo nuevo ----------------
 notify pgrst, 'reload schema';

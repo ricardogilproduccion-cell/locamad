@@ -1,11 +1,12 @@
 "use client";
 
 import { useEffect } from "react";
+import { CACHE_PAGINAS } from "@/lib/cache-campo";
+import { limpiarCampo } from "./cacheCampo";
 
-const CACHE_PAGINAS = "locamad-paginas";
-
-/** Borra las páginas guardadas para uso sin conexión (se llama al cerrar sesión, para no dejar datos en el dispositivo). */
+/** Borra las páginas y las fotos guardadas para uso sin conexión (se llama al cerrar sesión, para no dejar datos en el dispositivo). */
 export function limpiarPaginasOffline() {
+  limpiarCampo();
   try {
     if (typeof caches !== "undefined") void caches.delete(CACHE_PAGINAS);
   } catch {

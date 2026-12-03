@@ -13,6 +13,9 @@ import { diagnosticoEntorno } from "@/lib/entorno-rodaje";
 import { NIVELES_VERIFICACION, OPCIONES_EPOCA, OPCIONES_SONIDO, clasesTonoSemaforo, nivelVerificacion, type GestionLocalizacion } from "@/lib/gestion-localizacion";
 import { ORIENTACIONES, type Orientacion } from "@/lib/luz-solar";
 import { PERMISO_TIPOS } from "@/lib/propiedad-permisos";
+import { formatoEuros } from "@/lib/gestion-localizacion";
+import type { DesgloseCoste } from "@/lib/costes-localizacion";
+import { evaluarTramite } from "@/lib/tramite-permiso";
 
 export const MAX_COMPARADAS = 3;
 
@@ -25,6 +28,8 @@ export interface DatosColumna {
   kmBaseCercana: number | null;
   diasTramite: number;
   notasProduccion: string[];
+  /** Coste estimado de la ficha (alquiler + tasas + extras) y fianza. Solo equipo interno: null en vista de cliente e invitados. */
+  coste: DesgloseCoste | null;
 }
 
 interface Props {
@@ -185,6 +190,36 @@ export default function ComparadorCaraACara({
             </span>
           );
         }),
+        fila("tramite", "Trámite del permiso", (l) => {
+          const alerta = evaluarTramite(gestion[l.id]?.tramite);
+          if (alerta.nivel === "sin_datos") return nada;
+          const tono = alerta.nivel === "vencido" ? "bg-[#FBEDEA] text-[#9A3B2C]" : alerta.nivel === "ok" ? "bg-[#E1F0E5] text-[#2C6B44]" : "bg-[#FBF3E6] text-[#7A4E14]";
+          return (
+            <span className={`rounded-sm px-2 py-0.5 text-[11px] font-semibold ${tono}`} data-comparador-tramite={alerta.nivel}>
+              {t(alerta.nivel === "ok" ? "Permiso concedido" : alerta.nivel === "vencido" ? "Fuera de plazo" : alerta.nivel === "urgente" ? "Urgente" : "Pendiente")}
+            </span>
+          );
+        }),
+        fila(
+          "coste",
+          "Coste estimado",
+          (_, i) => {
+            const coste = datos[i].coste;
+            if (!coste) return nada;
+            return (
+              <span className="flex flex-col" data-comparador-coste="">
+                <span>{coste.sinTarifa && coste.coste === 0 ? "—" : formatoEuros.format(coste.coste)}</span>
+                {coste.fianza > 0 && <span className={claseSecundario}>{t("Fianza")}: {formatoEuros.format(coste.fianza)}</span>}
+                {coste.sinTarifa && <span className={claseSecundario}>{t("Sin tarifa base")}</span>}
+              </span>
+            );
+          },
+          (_, i) => {
+            const coste = datos[i].coste;
+            return coste && !coste.sinTarifa ? coste.coste : null;
+          },
+          "min",
+        ),
       ],
     },
     {
@@ -370,6 +405,16 @@ export default function ComparadorCaraACara({
               />
               <h2 className="mt-2 break-words font-serif text-lg italic leading-tight text-[#111111]">{l.nombre}</h2>
               <p className="text-[11px] text-[#8C8A82]">{l.tipoEspacio}</p>
+              {(() => {
+                const zbedep = diagnosticoEntorno(l, gestion[l.id]?.parquePatrimonio).zbedep;
+                return zbedep ? (
+                  <p className="mt-1.5">
+                    <span className="inline-block rounded-full border border-[#EBC2B9] bg-[#FBEDEA] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-[#9A3B2C]" data-comparador-zbedep="">
+                      ZBEDEP {zbedep}
+                    </span>
+                  </p>
+                ) : null;
+              })()}
             </div>
           ))}
 
