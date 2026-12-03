@@ -630,7 +630,7 @@ export default function ModalFormularioLocalizacion({
   };
 
   const campo = "h-9 w-full border border-[#dfe3db] bg-white px-2.5 text-sm text-[#111111] outline-none focus:border-[#718a72]";
-  const etiqueta = "block text-[10px] font-bold uppercase tracking-[0.08em] text-[#71806f]";
+  const etiqueta = "block text-[10px] font-bold uppercase tracking-[0.08em] text-[#5D645B]";
   const pildora = (activa: boolean) =>
     `border px-2.5 py-1.5 text-[11px] font-semibold transition-colors ${
       activa ? "border-[#315d48] bg-[#315d48] text-white" : "border-[#dfe3db] bg-white text-[#596158] hover:border-[#9eac9d]"
@@ -674,15 +674,15 @@ export default function ModalFormularioLocalizacion({
                 void resolverEnlace();
               }}
             >
-              <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#A0784A]">
+              <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#7D5A30]">
                 {t("Pegar enlace de Google Maps o coordenadas (lat, lng)")}
               </span>
               <div className="flex gap-2">
                 <label className="flex h-11 min-w-0 flex-1 items-center gap-2 border border-[#cfd8cd] bg-[#f8f9f6] px-3 focus-within:border-[#315d48]">
-                  <Link2 className="shrink-0 text-[#71806f]" size={17} />
+                  <Link2 className="shrink-0 text-[#5D645B]" size={17} />
                   <input
                     aria-label={t("Pegar enlace de Google Maps o coordenadas (lat, lng)")}
-                    className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[#8a9188]"
+                    className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[#5D645B]"
                     onChange={(event) => setEnlaceRapido(event.target.value)}
                     placeholder="https://maps.app.goo.gl/…  ·  40.41683, -3.70379"
                     value={enlaceRapido}
@@ -711,11 +711,11 @@ export default function ModalFormularioLocalizacion({
               }}
             >
               <label className="flex h-11 min-w-0 flex-1 items-center gap-2 border border-[#cfd8cd] bg-[#f8f9f6] px-3 focus-within:border-[#315d48]">
-                <Search className="shrink-0 text-[#71806f]" size={17} />
+                <Search className="shrink-0 text-[#5D645B]" size={17} />
                 <input
                   aria-label="Buscar dirección, edificio o pegar enlace o coordenadas de Google Maps"
                   autoFocus={modo === "crear"}
-                  className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[#8a9188]"
+                  className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-[#5D645B]"
                   onChange={(event) => setConsulta(event.target.value)}
                   placeholder="Buscar dirección, edificio o pegar enlace/coordenadas de Google Maps en Madrid"
                   value={consulta}
@@ -746,7 +746,7 @@ export default function ModalFormularioLocalizacion({
                       <MapPin className="mt-0.5 shrink-0 text-[#315d48]" size={14} />
                       <span className="min-w-0">
                         <span className="block truncate text-sm font-semibold text-[#111111]">{sugerencia.nombre}</span>
-                        <span className="block truncate text-[11px] text-[#747b72]">{sugerencia.descripcion}</span>
+                        <span className="block truncate text-[11px] text-[#5D645B]">{sugerencia.descripcion}</span>
                       </span>
                     </button>
                   </li>
@@ -777,7 +777,7 @@ export default function ModalFormularioLocalizacion({
                   ) : (
                     <span className="inline-flex items-center gap-1.5 text-[#8a6410]" data-sin-ubicar>
                       <MapPin aria-hidden="true" size={12} /> {t(ETIQUETA_SIN_UBICAR)}
-                      <span className="font-normal text-[#8C8A82]">· {t("Puedes guardar la ficha así y ubicarla después.")}</span>
+                      <span className="font-normal text-[#6B6962]">· {t("Puedes guardar la ficha así y ubicarla después.")}</span>
                     </span>
                   )}
                   {coordenadas && (
@@ -881,7 +881,7 @@ export default function ModalFormularioLocalizacion({
                 </button>
               ))}
             </div>
-            <p className="mt-1 text-[10px] text-[#8C8A82]">{t("Todas las tipologías están en «Identidad y estética».")}</p>
+            <p className="mt-1 text-[10px] text-[#6B6962]">{t("Todas las tipologías están en «Identidad y estética».")}</p>
           </section>
 
           {/* 3 · Pestañas */}
@@ -894,7 +894,7 @@ export default function ModalFormularioLocalizacion({
               <button
                 aria-selected={pestana === id}
                 className={`-mb-px border-b-2 px-3 py-2.5 text-xs font-semibold transition-colors sm:text-sm ${
-                  pestana === id ? "border-[#315d48] text-[#315d48]" : "border-transparent text-[#747b72] hover:text-[#31382f]"
+                  pestana === id ? "border-[#315d48] text-[#315d48]" : "border-transparent text-[#5D645B] hover:text-[#31382f]"
                 }`}
                 key={id}
                 onClick={() => setPestana(id)}
@@ -1103,9 +1103,9 @@ export default function ModalFormularioLocalizacion({
                     role="button"
                     tabIndex={0}
                   >
-                    {procesandoFotos ? <LoaderCircle className="animate-spin text-[#315d48]" size={22} /> : <ImagePlus className="text-[#71806f]" size={22} />}
+                    {procesandoFotos ? <LoaderCircle className="animate-spin text-[#315d48]" size={22} /> : <ImagePlus className="text-[#5D645B]" size={22} />}
                     <p className="text-xs font-semibold text-[#31382f]">Arrastra fotos aquí o haz clic para seleccionarlas</p>
-                    <p className="text-[10px] text-[#7b8179]">Se comprimen automáticamente (máx. 1280 px) para guardarse en el navegador</p>
+                    <p className="text-[10px] text-[#5D645B]">Se comprimen automáticamente (máx. 1280 px) para guardarse en el navegador</p>
                     <input
                       accept="image/*"
                       className="hidden"
@@ -1261,7 +1261,7 @@ function ToggleGrande({ activo, etiqueta, icono, onChange }: { activo: boolean; 
       onClick={() => onChange(!activo)}
       type="button"
     >
-      <span className={`grid size-10 shrink-0 place-items-center rounded-full ${activo ? "bg-[#315d48] text-white" : "bg-[#f0f2ed] text-[#71806f]"}`}>{icono}</span>
+      <span className={`grid size-10 shrink-0 place-items-center rounded-full ${activo ? "bg-[#315d48] text-white" : "bg-[#f0f2ed] text-[#5D645B]"}`}>{icono}</span>
       <span>
         {etiqueta}
         <span className="mt-0.5 block text-[10px] font-normal opacity-75">{activo ? "Sí" : "No"}</span>
@@ -1289,7 +1289,7 @@ function BloqueRapido({
 }) {
   return (
     <div>
-      <p className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.08em] text-[#71806f]">
+      <p className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.08em] text-[#5D645B]">
         {icono} {etiqueta}
       </p>
       <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -1318,7 +1318,7 @@ function BloqueRapido({
           type="number"
           value={valor}
         />
-        <span className="text-[11px] text-[#7b8179]">{sufijo}</span>
+        <span className="text-[11px] text-[#5D645B]">{sufijo}</span>
       </label>
     </div>
   );
@@ -1338,7 +1338,7 @@ function Semaforo<T extends string>({
   const puntos: Record<TonoSemaforo, string> = { verde: "bg-[#3f9a5f]", ambar: "bg-[#d9a21b]", rojo: "bg-[#c4503f]" };
   return (
     <div aria-label={etiqueta} role="radiogroup">
-      <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#71806f]">{etiqueta}</p>
+      <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#5D645B]">{etiqueta}</p>
       <div className="mt-1.5 grid gap-1">
         {opciones.map((opcion) => {
           const activa = valor === opcion.id;

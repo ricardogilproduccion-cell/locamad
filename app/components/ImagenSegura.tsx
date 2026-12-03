@@ -24,7 +24,7 @@ export default function ImagenSegura({ src, relleno, alt, ...resto }: Props) {
     return (
       <span
         aria-label={alt}
-        className={`${resto.className ?? ""} grid place-items-center bg-[#EDECE8] text-[10px] font-semibold text-[#8C8A82]`}
+        className={`${resto.className ?? ""} grid place-items-center bg-[#EDECE8] text-[10px] font-semibold text-[#6B6962]`}
         role="img"
         style={resto.style}
       >

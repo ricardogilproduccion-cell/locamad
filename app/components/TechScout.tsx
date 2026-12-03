@@ -64,7 +64,7 @@ export default function TechScout({
           {t(etiquetaNivel[resumen.nivel])} · {resumen.ok}/{resumen.total}
         </span>
       </div>
-      <p className="mt-1 text-[11px] text-[#737a71]">{t("Solo equipo interno: no aparece en el enlace de cliente, ni para invitados, ni en el Dossier de cliente.")}</p>
+      <p className="mt-1 text-[11px] text-[#5D645B]">{t("Solo equipo interno: no aparece en el enlace de cliente, ni para invitados, ni en el Dossier de cliente.")}</p>
 
       <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
         {DEPARTAMENTOS_NOTAS.map((departamento) => {
@@ -93,7 +93,7 @@ export default function TechScout({
           return (
             <li className="border border-[#e5e8e1] p-2" key={check.id}>
               <p className="text-xs font-semibold text-[#31382f]">{t(check.etiqueta)}</p>
-              <p className="text-[11px] text-[#737a71]">{t(check.ayuda)}</p>
+              <p className="text-[11px] text-[#5D645B]">{t(check.ayuda)}</p>
               <div aria-label={t(check.etiqueta)} className="mt-1.5 flex flex-wrap gap-1.5" role="group">
                 {ESTADOS_VIABILIDAD.map((estado) => (
                   <button

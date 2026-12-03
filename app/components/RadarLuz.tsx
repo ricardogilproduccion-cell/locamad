@@ -126,7 +126,7 @@ export default function RadarLuz({
               <section className="mt-3 first:mt-0" key={grupo}>
                 <h3 className="flex items-center gap-2 border-b border-[#D6D3D1]/50 pb-1.5 font-mono text-[10px] uppercase tracking-wider text-stone-500">
                   <span className={`size-2 rounded-full ${grupo.startsWith("golden") ? "bg-[#C27A2C]" : "bg-[#6B7FA8]"}`} />
-                  {TITULO_GRUPO[grupo]} <span className="text-stone-400">({grupos[grupo].length})</span>
+                  {TITULO_GRUPO[grupo]} <span className="text-stone-600">({grupos[grupo].length})</span>
                 </h3>
                 <ul>
                   {grupos[grupo].map((fila) => (

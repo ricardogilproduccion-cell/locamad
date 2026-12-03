@@ -49,6 +49,7 @@ import DossierEditorial, { type AlcanceDossier, type TemaDossier } from "./Dossi
 import { DossierLujoAjustado } from "./DossierLujo";
 import EnviarAJornada, { type ResultadoEnvio } from "./EnviarAJornada";
 import TarjetaNormativaMadrid, { evaluarLocalizacion } from "./TarjetaNormativaMadrid";
+import PortadaArquitectonica from "./PortadaArquitectonica";
 import { AJUSTES_MESA_INICIALES, BarraControlesMesa, FotoCinematografica, SelectorVista, type AjustesMesa } from "./MesaDeLuz";
 import ComparadorCaraACara, { MAX_COMPARADAS } from "./ComparadorCaraACara";
 import { useSupabaseSync, type RegistroSync } from "./useSupabaseSync";
@@ -71,6 +72,9 @@ import { subirFotoDataUrl, supabaseConfigurado } from "@/lib/supabase";
 import { useSyncRemota } from "./useSyncRemota";
 import BloquePropiedadPermisos, { AccionesContacto, InsigniaPermiso, ResumenPermiso } from "./PropiedadPermisos";
 import { permisoEstadoValido, emailPrincipal, telefonoPrincipal } from "@/lib/propiedad-permisos";
+import { evaluarTramite } from "@/lib/tramite-permiso";
+import { bloqueValido, siguienteBloque, type PestanaFicha } from "@/lib/ficha-bloques";
+import { formatearContador, formatearCoordenadas, formatearGalibo, formatearPotencia } from "@/lib/formato-tecnico";
 import BloqueEntorno, { AccesosCampo, AvisosEntorno, useReferenciaCatastral } from "./EntornoRodaje";
 import { diagnosticoEntorno, leerReferencias, type PuntoReferencia } from "@/lib/entorno-rodaje";
 import { datosDesdeFila, esFotoDataUrl, esFotoSincronizable, localizacionAFila, localizacionDesdeFila, type FilaLocation } from "@/lib/supabase-mapeo";
@@ -95,6 +99,10 @@ import {
   ArrowUpRight,
   Building2,
   Camera,
+  CircleCheck,
+  ClipboardCheck,
+  CircleDashed,
+  CircleDot,
   Pencil,
   Check,
   ClipboardCopy,
@@ -121,6 +129,8 @@ import {
   PackageOpen,
   CloudDownload,
   FileText,
+  History,
+  Images,
   Megaphone,
   CloudUpload,
   Sunrise,
@@ -135,6 +145,7 @@ import {
   Moon,
   Map as MapIcon,
   MapPin,
+  MapPinned,
   Plus,
   Printer,
   Route,
@@ -147,7 +158,9 @@ import {
   Volume2,
   Wrench,
   X,
+  Wallet,
   Zap,
+  type LucideIcon,
 } from "lucide-react";
 import ModalProyectoLocal from "./ModalProyectoLocal";
 import EstudioSolar, { type ConoSolar } from "./EstudioSolar";
@@ -358,12 +371,13 @@ const estadoLabel: Record<string, string> = {
 // Máximo de localizaciones filtradas que viajan en el enlace de presentación.
 const MAX_EN_ENLACE = 60;
 
-type PestanaFicha = "visual" | "logistica" | "equipo";
-
-const PESTANAS_FICHA: ReadonlyArray<readonly [PestanaFicha, string]> = [
-  ["visual", "Visual y Luz"],
-  ["logistica", "Logística y Madrid"],
-  ["equipo", "Permisos y Equipo"],
+// Navegación por bloques de la ficha. Los internos (permisos, presupuesto e historial) no existen para quien solo consulta.
+const PESTANAS_FICHA: ReadonlyArray<{ id: PestanaFicha; etiqueta: string; corta: string; icono: LucideIcon; interna: boolean }> = [
+  { id: "visual", etiqueta: "Galería y Look", corta: "Look", icono: Images, interna: false },
+  { id: "logistica", etiqueta: "Logística Madrid", corta: "Logística", icono: MapPinned, interna: false },
+  { id: "scout", etiqueta: "Tech Scout por departamentos", corta: "Tech Scout", icono: ClipboardCheck, interna: false },
+  { id: "permisos", etiqueta: "Permisos y presupuesto", corta: "Permisos", icono: Wallet, interna: true },
+  { id: "historial", etiqueta: "Historial", corta: "Historial", icono: History, interna: true },
 ];
 
 interface AlmacenLocal {
@@ -3056,8 +3070,10 @@ function ExploradorInterno({
     enfocarLocalizacion(cono.id);
   };
 
-  const pestanaFichaActual: PestanaFicha =
-    localizacionActiva && pestanaFicha.id === localizacionActiva.id ? pestanaFicha.pestana : "visual";
+  const pestanaFichaActual: PestanaFicha = bloqueValido(
+    localizacionActiva && pestanaFicha.id === localizacionActiva.id ? pestanaFicha.pestana : "visual",
+    ocultarInterno,
+  );
 
   // Fotos de la galería: se guardan en el mismo array de fotos de la ficha (localStorage + Supabase si es https).
   const fotosRealesDe = (id: string) =>
@@ -3171,13 +3187,13 @@ function ExploradorInterno({
 
         {/* Centro: buscador principal + proyecto activo */}
         <div className="flex min-w-0 flex-1 items-center justify-end gap-1 sm:gap-2 md:justify-center">
-          <label className="group hidden h-10 min-w-[5rem] max-w-[420px] flex-1 items-center gap-2.5 rounded-md border border-[#D6D3D1]/70 bg-[#F4F1EA] px-3 text-[#8C8A82] transition-colors focus-within:border-[#14362B] focus-within:bg-white md:flex">
+          <label className="group hidden h-10 min-w-[5rem] max-w-[420px] flex-1 items-center gap-2.5 rounded-md border border-[#D6D3D1]/70 bg-[#F4F1EA] px-3 text-[#6B6962] transition-colors focus-within:border-[#14362B] focus-within:bg-white md:flex">
             <Search aria-hidden="true" className="shrink-0" size={16} />
             <input
               aria-keyshortcuts="Control+K Meta+K"
               aria-label={t("Buscar negocios o localizaciones")}
               ref={buscadorCabeceraRef}
-              className="h-full min-w-0 flex-1 bg-transparent text-sm text-[#111111] outline-none placeholder:text-[#A09E96]"
+              className="h-full min-w-0 flex-1 bg-transparent text-sm text-[#111111] outline-none placeholder:text-[#6B6962]"
               maxLength={120}
               onChange={(event) => {
                 setBusqueda(event.target.value);
@@ -3193,7 +3209,7 @@ function ExploradorInterno({
             {!busqueda && (
               <kbd
                 aria-hidden="true"
-                className="hidden shrink-0 rounded-md border border-[#D6D3D1]/70 bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#8C8A82] transition-opacity duration-200 group-focus-within:opacity-0 xl:inline"
+                className="hidden shrink-0 rounded-md border border-[#D6D3D1]/70 bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#6B6962] transition-opacity duration-200 group-focus-within:opacity-0 xl:inline"
               >
                 {atajoBuscador}
               </kbd>
@@ -3350,7 +3366,7 @@ function ExploradorInterno({
               onClick={() => setMenuBackup((abierto) => !abierto)}
               type="button"
             >
-              <Wrench size={15} className="text-[#A0784A]" />
+              <Wrench size={15} className="text-[#7D5A30]" />
               <span className="hidden lg:inline">{t("Herramientas")}</span>
               <ChevronDown size={14} className={`transition-transform ${menuBackup ? "rotate-180" : ""}`} />
             </button>
@@ -3408,7 +3424,7 @@ function ExploradorInterno({
                       <Link2 size={15} className="text-[#14362B]" /> {t("Copiar enlace cliente")}
                     </button>
                   )}
-                  <p className="px-3 pb-1 pt-2 text-[9px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">{t("Producción")}</p>
+                  <p className="px-3 pb-1 pt-2 text-[9px] font-bold uppercase tracking-[0.16em] text-[#7D5A30]">{t("Producción")}</p>
                   {!ocultarInterno && (
                     <>
                   <button
@@ -3431,7 +3447,7 @@ function ExploradorInterno({
                     type="button"
                   >
                     <Printer size={15} className="text-[#14362B]" /> {t("Exportar Dossier PDF")}
-                    <span className="ml-auto font-mono text-[10px] text-[#8C8A82]">{filtradas.length}</span>
+                    <span className="ml-auto font-mono text-[10px] text-[#6B6962]">{filtradas.length}</span>
                   </button>
                   {!ocultarInterno && (
                     <button
@@ -3487,7 +3503,7 @@ function ExploradorInterno({
                   )}
                   {puedeGestionarReal && !vistaCliente && (
                     <>
-                      <p className="mt-1 border-t border-[#D6D3D1]/50 px-3 pb-1 pt-2.5 text-[9px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">{t("Trabajo sin conexión")}</p>
+                      <p className="mt-1 border-t border-[#D6D3D1]/50 px-3 pb-1 pt-2.5 text-[9px] font-bold uppercase tracking-[0.16em] text-[#7D5A30]">{t("Trabajo sin conexión")}</p>
                       <button
                         className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F4F1EA] disabled:opacity-50"
                         data-guardar-campo=""
@@ -3498,9 +3514,9 @@ function ExploradorInterno({
                         type="button"
                       >
                         {campo.progreso ? <LoaderCircle className="animate-spin text-[#14362B]" size={15} /> : <CloudDownload size={15} className="text-[#14362B]" />} {t("Guardar proyecto para campo")}
-                        {campo.progreso && <span className="ml-auto font-mono text-[10px] text-[#8C8A82]">{campo.progreso.hechas}/{campo.progreso.total}</span>}
+                        {campo.progreso && <span className="ml-auto font-mono text-[10px] text-[#6B6962]">{campo.progreso.hechas}/{campo.progreso.total}</span>}
                       </button>
-                      <p aria-live="polite" className="px-3 pb-1.5 text-[10px] text-[#8C8A82]" data-estado-campo="" role="status">
+                      <p aria-live="polite" className="px-3 pb-1.5 text-[10px] text-[#6B6962]" data-estado-campo="" role="status">
                         {!enLinea && proyectoActivoId !== "todos" ? `${t("Sin conexión")} · ` : ""}
                         {textoCampo}
                       </p>
@@ -3508,7 +3524,7 @@ function ExploradorInterno({
                   )}
                   {puedeGestionarReal && (
                     <>
-                      <p className="mt-1 border-t border-[#D6D3D1]/50 px-3 pb-1 pt-2.5 text-[9px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">{t("Copias de seguridad e importación")}</p>
+                      <p className="mt-1 border-t border-[#D6D3D1]/50 px-3 pb-1 pt-2.5 text-[9px] font-bold uppercase tracking-[0.16em] text-[#7D5A30]">{t("Copias de seguridad e importación")}</p>
                       <button className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F4F1EA] disabled:opacity-50" disabled={exportando} onClick={() => void exportarRespaldo()} role="menuitem" title={t("Proyecto activo: localizaciones, contactos, tarifas, permisos, logística, fotos y jornadas")} type="button">
                         <Download size={15} className="text-[#14362B]" /> {t("Exportar respaldo completo (JSON)")}
                       </button>
@@ -3523,7 +3539,7 @@ function ExploradorInterno({
                         type="button"
                       >
                         <FileSpreadsheet size={15} className="text-[#14362B]" /> {t("Exportar catálogo (CSV)")}
-                        <span className="ml-auto font-mono text-[10px] text-[#8C8A82]">
+                        <span className="ml-auto font-mono text-[10px] text-[#6B6962]">
                           {localizacionesSeleccionadas.length > 0 ? localizacionesSeleccionadas.length : delCatalogo().length}
                         </span>
                       </button>
@@ -3543,7 +3559,7 @@ function ExploradorInterno({
                       >
                         {generandoPack ? <LoaderCircle className="animate-spin text-[#14362B]" size={15} /> : <PackageOpen size={15} className="text-[#14362B]" />} {t("Pack completo de producción (.zip)")}
                       </button>
-                      {proyectoActivoId === "todos" && <p className="px-3 pb-1 text-[10px] text-[#8C8A82]">{t("Elige un proyecto para descargar su pack.")}</p>}
+                      {proyectoActivoId === "todos" && <p className="px-3 pb-1 text-[10px] text-[#6B6962]">{t("Elige un proyecto para descargar su pack.")}</p>}
                         </>
                       )}
                       {puedeGestionar && (
@@ -3560,7 +3576,7 @@ function ExploradorInterno({
                           <ListPlus size={15} className="text-[#14362B]" /> {t("Importar desde CSV / listado")}
                         </button>
                       )}
-                      {puedeGestionar && proyectoActivoId === "todos" && <p className="px-3 pb-1 text-[10px] text-[#8C8A82]">{t("Para importar, elige primero un proyecto.")}</p>}
+                      {puedeGestionar && proyectoActivoId === "todos" && <p className="px-3 pb-1 text-[10px] text-[#6B6962]">{t("Para importar, elige primero un proyecto.")}</p>}
                       {puedeGestionar && (
                         <button
                           className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F4F1EA] disabled:opacity-50"
@@ -3684,7 +3700,7 @@ function ExploradorInterno({
           {usuario && (
             <div className="hidden min-w-0 border-l border-[#D6D3D1]/70 pl-3 text-right min-[1850px]:block">
               <p className="max-w-[140px] truncate text-xs font-semibold text-[#2B2F2A]">{usuario.nombre}</p>
-              <p className="text-[10px] text-[#8C8A82]">{nombreRol(usuario.rol)}</p>
+              <p className="text-[10px] text-[#6B6962]">{nombreRol(usuario.rol)}</p>
             </div>
           )}
           {usuario ? (
@@ -3731,7 +3747,7 @@ function ExploradorInterno({
           className={`fixed bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] left-1/2 z-[950] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-1.5 overflow-x-auto rounded-full border border-[#D6D3D1]/70 bg-white/95 p-1.5 shadow-xl backdrop-blur-sm md:bottom-[4.75rem] print:hidden ${vista === "dividida" ? "md:left-[22.5vw] md:max-w-[calc(45vw-1.5rem)]" : "md:left-1/2"}`}
           role="toolbar"
         >
-          <span className="hidden shrink-0 pl-3 pr-1 text-[10px] font-bold uppercase tracking-[0.14em] text-[#A0784A] sm:inline">
+          <span className="hidden shrink-0 pl-3 pr-1 text-[10px] font-bold uppercase tracking-[0.14em] text-[#7D5A30] sm:inline">
             {localizacionesSeleccionadas.length} {localizacionesSeleccionadas.length === 1 ? t("marcada") : t("marcadas")}
           </span>
           <button
@@ -3782,7 +3798,7 @@ function ExploradorInterno({
               <div className="min-w-0">
                 <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                   <h1 className="font-serif text-[1.6rem] font-normal leading-none tracking-tight text-[#14362B] sm:text-[1.9rem]">{t("Localizaciones")}</h1>
-                  <span className="font-mono text-xs text-[#8C8A82]">
+                  <span className="font-mono text-xs text-[#6B6962]">
                     {ambitoBusqueda === "internet"
                       ? String(resultadosInternet.length).padStart(2, "0")
                       : String(filtradas.length).padStart(2, "0")}
@@ -3814,14 +3830,14 @@ function ExploradorInterno({
                 </div>
                 <p
                   aria-label={t("Métricas del catálogo")}
-                  className="mt-2 flex flex-wrap items-center gap-x-2 font-mono text-[10px] uppercase tracking-[0.12em] text-[#8C8A82]"
+                  className="mt-2 flex flex-wrap items-center gap-x-2 font-mono text-[10px] uppercase tracking-[0.12em] text-[#6B6962]"
                 >
                   <span>
                     <b className="text-[#14362B]">{localizacionesCatalogo.length}</b> {t("en catálogo")}
                   </span>
                   <span aria-hidden="true">·</span>
                   <span>
-                    <b className="text-[#A0784A]">{enCentro}</b> {t("ZBEDEP Centro")}
+                    <b className="text-[#7D5A30]">{enCentro}</b> {t("ZBEDEP Centro")}
                   </span>
                   <span aria-hidden="true">·</span>
                   <span>
@@ -3862,12 +3878,12 @@ function ExploradorInterno({
 
             <div aria-label={t("Buscador global de localizaciones")} className="mt-3.5">
               {/* En escritorio el buscador principal vive en la cabecera; aquí solo se muestra en móvil/tablet. */}
-              <label className="mb-2.5 flex h-10 items-center gap-2.5 rounded-md border border-[#D6D3D1]/70 bg-white px-3 text-[#8C8A82] focus-within:border-[#14362B] md:hidden">
+              <label className="mb-2.5 flex h-10 items-center gap-2.5 rounded-md border border-[#D6D3D1]/70 bg-white px-3 text-[#6B6962] focus-within:border-[#14362B] md:hidden">
                 <Search aria-hidden="true" size={16} />
                 <input
                   aria-label={t("Buscar negocios o localizaciones")}
                   ref={buscadorPanelRef}
-                  className="h-full min-w-0 flex-1 bg-transparent text-sm text-[#111111] outline-none placeholder:text-[#A09E96]"
+                  className="h-full min-w-0 flex-1 bg-transparent text-sm text-[#111111] outline-none placeholder:text-[#6B6962]"
                   maxLength={120}
                   onChange={(event) => {
                     setBusqueda(event.target.value);
@@ -3911,7 +3927,7 @@ function ExploradorInterno({
                 </fieldset>
                 {ambitoBusqueda !== "catalogo" && (
                   <label className="flex h-8 min-w-[150px] flex-1 items-center gap-1.5 rounded-full border border-[#D6D3D1]/70 bg-white px-3 text-[#6B6962] focus-within:border-[#14362B]">
-                    <MapPin aria-hidden="true" className="shrink-0 text-[#A0784A]" size={13} />
+                    <MapPin aria-hidden="true" className="shrink-0 text-[#7D5A30]" size={13} />
                     <span className="sr-only">{t("Zona de búsqueda en internet")}</span>
                     <select
                       aria-label={t("Zona de búsqueda en internet")}
@@ -3945,13 +3961,13 @@ function ExploradorInterno({
                     <div className="flex items-center justify-between gap-3">
                       <p className="font-serif text-xl text-[#14362B]">{t("Filtros")}</p>
                       {chipsActivos.length > 0 && (
-                        <button className="text-[11px] font-medium text-[#8C8A82] underline underline-offset-2 transition-colors hover:text-[#14362B]" onClick={quitarTodosLosFiltros} type="button">
+                        <button className="text-[11px] font-medium text-[#6B6962] underline underline-offset-2 transition-colors hover:text-[#14362B]" onClick={quitarTodosLosFiltros} type="button">
                           {t("Limpiar todo")} ({chipsActivos.length})
                         </button>
                       )}
                     </div>
                     <section>
-                      <p className="mb-1.5 text-[9px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">{t("Rápidos")}</p>
+                      <p className="mb-1.5 text-[9px] font-bold uppercase tracking-[0.16em] text-[#7D5A30]">{t("Rápidos")}</p>
                       <div className="flex flex-wrap items-center gap-1.5">
               <button
                 aria-pressed={soloZbedep}
@@ -4033,7 +4049,7 @@ function ExploradorInterno({
                       </div>
                     </section>
                     <section className="border-t border-[#D6D3D1]/50 pt-3">
-                <p className="mb-1.5 text-[9px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">{t("Técnicos y logísticos")}</p>
+                <p className="mb-1.5 text-[9px] font-bold uppercase tracking-[0.16em] text-[#7D5A30]">{t("Técnicos y logísticos")}</p>
                 <div className="flex flex-wrap items-center gap-1.5">
                   {filtrosLogisticos
                     .filter((filtro) => filtro.id !== "base")
@@ -4052,11 +4068,11 @@ function ExploradorInterno({
                       </button>
                     ))}
                   <label className="flex h-8 w-[130px] items-center gap-1.5 rounded-full border border-[#D6D3D1]/70 bg-white px-3 text-[#6B6962] focus-within:border-[#14362B]">
-                    <Zap size={12} className="shrink-0 text-[#A0784A]" />
+                    <Zap size={12} className="shrink-0 text-[#7D5A30]" />
                     <span className="shrink-0 text-[11px]">{t("Mín.")}</span>
                     <input
                       aria-label={t("Potencia eléctrica mínima en kilovatios")}
-                      className="w-full min-w-0 bg-transparent text-[11px] text-[#111111] outline-none placeholder:text-[#A09E96]"
+                      className="w-full min-w-0 bg-transparent text-[11px] text-[#111111] outline-none placeholder:text-[#6B6962]"
                       min="0"
                       onChange={(event) => {
                         setPotenciaMinima(event.target.value);
@@ -4067,10 +4083,10 @@ function ExploradorInterno({
                       type="number"
                       value={potenciaMinima}
                     />
-                    <span className="text-[10px] text-[#A09E96]">kW</span>
+                    <span className="text-[10px] text-[#6B6962]">kW</span>
                   </label>
                 </div>
-                <p className="mb-1.5 mt-3 border-t border-[#D6D3D1]/50 pt-2.5 text-[9px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">
+                <p className="mb-1.5 mt-3 border-t border-[#D6D3D1]/50 pt-2.5 text-[9px] font-bold uppercase tracking-[0.16em] text-[#7D5A30]">
                   {t("Búsqueda por tipología de rodaje")}
                 </p>
                 <div className="flex flex-wrap gap-1.5">
@@ -4095,8 +4111,13 @@ function ExploradorInterno({
                     </section>
                   </div>
                 </PopoverBarra>
-                {(vista === "galeria" || vista === "comparador") && <BarraControlesMesa ajustes={ajustesMesa} onChange={setAjustesMesa} />}
-                <span aria-live="polite" className={`h-8 shrink-0 items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.08em] text-[#8C8A82] ${buscando ? "flex" : "hidden sm:flex"}`}>
+                {(vista === "galeria" || vista === "comparador") && (
+                  // Controles de cámara y luz: en pantallas medias forman una segunda fila ordenada (no un salto accidental); con espacio, siguen en la misma línea.
+                  <div className="flex flex-wrap items-center gap-2 max-xl:w-full max-xl:border-t max-xl:border-[#E7E5E0] max-xl:pt-2 xl:contents">
+                    <BarraControlesMesa ajustes={ajustesMesa} onChange={setAjustesMesa} />
+                  </div>
+                )}
+                <span aria-live="polite" className={`meta-tecnica h-8 shrink-0 items-center gap-1.5 text-[10px] font-medium tracking-[0.08em] text-[#6B6962] ${buscando ? "flex" : "hidden xl:flex"}`}>
                   {buscando && <LoaderCircle className="animate-spin text-[#14362B]" size={12} />}
                   <span className={buscando ? "hidden sm:inline" : ""}>
                     {ambitoBusqueda === "todo"
@@ -4111,7 +4132,7 @@ function ExploradorInterno({
 
             {chipsActivos.length > 0 && (
               <div aria-label={t("Filtros activos")} className="mt-2.5 flex flex-wrap items-center gap-1.5" role="group">
-                <span className="text-[9px] font-bold uppercase tracking-[0.14em] text-[#A0784A]">{t("Filtros activos")}</span>
+                <span className="text-[9px] font-bold uppercase tracking-[0.14em] text-[#7D5A30]">{t("Filtros activos")}</span>
                 {chipsActivos.map((chip) => (
                   <span
                     className="locamad-chip-filtro flex h-7 max-w-full items-center gap-1 rounded-full border border-[#14362B]/25 bg-white pl-2.5 pr-1 text-[11px] font-semibold text-[#14362B] transition-all duration-200"
@@ -4130,7 +4151,7 @@ function ExploradorInterno({
                 ))}
                 {chipsActivos.length > 1 && (
                   <button
-                    className="h-7 rounded-full px-2 text-[11px] font-medium text-[#8C8A82] underline-offset-2 transition-all duration-200 hover:text-[#14362B] hover:underline"
+                    className="h-7 rounded-full px-2 text-[11px] font-medium text-[#6B6962] underline-offset-2 transition-all duration-200 hover:text-[#14362B] hover:underline"
                     onClick={quitarTodosLosFiltros}
                     type="button"
                   >
@@ -4206,7 +4227,7 @@ function ExploradorInterno({
                   comparacion?.seleccion === claveSeleccion && localizacionesSeleccionadas.length > 0 ? () => setComparacion(null) : null
                 }
                 puedeGestionar={puedeGestionarReal}
-                relleno={(localizacion) => <PortadaSinFoto categoria={localizacion.tipoEspacio} />}
+                relleno={(localizacion) => <PortadaSinFoto categoria={localizacion.tipoEspacio} nombre={localizacion.nombre} />}
               />
             </div>
           ) : (
@@ -4223,7 +4244,7 @@ function ExploradorInterno({
                 )}
                 {errorInternet && <p className="mt-2 text-xs text-[#a33c32]" role="alert">{errorInternet}</p>}
                 {!buscando && !errorInternet && resultadosInternet.length === 0 && (
-                  <p className="mt-2 text-xs text-[#747b72]">{t("No hay lugares encontrados en internet.")}</p>
+                  <p className="mt-2 text-xs text-[#5D645B]">{t("No hay lugares encontrados en internet.")}</p>
                 )}
                 {resultadosInternet.length > 0 && (
                   <ul className="mt-2 space-y-2">
@@ -4240,7 +4261,7 @@ function ExploradorInterno({
                       return (
                         <li className="border-t border-[#edf0e9] pt-2" key={lugar.id}>
                           <p className="text-xs font-semibold text-[#30382f]">{lugar.nombre}</p>
-                          <p className="mt-0.5 text-[11px] leading-4 text-[#747b72]">{lugar.direccion}</p>
+                          <p className="mt-0.5 text-[11px] leading-4 text-[#5D645B]">{lugar.direccion}</p>
                           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
                             <a
                               className="inline-flex items-center gap-1 text-[11px] font-medium text-[#14362B] underline underline-offset-2"
@@ -4251,7 +4272,7 @@ function ExploradorInterno({
                               <ExternalLink size={12} /> {t("Ver en Maps")}
                             </a>
                             <EnlacesMapa
-                              claseCatastro="text-[11px] font-medium text-[#858b82] underline underline-offset-2 hover:text-[#14362B]"
+                              claseCatastro="text-[11px] font-medium text-[#5D645B] underline underline-offset-2 hover:text-[#14362B]"
                               claseEnlace="inline-flex items-center gap-1 text-[11px] font-medium text-[#14362B] underline underline-offset-2"
                               incluirMaps={false}
                               lugar={{ ...lugar, latitud: lugar.lat, longitud: lugar.lng }}
@@ -4283,7 +4304,7 @@ function ExploradorInterno({
                   </ul>
                 )}
                 <a
-                  className="mt-2 inline-flex items-center gap-1 text-[10px] text-[#858b82] underline underline-offset-2"
+                  className="mt-2 inline-flex items-center gap-1 text-[10px] text-[#5D645B] underline underline-offset-2"
                   href="https://www.openstreetmap.org/copyright"
                   rel="noreferrer"
                   target="_blank"
@@ -4295,7 +4316,7 @@ function ExploradorInterno({
 
             {ambitoBusqueda === "internet" && !busqueda.trim() && !presetActivo && (
               <div className="grid min-h-48 place-items-center border border-dashed border-[#cfd5cb] bg-white p-8 text-center">
-                <p className="text-sm text-[#7b8179]">{t("Escribe en el buscador para ver lugares en internet.")}</p>
+                <p className="text-sm text-[#5D645B]">{t("Escribe en el buscador para ver lugares en internet.")}</p>
               </div>
             )}
 
@@ -4311,7 +4332,7 @@ function ExploradorInterno({
                       <path d="m53 49 7 7" stroke="#C27A2C" strokeLinecap="round" strokeWidth="2" />
                     </svg>
                     <p className="mt-3 text-sm font-medium">{t("No hay resultados")}</p>
-                    <p className="mt-1 text-xs text-[#7b8179]">{t("Prueba a cambiar los filtros de búsqueda.")}</p>
+                    <p className="mt-1 text-xs text-[#5D645B]">{t("Prueba a cambiar los filtros de búsqueda.")}</p>
                     {puedeGestionar && (
                       <button
                         className="mt-3 inline-flex h-9 items-center gap-1.5 rounded-full bg-[#14362B] px-4 text-xs font-semibold text-white transition-all duration-200 hover:bg-[#0E271F]"
@@ -4409,7 +4430,7 @@ function ExploradorInterno({
                               latitud={localizacion.latitud}
                               longitud={localizacion.longitud}
                               nombre={localizacion.nombre}
-                              relleno={<PortadaSinFoto categoria={localizacion.tipoEspacio} />}
+                              relleno={<PortadaSinFoto categoria={localizacion.tipoEspacio} nombre={localizacion.nombre} />}
                             >
                               {botonAnadirFoto}
                             </FotoCinematografica>
@@ -4434,7 +4455,7 @@ function ExploradorInterno({
                                   />
                                 ) : (
                                   <span className="absolute inset-0 transition-transform duration-500 ease-out group-hover:scale-105">
-                                    <PortadaSinFoto categoria={localizacion.tipoEspacio} />
+                                    <PortadaSinFoto categoria={localizacion.tipoEspacio} nombre={localizacion.nombre} />
                                   </span>
                                 )}
                                 <span aria-hidden="true" className="tarjeta-velo pointer-events-none absolute inset-0" />
@@ -4609,101 +4630,104 @@ function ExploradorInterno({
 
                         {/* Ficha editorial compacta */}
                         <div className="flex flex-1 flex-col pt-4">
-                          <p className="flex items-center justify-between gap-3 font-mono text-[10px] uppercase tracking-[0.14em] text-stone-500">
+                          <p className="meta-tecnica flex items-center justify-between gap-3 font-mono text-[10px] tracking-[0.14em] text-stone-600">
                             <span className="truncate" title={localizacion.direccion || t("Dirección pendiente")}>
                               {[localizacion.distritoBarrio || localizacion.municipio, localizacion.tipoEspacio].filter(Boolean).join(" · ")}
                             </span>
-                            <span className="shrink-0 text-stone-400">
-                              {String(index + 1).padStart(2, "0")}/{String(filtradas.length).padStart(2, "0")}
-                            </span>
+                            <span className="shrink-0 font-semibold text-stone-700">{formatearContador(index + 1, filtradas.length)}</span>
                           </p>
                           <h3 className="mt-1.5 line-clamp-2 font-serif text-[1.65rem] font-normal leading-[1.1] tracking-tight text-[#111111] transition-colors duration-300 group-hover:text-[#14362B]">
                             {localizacion.nombre}
                           </h3>
-                          {localizacion.estilo && <p className="mt-1 line-clamp-1 font-serif text-sm italic text-stone-500">{localizacion.estilo}</p>}
+                          {localizacion.estilo && <p className="mt-1 line-clamp-1 font-serif text-sm italic text-stone-600">{localizacion.estilo}</p>}
+                          {/* Franja técnica: metadatos en monoespaciado (luz, kW, gálibo, coordenadas) */}
                           {(() => {
                             const datos = [
-                              localizacion.orientacionLuz ? { icono: <Sun aria-hidden="true" size={12} />, texto: localizacion.orientacionLuz } : null,
-                              localizacion.potenciaElectricaKw !== null ? { icono: <Zap aria-hidden="true" size={12} />, texto: `${localizacion.potenciaElectricaKw} kW` } : null,
-                              localizacion.espacioBaseProd ? { icono: <Building2 aria-hidden="true" size={12} />, texto: t("Base prod.") } : null,
-                              localizacion.esZbedepCentro ? { icono: <MapPin aria-hidden="true" size={12} />, texto: "ZBEDEP" } : null,
-                              localizacion.galiboCamionesM !== null ? { icono: <Route aria-hidden="true" size={12} />, texto: `${t("Gálibo")} ${localizacion.galiboCamionesM}m` } : null,
-                            ].filter((dato): dato is { icono: ReactElement; texto: string } => dato !== null);
+                              localizacion.orientacionLuz ? { rotulo: t("Luz"), valor: localizacion.orientacionLuz } : null,
+                              formatearPotencia(localizacion.potenciaElectricaKw) ? { rotulo: t("Potencia"), valor: formatearPotencia(localizacion.potenciaElectricaKw) } : null,
+                              formatearGalibo(localizacion.galiboCamionesM) ? { rotulo: t("Gálibo"), valor: formatearGalibo(localizacion.galiboCamionesM) } : null,
+                              formatearCoordenadas(localizacion.latitud, localizacion.longitud, 3) ? { rotulo: "GPS", valor: formatearCoordenadas(localizacion.latitud, localizacion.longitud, 3) } : null,
+                            ].filter((dato): dato is { rotulo: string; valor: string } => dato !== null);
                             return datos.length > 0 ? (
-                              <ul aria-label={t("Datos técnicos")} className="tarjeta-meta mt-3">
+                              <dl aria-label={t("Datos técnicos")} className="tarjeta-tecnica mt-3">
                                 {datos.map((dato) => (
-                                  <li key={dato.texto}>
-                                    {dato.icono}
-                                    <span className="truncate">{dato.texto}</span>
-                                  </li>
+                                  <div key={dato.rotulo}>
+                                    <dt>{dato.rotulo}</dt>
+                                    <dd>{dato.valor}</dd>
+                                  </div>
                                 ))}
-                              </ul>
+                              </dl>
                             ) : null;
                           })()}
                           {estaSinUbicar(gestionLocal[localizacion.id]) && (
                             <p className="mt-2 font-mono text-[10px] uppercase tracking-wider text-[#8a5a1a]">{t(ETIQUETA_SIN_UBICAR)}</p>
                           )}
 
+                          {/* Insignias de lectura rápida, siempre en el mismo orden: zona, base, permiso, trámite, plazo, jornada */}
+                          {(() => {
+                            const g = gestionLocal[localizacion.id];
+                            let plazoInsignia: ReactElement | null = null;
+                            if (!ocultarInterno && g?.fechaRodaje) {
+                              const plazo = calcularPlazo(motivoPlazo(localizacion, g), g.fechaRodaje, fechaMadridIso());
+                              if (plazo.limite && (plazo.estado === "enPlazo" || plazo.estado === "urgente" || plazo.estado === "fuera")) {
+                                const limite = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${plazo.limite}T12:00:00Z`));
+                                plazoInsignia = (
+                                  <span className={`insignia-plazo ${CLASE_ESTADO_PLAZO[plazo.estado]}`} title={t("Fecha límite de presentación en el Ayuntamiento")}>
+                                    <CalendarClock aria-hidden="true" size={10} /> {t(ETIQUETA_ESTADO_PLAZO[plazo.estado])} · {limite}
+                                  </span>
+                                );
+                              }
+                            }
+                            const jornadas = (jornadasPorLocalizacion.get(localizacion.id) ?? []).slice(0, 2);
+                            const etiquetaEstado = t(estadoLabel[estadoActual(localizacion)] ?? estadoActual(localizacion));
+                            const etiquetaAsignacion = asignacionActiva ? t(estadoProyectoLabel[asignacionActiva.estadoScouting] ?? asignacionActiva.estadoScouting) : "";
+                            // El estado de la asignación solo se repite si aporta algo distinto al estado de gestión que ya muestra la foto.
+                            const mostrarAsignacion = !ocultarInterno && !!asignacionActiva && etiquetaAsignacion.trim().toLowerCase() !== etiquetaEstado.trim().toLowerCase();
+                            const hayInsignias =
+                              localizacion.esZbedepCentro || localizacion.esZbe || localizacion.espacioBaseProd || !!plazoInsignia || mostrarAsignacion || jornadas.length > 0 ||
+                              (!ocultarInterno && (permisoEstadoValido(g?.permisoEstado) || evaluarTramite(g?.tramite).requiereAtencion));
+                            return hayInsignias ? (
+                              <div aria-label={t("Etiquetas técnicas")} className="tarjeta-insignias mt-2.5">
+                                {localizacion.esZbedepCentro && <span className="insignia-tec" data-tono="zona">ZBEDEP</span>}
+                                {localizacion.esZbe && <span className="insignia-tec" data-tono="aviso">ZBE</span>}
+                                {localizacion.espacioBaseProd && <span className="insignia-tec" data-tono="base">{t("Base prod.")}</span>}
+                                {!ocultarInterno && permisoEstadoValido(g?.permisoEstado) && <InsigniaPermiso compacta estado={g?.permisoEstado} />}
+                                {!ocultarInterno && <InsigniaTramite compacta tramite={g?.tramite} />}
+                                {plazoInsignia}
+                                {mostrarAsignacion && asignacionActiva && (
+                                  <span className={`insignia-plazo ${colorEstadoProyecto(asignacionActiva.estadoScouting)}`}>{etiquetaAsignacion}</span>
+                                )}
+                                {jornadas.map((jornada) => (
+                                  <span className="insignia-tec" data-tono="jornada" key={jornada.id} title={t("Está en la hoja de jornada")}>
+                                    <CalendarClock aria-hidden="true" size={10} /> {jornada.fecha.split("-").reverse().join("/")}
+                                    {jornada.titulo ? ` · ${jornada.titulo}` : ""}
+                                  </span>
+                                ))}
+                              </div>
+                            ) : null;
+                          })()}
+
+                          {/* Verificación y departamentos: una sola línea tenue, sin competir con las insignias */}
                           {(() => {
                             const departamentos = gestionLocal[localizacion.id]?.departamentos ?? [];
-                            const hayEtiquetas = localizacion.esZbe || departamentos.length > 0;
+                            const IconoVerificacion = verificacion.id === "verificado" ? CircleCheck : verificacion.id === "visitado" ? CircleDot : CircleDashed;
                             return (
-                              <div className="mt-3 flex flex-wrap items-center gap-1.5" aria-label={t("Etiquetas técnicas")}>
-                                {localizacion.esZbe && (
-                                  <span className="border border-[#826A2C]/40 px-1.5 py-px font-mono text-[9px] uppercase tracking-wider text-[#826A2C]">ZBE</span>
-                                )}
-                                {!ocultarInterno && permisoEstadoValido(gestionLocal[localizacion.id]?.permisoEstado) && (
-                                  <InsigniaPermiso compacta estado={gestionLocal[localizacion.id]?.permisoEstado} />
-                                )}
-                                {!ocultarInterno && <InsigniaTramite compacta tramite={gestionLocal[localizacion.id]?.tramite} />}
-                                {departamentos.map((departamento) => (
-                                  <span className="border border-[#D9D5CB] px-1.5 py-px font-mono text-[9px] uppercase tracking-wider text-stone-600" key={departamento}>{t(departamento)}</span>
-                                ))}
-                                <span
-                                  className="font-mono text-[9px] uppercase tracking-wider text-stone-500"
-                                  title={t(verificacion.etiqueta)}
-                                >
-                                  {hayEtiquetas ? "· " : ""}{t(verificacion.corta)}
+                              <p aria-label={t("Verificación por departamentos")} className="tarjeta-verificacion mt-2.5">
+                                <span className="tarjeta-verificacion-nivel" data-nivel={verificacion.id} title={t(verificacion.etiqueta)}>
+                                  <IconoVerificacion aria-hidden="true" size={12} />
+                                  {t(verificacion.corta)}
                                 </span>
-                              </div>
+                                {departamentos.length > 0 && <span className="tarjeta-verificacion-deptos">{departamentos.map((departamento) => t(departamento)).join(" · ")}</span>}
+                              </p>
                             );
                           })()}
 
                           {baseCercana && (
-                            <p className="mt-2 flex min-w-0 items-center gap-1.5 text-[11px] text-stone-500">
-                              <Route size={12} className="shrink-0" />
+                            <p className="mt-2 flex min-w-0 items-center gap-1.5 text-[11px] text-stone-600">
+                              <Route aria-hidden="true" size={12} className="shrink-0" />
                               <span className="truncate">{baseCercana}</span>
                             </p>
                           )}
-
-                          <div className="mt-2 flex flex-wrap items-center gap-1.5 empty:hidden">
-                            {(() => {
-                              const g = gestionLocal[localizacion.id];
-                              if (ocultarInterno || !g?.fechaRodaje) return null;
-                              const plazo = calcularPlazo(motivoPlazo(localizacion, g), g.fechaRodaje, fechaMadridIso());
-                              if (!plazo.limite || (plazo.estado !== "enPlazo" && plazo.estado !== "urgente" && plazo.estado !== "fuera")) return null;
-                              const limite = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${plazo.limite}T12:00:00Z`));
-                              return (
-                                <span
-                                  className={`flex items-center gap-1 rounded-sm px-2 py-0.5 text-[10px] font-semibold ${CLASE_ESTADO_PLAZO[plazo.estado]}`}
-                                  title={t("Fecha límite de presentación en el Ayuntamiento")}
-                                >
-                                  <CalendarClock size={11} /> {t(ETIQUETA_ESTADO_PLAZO[plazo.estado])} · {t("límite")} {limite}
-                                </span>
-                              );
-                            })()}
-                            {!ocultarInterno && asignacionActiva && (
-                              <span className={`rounded-sm px-2 py-0.5 text-[10px] font-semibold ${colorEstadoProyecto(asignacionActiva.estadoScouting)}`}>
-                                {t(estadoProyectoLabel[asignacionActiva.estadoScouting] ?? asignacionActiva.estadoScouting)}
-                              </span>
-                            )}
-                            {(jornadasPorLocalizacion.get(localizacion.id) ?? []).slice(0, 2).map((jornada) => (
-                              <span className="flex items-center gap-1 rounded-sm bg-[#e8efe9] px-2 py-0.5 text-[10px] font-semibold text-[#2c5b43]" key={jornada.id} title={t("Está en la hoja de jornada")}>
-                                <CalendarClock size={11} /> {jornada.fecha.split("-").reverse().join("/")}
-                                {jornada.titulo ? ` · ${jornada.titulo}` : ""}
-                              </span>
-                            ))}
-                          </div>
 
                           {/* Pie: accesos a cartografía y ficha */}
                           <div className="mt-auto flex items-center gap-1 pt-4">
@@ -4760,10 +4784,10 @@ function ExploradorInterno({
               ref={inputImportarRef}
               type="file"
             />
-            <span className="text-[10px] text-[#A09E96]">{puedeGestionarReal ? t("Copias JSON en Herramientas") : ""}</span>
+            <span className="text-[10px] text-[#6B6962]">{puedeGestionarReal ? t("Copias JSON en Herramientas") : ""}</span>
             {puedeGestionarReal && !edicionBloqueada && (
               <button
-                className="text-[10px] font-medium text-[#8a9188] underline-offset-2 transition-colors hover:text-[#a33c32] hover:underline"
+                className="text-[10px] font-medium text-[#5D645B] underline-offset-2 transition-colors hover:text-[#a33c32] hover:underline"
                 onClick={restaurarCatalogoOriginal}
                 type="button"
               >
@@ -4780,7 +4804,7 @@ function ExploradorInterno({
             <span className="size-2 rounded-full bg-[#4b8c68]" />
             <span className="text-xs font-semibold">{filtradas.length} localizaciones</span>
             <span className="mx-1 h-3 border-l border-[#dfe2db]" />
-            <span className="text-[10px] text-[#747b72]">Madrid</span>
+            <span className="text-[10px] text-[#5D645B]">Madrid</span>
             {conoSolar && !localizacionActivaId && (
               <button className="ml-1 border-l border-[#dfe2db] pl-2 text-[11px] font-semibold text-[#8a6410]" onClick={() => setConoSolar(null)} type="button">
                 {t("Sol")} {conoSolar.hora} · {t("Quitar")}
@@ -4892,8 +4916,8 @@ function ExploradorInterno({
             {/* Página de monografía: número de archivo, título grande y panorámica */}
             <div className="shrink-0 bg-white px-5 pb-6 pt-3 sm:px-9 sm:pt-6 print:bg-white">
               <div className="flex items-start justify-between gap-3">
-                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-stone-500">
-                  Archivo {String(Math.max(0, filtradas.findIndex((item) => item.id === localizacionActiva.id)) + 1).padStart(2, "0")} / {localizacionActiva.municipio || "Madrid"} · {localizacionActiva.tipoEspacio}
+                <p className="meta-tecnica text-[10px] tracking-[0.16em] text-stone-600">
+                  <span className="font-semibold text-[#111111]">{t("Archivo")} {formatearContador(Math.max(0, filtradas.findIndex((item) => item.id === localizacionActiva.id)) + 1, filtradas.length)}</span> · {localizacionActiva.municipio || "Madrid"} · {localizacionActiva.tipoEspacio}
                 </p>
                 <div className="locamad-no-print flex shrink-0 items-center gap-1">
                   {puedeGestionar && (
@@ -4937,7 +4961,7 @@ function ExploradorInterno({
                 </div>
               </div>
 
-              <h2 className="mt-6 font-serif text-3xl font-normal leading-[1.06] tracking-tight text-[#111111] sm:text-4xl" id="ficha-titulo">
+              <h2 className="mt-5 font-serif text-3xl font-normal leading-[1.06] tracking-tight text-[#111111] sm:text-4xl" id="ficha-titulo">
                 {localizacionActiva.nombre}
               </h2>
               <button
@@ -4966,11 +4990,31 @@ function ExploradorInterno({
               ) : (
                 Number.isFinite(localizacionActiva.latitud) &&
                 Number.isFinite(localizacionActiva.longitud) && (
-                  <p className="mt-1 font-mono text-[11px] text-stone-500">
+                  <p className="sr-only">
                     {localizacionActiva.latitud.toFixed(5)}, {localizacionActiva.longitud.toFixed(5)}
                   </p>
                 )
               )}
+              {(() => {
+                const g = gestionLocal[localizacionActiva.id];
+                const datos = [
+                  !fichaSinUbicar && formatearCoordenadas(localizacionActiva.latitud, localizacionActiva.longitud, 5) ? { rotulo: t("Coordenadas"), valor: formatearCoordenadas(localizacionActiva.latitud, localizacionActiva.longitud, 5) } : null,
+                  formatearPotencia(localizacionActiva.potenciaElectricaKw) ? { rotulo: t("Potencia"), valor: formatearPotencia(localizacionActiva.potenciaElectricaKw) } : null,
+                  formatearGalibo(localizacionActiva.galiboCamionesM) ? { rotulo: t("Gálibo"), valor: formatearGalibo(localizacionActiva.galiboCamionesM) } : null,
+                  localizacionActiva.orientacionLuz ? { rotulo: t("Luz"), valor: localizacionActiva.orientacionLuz } : null,
+                  g?.fechaRodaje && !ocultarInterno ? { rotulo: t("Rodaje"), valor: g.fechaRodaje.split("-").reverse().join("/") } : null,
+                ].filter((dato): dato is { rotulo: string; valor: string } => dato !== null);
+                return datos.length > 0 ? (
+                  <dl aria-label={t("Datos técnicos")} className="ficha-tecnica">
+                    {datos.map((dato) => (
+                      <div key={dato.rotulo}>
+                        <dt>{dato.rotulo}</dt>
+                        <dd>{dato.valor}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                ) : null;
+              })()}
               {!fichaSinUbicar && Number.isFinite(localizacionActiva.latitud) && Number.isFinite(localizacionActiva.longitud) && (
                 <AccesosCampo lugar={localizacionActiva} onCopiado={setNotificacion} parcela={catastro.parcela} />
               )}
@@ -5071,7 +5115,7 @@ function ExploradorInterno({
                 <button
                   className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#14362B]/20 bg-white px-3.5 text-xs font-semibold text-[#14362B] transition-all duration-200 hover:bg-[#F4F1EA]"
                   onClick={() => {
-                    setPestanaFicha({ id: localizacionActiva.id, pestana: "equipo" });
+                    setPestanaFicha({ id: localizacionActiva.id, pestana: "permisos" });
                     window.setTimeout(() => document.getElementById("ficha-bloque-propiedad")?.scrollIntoView({ block: "start" }), 80);
                   }}
                   type="button"
@@ -5113,25 +5157,39 @@ function ExploradorInterno({
               </div>
             </div>
             <div className="px-5 pb-10 pt-5 sm:px-7">
-              <div aria-label={t("Secciones de la ficha")} className="locamad-no-print sticky top-0 z-20 -mx-5 flex gap-1 overflow-x-auto border-b border-[#D6D3D1]/50 bg-white/95 px-5 backdrop-blur-md sm:-mx-7 sm:px-7" role="tablist">
-                {PESTANAS_FICHA.map(([id, etiqueta]) => (
+              <div aria-label={t("Secciones de la ficha")} className="ficha-bloques locamad-no-print sticky top-0 z-20 -mx-5 flex gap-0.5 overflow-x-auto border-b border-[#D6D3D1]/50 bg-white/95 px-5 backdrop-blur-md sm:-mx-7 sm:px-7" role="tablist">
+                {PESTANAS_FICHA.filter(({ interna }) => !(interna && ocultarInterno)).map(({ id, etiqueta, corta, icono: Icono }, posicion) => (
                   <button
                     aria-controls={`ficha-panel-${id}`}
                     aria-selected={pestanaFichaActual === id}
-                    className={`relative h-11 shrink-0 grow whitespace-nowrap px-1 font-mono text-[10px] uppercase tracking-[0.03em] transition-colors duration-200 sm:grow-0 sm:px-3 sm:tracking-[0.12em] ${
-                      pestanaFichaActual === id ? "text-[#111111]" : "text-stone-500 hover:text-[#111111]"
-                    }`}
+                    className="ficha-bloque"
+                    data-activo={pestanaFichaActual === id}
                     id={`ficha-tab-${id}`}
                     key={id}
-                    onClick={() => setPestanaFicha({ id: localizacionActiva.id, pestana: id })}
+                    onClick={(evento) => {
+                      setPestanaFicha({ id: localizacionActiva.id, pestana: id });
+                      // Solo desplazamiento horizontal de la barra (nunca mueve la página): centra la pestaña elegida.
+                      const pestana = evento.currentTarget;
+                      pestana.parentElement?.scrollTo({ left: pestana.offsetLeft - (pestana.parentElement.clientWidth - pestana.offsetWidth) / 2, behavior: "smooth" });
+                    }}
+                    onKeyDown={(evento) => {
+                      const destino = siguienteBloque(pestanaFichaActual, evento.key, ocultarInterno);
+                      if (!destino) return;
+                      evento.preventDefault();
+                      setPestanaFicha({ id: localizacionActiva.id, pestana: destino });
+                      document.getElementById(`ficha-tab-${destino}`)?.focus();
+                    }}
                     role="tab"
+                    tabIndex={pestanaFichaActual === id ? 0 : -1}
+                    title={t(etiqueta)}
                     type="button"
                   >
-                    {t(etiqueta)}
-                    <span
-                      aria-hidden="true"
-                      className={`absolute inset-x-2 bottom-0 h-px bg-[#111111] transition-opacity duration-200 ${pestanaFichaActual === id ? "opacity-100" : "opacity-0"}`}
-                    />
+                    <span aria-hidden="true" className="ficha-bloque-num">{String(posicion + 1).padStart(2, "0")}</span>
+                    <Icono aria-hidden="true" className="ficha-bloque-icono" size={13} />
+                    <span className="ficha-bloque-texto">
+                      <span className="ficha-bloque-largo">{t(etiqueta)}</span>
+                      <span className="ficha-bloque-corto">{t(corta)}</span>
+                    </span>
                   </button>
                 ))}
               </div>
@@ -5211,7 +5269,7 @@ function ExploradorInterno({
                         <ExternalLink size={12} /> Google Maps 3D
                       </a>
                       <EnlacesMapa
-                        claseCatastro="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#D6D3D1]/70 bg-white px-3 text-[11px] font-semibold text-[#747b72] hover:bg-[#f5f6f3]"
+                        claseCatastro="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#D6D3D1]/70 bg-white px-3 text-[11px] font-semibold text-[#5D645B] hover:bg-[#f5f6f3]"
                         claseEnlace="inline-flex h-8 items-center gap-1.5 rounded-full border border-[#D6D3D1]/70 bg-white px-3 text-[11px] font-semibold text-[#14362B] hover:bg-[#f5f6f3]"
                         lugar={localizacionActiva}
                         onCatastro={() => setNotificacion("Coordenadas copiadas: pégalas en el buscador del visor del Catastro.")}
@@ -5338,7 +5396,7 @@ function ExploradorInterno({
                   
                   {/* Calculadora Reserva de Espacio */}
                   <div className="my-4 rounded-xl border border-[#D6D3D1]/70 bg-[#F4F1EA] p-3.5">
-                    <div className="mb-2 text-[10px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">
+                    <div className="mb-2 text-[10px] font-bold uppercase tracking-[0.16em] text-[#7D5A30]">
                       {t("Calculadora Reserva de Espacio (Vía Pública)")}
                     </div>
 
@@ -5477,131 +5535,11 @@ function ExploradorInterno({
               </div>
 
               <div
-                aria-labelledby="ficha-tab-equipo"
-                className={`${pestanaFichaActual === "equipo" ? "block locamad-tab-panel" : "hidden"} space-y-5 pt-5 print:block`}
-                id="ficha-panel-equipo"
+                aria-labelledby="ficha-tab-scout"
+                className={`${pestanaFichaActual === "scout" ? "block locamad-tab-panel" : "hidden"} space-y-5 pt-5 print:block`}
+                id="ficha-panel-scout"
                 role="tabpanel"
               >
-                {!ocultarInterno && (
-                <section className="border-t border-[#D6D3D1]/50 pt-5">
-                  <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">
-                    {t("Permisos y gestión")}
-                  </h3>
-                  <div className="mt-3">
-                    <ResumenPermiso gestion={gestionLocal[localizacionActiva.id] ?? {}} />
-                  </div>
-                  {localizacionActiva.permisos.length > 0 ? (
-                    <div className="mt-3 space-y-2">
-                      {localizacionActiva.permisos.map((permiso) => (
-                        <article className="rounded-xl border border-[#D6D3D1]/70 bg-white p-3" key={permiso.id}>
-                          <p className="text-xs font-semibold">{permiso.tipo.replaceAll("_", " ")}</p>
-                          <p className="mt-1 text-[11px] text-[#737a71]">
-                            {permiso.organismo} · {permiso.estado.replaceAll("_", " ")}
-                            {permiso.numeroRegistro ? ` · ${permiso.numeroRegistro}` : ""}
-                          </p>
-                          <p className="mt-1 text-[11px] text-[#737a71]">
-                            Rodaje: {new Date(permiso.fechaRodajeInicio).toLocaleDateString(locale)} – {new Date(permiso.fechaRodajeFin).toLocaleDateString(locale)}
-                          </p>
-                        </article>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="mt-2 text-xs text-[#737a71]">{t("No hay permisos registrados para esta localización.")}</p>
-                  )}
-                  {localizacionActiva.asignaciones.some((asignacion) => asignacion.notasProduccion) ||
-                  localizacionActiva.contactos.some((contacto) => contacto.notasTrato) ? (
-                    <div className="mt-3 space-y-2">
-                      {localizacionActiva.asignaciones
-                        .filter((asignacion) => asignacion.notasProduccion)
-                        .map((asignacion) => (
-                          <p className="border-l-2 border-[#b88b43] bg-[#faf8f0] px-3 py-2 text-xs leading-5 text-[#5f6258]" key={asignacion.id}>
-                            {asignacion.notasProduccion}
-                          </p>
-                        ))}
-                      {localizacionActiva.contactos
-                        .filter((contacto) => contacto.notasTrato)
-                        .map((contacto) => (
-                          <p className="border-l-2 border-[#b88b43] bg-[#faf8f0] px-3 py-2 text-xs leading-5 text-[#5f6258]" key={contacto.id}>
-                            {contacto.notasTrato}
-                          </p>
-                        ))}
-                    </div>
-                  ) : (
-                    <p className="mt-2 text-xs text-[#737a71]">{t("Sin notas de permisos o producción.")}</p>
-                  )}
-                </section>
-                )}
-
-                {!ocultarInterno && (
-                  <>
-                    <PermisoRodaje
-                      editable={puedeGestionar}
-                      gestion={gestionLocal[localizacionActiva.id] ?? {}}
-                      key={`permiso-${localizacionActiva.id}`}
-                      onChange={(cambios) => actualizarGestion(localizacionActiva.id, cambios)}
-                      prefijo={`ficha-permiso-${localizacionActiva.id}`}
-                    />
-                    {(() => {
-                      const fila = calcularFila(entradaPresupuesto(localizacionActiva), gestionLocal[localizacionActiva.id]);
-                      return (
-                        <CostesLocalizacion
-                          editable={puedeGestionar}
-                          estimacionTasas={fila.tasas.total}
-                          gestion={gestionLocal[localizacionActiva.id] ?? {}}
-                          jornadasMontaje={fila.jornadasMontaje}
-                          jornadasRodaje={fila.jornadasRodaje}
-                          key={`costes-${localizacionActiva.id}`}
-                          onChange={(cambios) => actualizarGestion(localizacionActiva.id, cambios)}
-                          prefijo={`ficha-costes-${localizacionActiva.id}`}
-                        />
-                      );
-                    })()}
-                    <section className="scroll-mt-14" id="ficha-bloque-propiedad">
-                      <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">{t("Propiedad, tarifas y permisos")}</h3>
-                      <BloquePropiedadPermisos
-                        direccion={localizacionActiva.direccion}
-                        gestion={gestionLocal[localizacionActiva.id] ?? {}}
-                        key={localizacionActiva.id}
-                        onChange={(cambios) => actualizarGestion(localizacionActiva.id, cambios)}
-                        onCopiado={setNotificacion}
-                        titulo={localizacionActiva.nombre}
-                      />
-                    </section>
-
-                    {localizacionActiva.contactos.length > 0 && (
-                      <section className="border-t border-[#D6D3D1]/50 pt-5">
-                        <div className="flex items-center justify-between">
-                          <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">{t("Contactos responsables")}</h3>
-                          <span className="font-mono text-[11px] text-[#798176]">{localizacionActiva.contactos.length}</span>
-                        </div>
-                        <div className="mt-3 space-y-2">
-                          {localizacionActiva.contactos.map((contacto) => (
-                            <article className="rounded-xl border border-[#D6D3D1]/70 bg-white p-3.5" key={contacto.id}>
-                              <p className="text-sm font-semibold">{contacto.nombre}</p>
-                              <p className="mt-0.5 text-xs text-[#737a71]">{[contacto.rolCargo, contacto.telefono, contacto.email].filter(Boolean).join(" · ")}</p>
-                              <AccionesContacto
-                                direccion={localizacionActiva.direccion}
-                                email={contacto.email ?? ""}
-                                nombre={contacto.nombre}
-                                onCopiado={setNotificacion}
-                                rol={contacto.rolCargo}
-                                telefono={contacto.telefono ?? ""}
-                                titulo={localizacionActiva.nombre}
-                              />
-                              {contacto.notasTrato && (
-                                <div className="mt-3 border-l-2 border-[#b88b43] bg-[#faf8f0] px-3 py-2">
-                                  <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#84724b]">{t("Notas de acceso / acometida")}</p>
-                                  <p className="mt-1 text-xs leading-5 text-[#5f6258]">{contacto.notasTrato}</p>
-                                </div>
-                              )}
-                            </article>
-                          ))}
-                        </div>
-                      </section>
-                    )}
-                  </>
-                )}
-
                 {!ocultarInterno && (
                   <>
                     <h3 className="border-b border-[#D6D3D1]/50 pb-2 text-sm font-semibold tracking-tight text-[#14362B]">
@@ -5626,13 +5564,12 @@ function ExploradorInterno({
                       prefijo={`ficha-${localizacionActiva.id}`}
                       techScout={gestionLocal[localizacionActiva.id]?.techScout}
                     />
-                    <HistorialFicha historial={gestionLocal[localizacionActiva.id]?.historial} key={`historial-${localizacionActiva.id}`} />
                   </>
                 )}
 
                 <section className="locamad-no-print">
                   <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">{t("Departamentos")}</h3>
-                  <p className="mt-1 text-[11px] text-[#737a71]">{t("Quién solicita o valida esta localización")}</p>
+                  <p className="mt-1 text-[11px] text-[#5D645B]">{t("Quién solicita o valida esta localización")}</p>
                   <div className="mt-2.5 flex flex-wrap gap-1.5" role="group" aria-label={t("Departamentos")}>
                     {DEPARTAMENTOS_SCOUTING.map((departamento) => {
                       const marcados = gestionLocal[localizacionActiva.id]?.departamentos ?? [];
@@ -5724,7 +5661,7 @@ function ExploradorInterno({
                         <div>
                           <div className="flex items-center justify-between text-[11px] font-semibold text-[#31382f]">
                             <span>Scouting técnico: {marcadas.length}/{CHECKLIST_SCOUTING.length} completado</span>
-                            <span className="text-[#788276]">{progreso}%</span>
+                            <span className="text-[#5D645B]">{progreso}%</span>
                           </div>
                           <div aria-hidden="true" className="mt-1 h-1.5 w-full bg-[#e3e6df]">
                             <div className={`h-full transition-all ${progreso === 100 ? "bg-[#3f9a5f]" : "bg-[#b68a3a]"}`} style={{ width: `${progreso}%` }} />
@@ -5754,7 +5691,7 @@ function ExploradorInterno({
                 <section className="border-t border-[#D6D3D1]/50 pt-5">
                   <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">{t("Proyectos")}</h3>
                   {proyectos.length === 0 ? (
-                    <p className="mt-3 text-xs text-[#747b72]">Crea un proyecto con «+ Nuevo proyecto» para asignarle localizaciones.</p>
+                    <p className="mt-3 text-xs text-[#5D645B]">Crea un proyecto con «+ Nuevo proyecto» para asignarle localizaciones.</p>
                   ) : (
                     <ul className="mt-3 space-y-1.5">
                       {proyectos.map((proyecto) => {
@@ -5800,6 +5737,147 @@ function ExploradorInterno({
                   )}
                 </section>
               </div>
+
+              {!ocultarInterno && (
+                <div
+                  aria-labelledby="ficha-tab-permisos"
+                  className={`${pestanaFichaActual === "permisos" ? "block locamad-tab-panel" : "hidden"} space-y-5 pt-5 print:block`}
+                  id="ficha-panel-permisos"
+                  role="tabpanel"
+                >
+                    {!ocultarInterno && (
+                  <section className="border-t border-[#D6D3D1]/50 pt-5">
+                    <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">
+                      {t("Permisos y gestión")}
+                    </h3>
+                    <div className="mt-3">
+                      <ResumenPermiso gestion={gestionLocal[localizacionActiva.id] ?? {}} />
+                    </div>
+                    {localizacionActiva.permisos.length > 0 ? (
+                      <div className="mt-3 space-y-2">
+                        {localizacionActiva.permisos.map((permiso) => (
+                          <article className="rounded-xl border border-[#D6D3D1]/70 bg-white p-3" key={permiso.id}>
+                            <p className="text-xs font-semibold">{permiso.tipo.replaceAll("_", " ")}</p>
+                            <p className="mt-1 text-[11px] text-[#5D645B]">
+                              {permiso.organismo} · {permiso.estado.replaceAll("_", " ")}
+                              {permiso.numeroRegistro ? ` · ${permiso.numeroRegistro}` : ""}
+                            </p>
+                            <p className="mt-1 text-[11px] text-[#5D645B]">
+                              Rodaje: {new Date(permiso.fechaRodajeInicio).toLocaleDateString(locale)} – {new Date(permiso.fechaRodajeFin).toLocaleDateString(locale)}
+                            </p>
+                          </article>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="mt-2 text-xs text-[#5D645B]">{t("No hay permisos registrados para esta localización.")}</p>
+                    )}
+                    {localizacionActiva.asignaciones.some((asignacion) => asignacion.notasProduccion) ||
+                    localizacionActiva.contactos.some((contacto) => contacto.notasTrato) ? (
+                      <div className="mt-3 space-y-2">
+                        {localizacionActiva.asignaciones
+                          .filter((asignacion) => asignacion.notasProduccion)
+                          .map((asignacion) => (
+                            <p className="border-l-2 border-[#b88b43] bg-[#faf8f0] px-3 py-2 text-xs leading-5 text-[#5f6258]" key={asignacion.id}>
+                              {asignacion.notasProduccion}
+                            </p>
+                          ))}
+                        {localizacionActiva.contactos
+                          .filter((contacto) => contacto.notasTrato)
+                          .map((contacto) => (
+                            <p className="border-l-2 border-[#b88b43] bg-[#faf8f0] px-3 py-2 text-xs leading-5 text-[#5f6258]" key={contacto.id}>
+                              {contacto.notasTrato}
+                            </p>
+                          ))}
+                      </div>
+                    ) : (
+                      <p className="mt-2 text-xs text-[#5D645B]">{t("Sin notas de permisos o producción.")}</p>
+                    )}
+                  </section>
+                  )}
+  
+                  {!ocultarInterno && (
+                    <>
+                      <PermisoRodaje
+                        editable={puedeGestionar}
+                        gestion={gestionLocal[localizacionActiva.id] ?? {}}
+                        key={`permiso-${localizacionActiva.id}`}
+                        onChange={(cambios) => actualizarGestion(localizacionActiva.id, cambios)}
+                        prefijo={`ficha-permiso-${localizacionActiva.id}`}
+                      />
+                      {(() => {
+                        const fila = calcularFila(entradaPresupuesto(localizacionActiva), gestionLocal[localizacionActiva.id]);
+                        return (
+                          <CostesLocalizacion
+                            editable={puedeGestionar}
+                            estimacionTasas={fila.tasas.total}
+                            gestion={gestionLocal[localizacionActiva.id] ?? {}}
+                            jornadasMontaje={fila.jornadasMontaje}
+                            jornadasRodaje={fila.jornadasRodaje}
+                            key={`costes-${localizacionActiva.id}`}
+                            onChange={(cambios) => actualizarGestion(localizacionActiva.id, cambios)}
+                            prefijo={`ficha-costes-${localizacionActiva.id}`}
+                          />
+                        );
+                      })()}
+                      <section className="scroll-mt-14" id="ficha-bloque-propiedad">
+                        <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">{t("Propiedad, tarifas y permisos")}</h3>
+                        <BloquePropiedadPermisos
+                          direccion={localizacionActiva.direccion}
+                          gestion={gestionLocal[localizacionActiva.id] ?? {}}
+                          key={localizacionActiva.id}
+                          onChange={(cambios) => actualizarGestion(localizacionActiva.id, cambios)}
+                          onCopiado={setNotificacion}
+                          titulo={localizacionActiva.nombre}
+                        />
+                      </section>
+  
+                      {localizacionActiva.contactos.length > 0 && (
+                        <section className="border-t border-[#D6D3D1]/50 pt-5">
+                          <div className="flex items-center justify-between">
+                            <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">{t("Contactos responsables")}</h3>
+                            <span className="font-mono text-[11px] text-[#5D645B]">{localizacionActiva.contactos.length}</span>
+                          </div>
+                          <div className="mt-3 space-y-2">
+                            {localizacionActiva.contactos.map((contacto) => (
+                              <article className="rounded-xl border border-[#D6D3D1]/70 bg-white p-3.5" key={contacto.id}>
+                                <p className="text-sm font-semibold">{contacto.nombre}</p>
+                                <p className="mt-0.5 text-xs text-[#5D645B]">{[contacto.rolCargo, contacto.telefono, contacto.email].filter(Boolean).join(" · ")}</p>
+                                <AccionesContacto
+                                  direccion={localizacionActiva.direccion}
+                                  email={contacto.email ?? ""}
+                                  nombre={contacto.nombre}
+                                  onCopiado={setNotificacion}
+                                  rol={contacto.rolCargo}
+                                  telefono={contacto.telefono ?? ""}
+                                  titulo={localizacionActiva.nombre}
+                                />
+                                {contacto.notasTrato && (
+                                  <div className="mt-3 border-l-2 border-[#b88b43] bg-[#faf8f0] px-3 py-2">
+                                    <p className="text-[10px] font-bold uppercase tracking-[0.08em] text-[#84724b]">{t("Notas de acceso / acometida")}</p>
+                                    <p className="mt-1 text-xs leading-5 text-[#5f6258]">{contacto.notasTrato}</p>
+                                  </div>
+                                )}
+                              </article>
+                            ))}
+                          </div>
+                        </section>
+                      )}
+                    </>
+                  )}
+  
+                  </div>
+                )}
+
+              {!ocultarInterno && (
+                <div
+                  aria-labelledby="ficha-tab-historial"
+                  className={`${pestanaFichaActual === "historial" ? "block locamad-tab-panel" : "hidden"} space-y-5 pt-5 print:block`}
+                  id="ficha-panel-historial"
+                  role="tabpanel"
+                >
+                    <HistorialFicha historial={gestionLocal[localizacionActiva.id]?.historial} key={`historial-${localizacionActiva.id}`} />
+                </div>
+              )}
             </div>
             </div>
           </aside>
@@ -6202,7 +6280,7 @@ function ExploradorInterno({
               {/* Barra de controles (se oculta al imprimir) */}
               <div className="locamad-dossier-toolbar flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-[#D6D3D1]/50 bg-white px-4 py-3 sm:px-5">
                 <div className="min-w-0">
-                  <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-[#A0784A]">{t("Vista previa")}</p>
+                  <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-[#7D5A30]">{t("Vista previa")}</p>
                   <p className="truncate text-sm font-semibold tracking-tight text-[#14362B] sm:text-base">
                     {t("Dossier de Scouting")} ({dossierVisibles?.length ?? 0})
                   </p>
@@ -6232,7 +6310,7 @@ function ExploradorInterno({
 
                 {formatoDossier !== "tecnico" && (
                   <>
-                    <label className="flex min-w-[10rem] flex-1 flex-col gap-0.5 text-[9px] font-bold uppercase tracking-[0.12em] text-[#A0784A] sm:max-w-[16rem]">
+                    <label className="flex min-w-[10rem] flex-1 flex-col gap-0.5 text-[9px] font-bold uppercase tracking-[0.12em] text-[#7D5A30] sm:max-w-[16rem]">
                       {t("Título de la portada")}
                       <input
                         className="h-8 rounded-lg border border-[#D6D3D1]/70 bg-white px-2.5 text-xs font-normal normal-case tracking-normal text-[#111111] outline-none focus:border-[#14362B]"
@@ -6247,7 +6325,7 @@ function ExploradorInterno({
                         value={tituloDossier}
                       />
                     </label>
-                    <label className="flex min-w-[8rem] flex-1 flex-col gap-0.5 text-[9px] font-bold uppercase tracking-[0.12em] text-[#A0784A] sm:max-w-[12rem]">
+                    <label className="flex min-w-[8rem] flex-1 flex-col gap-0.5 text-[9px] font-bold uppercase tracking-[0.12em] text-[#7D5A30] sm:max-w-[12rem]">
                       {t("Cliente / productora")}
                       <input
                         className="h-8 rounded-lg border border-[#D6D3D1]/70 bg-white px-2.5 text-xs font-normal normal-case tracking-normal text-[#111111] outline-none focus:border-[#14362B]"
@@ -6421,40 +6499,9 @@ function Detail({
   );
 }
 
-// Portada editorial para localizaciones sin fotografía: degradado verde bosque, retícula de plano y categoría.
-function PortadaSinFoto({ categoria, grande = false }: { categoria: string; grande?: boolean }) {
-  const { t } = useIdioma();
-  return (
-    <span aria-hidden="true" className="absolute inset-0 overflow-hidden bg-[#1F3A30]">
-      <span
-        className="absolute inset-0 opacity-[0.16]"
-        style={{
-          backgroundImage:
-            "linear-gradient(rgba(255,255,255,0.9) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.9) 1px, transparent 1px), linear-gradient(rgba(255,255,255,0.35) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.35) 1px, transparent 1px)",
-          backgroundSize: grande ? "96px 96px, 96px 96px, 24px 24px, 24px 24px" : "64px 64px, 64px 64px, 16px 16px, 16px 16px",
-          backgroundPosition: "-1px -1px",
-        }}
-      />
-      <span className="absolute -right-6 -top-10 size-48 rounded-full border border-white/10" />
-      <span className="absolute -right-2 -top-6 size-32 rounded-full border border-dashed border-white/10" />
-      <Building2
-        className={`absolute text-white/[0.09] ${grande ? "-bottom-6 right-6 size-56" : "-bottom-4 right-3 size-32"}`}
-        strokeWidth={0.9}
-      />
-      <span className={`absolute left-0 top-0 flex items-center gap-1.5 text-white/55 ${grande ? "p-5" : "p-3 pt-14"}`}>
-        <Camera size={grande ? 18 : 14} strokeWidth={1.6} />
-        <span className="text-[9px] font-semibold uppercase tracking-[0.22em]">{t("Pendiente de foto")}</span>
-      </span>
-      <span className={`absolute inset-x-0 bottom-0 ${grande ? "p-6" : "p-3.5"}`}>
-        <span className="block text-[9px] font-semibold uppercase tracking-[0.28em] text-[#D9B98C]">{t("LocaMAD · Localización")}</span>
-        <span
-          className={`mt-1 line-clamp-2 block font-serif italic leading-tight text-white ${grande ? "text-3xl" : "text-xl"}`}
-        >
-          {categoria || "Localización"}
-        </span>
-      </span>
-    </span>
-  );
+// Portada editorial para localizaciones sin fotografía: plano arquitectónico según el tipo de espacio.
+function PortadaSinFoto({ categoria, nombre, grande = false }: { categoria: string; nombre?: string; grande?: boolean }) {
+  return <PortadaArquitectonica categoria={categoria} grande={grande} nombre={nombre} />;
 }
 
 /** Editor de nota con borrador local: guarda al perder el foco, al cerrar la ficha o con el botón rápido. */
@@ -6511,7 +6558,7 @@ function NotaScouting({
         value={borrador}
       />
       <div className="locamad-no-print mt-2 flex items-center justify-between gap-3">
-        <span className="text-[11px] text-[#737a71]">
+        <span className="text-[11px] text-[#5D645B]">
           {pendiente ? t("Cambios sin guardar") : sincronizada ? t("Guardado y sincronizado") : t("Guardado en este dispositivo")}
         </span>
         <button
@@ -6574,7 +6621,7 @@ function SemaforoSelector<T extends string>({
   const puntos: Record<TonoSemaforo, string> = { verde: "bg-[#3f9a5f]", ambar: "bg-[#d9a21b]", rojo: "bg-[#c4503f]" };
   return (
     <div role="radiogroup" aria-label={t(etiqueta)}>
-      <p className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[#788276]">{t(etiqueta)}</p>
+      <p className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[#5D645B]">{t(etiqueta)}</p>
       <div className="mt-1.5 flex flex-col gap-1">
         {opciones.map((opcion) => {
           const activa = valor === opcion.id;
@@ -6716,7 +6763,7 @@ function LuzSolarMadrid({ tipoEspacio, impresion = false }: { tipoEspacio: strin
       <div className="grid grid-cols-2 gap-1.5">
         {filas.map(([etiqueta, valor]) => (
           <div className="border border-[#dfe3db] bg-white px-2 py-1.5" key={etiqueta}>
-            <p className="text-[9px] uppercase tracking-[0.06em] text-[#7b8179]">{t(etiqueta)}</p>
+            <p className="text-[9px] uppercase tracking-[0.06em] text-[#5D645B]">{t(etiqueta)}</p>
             <p className="mt-0.5 text-xs font-bold text-[#183d32]">{valor}</p>
           </div>
         ))}

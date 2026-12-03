@@ -315,7 +315,7 @@ export default function CapturaRapida({ proyectoId, proyectos, guardando, existe
   };
 
   const campo = "mt-1 h-12 w-full rounded-xl border border-[#D6D3D1]/70 bg-white px-3 text-base font-normal normal-case tracking-normal text-[#111111] outline-none focus:border-[#14362B]";
-  const etiqueta = "block text-[10px] font-bold uppercase tracking-[0.12em] text-[#A0784A]";
+  const etiqueta = "block text-[10px] font-bold uppercase tracking-[0.12em] text-[#7D5A30]";
   const pildora = (activa: boolean) =>
     `h-10 rounded-full border px-3.5 text-xs font-semibold transition-colors ${activa ? "border-[#14362B] bg-[#14362B] text-white" : "border-[#D6D3D1]/70 bg-white text-[#4A4842]"}`;
 
@@ -333,7 +333,7 @@ export default function CapturaRapida({ proyectoId, proyectos, guardando, existe
       >
         <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[#D6D3D1]/50 bg-white px-4 py-3">
           <div className="min-w-0">
-            <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">{t("Modo Scouting en Calle")}</p>
+            <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#7D5A30]">{t("Modo Scouting en Calle")}</p>
             <h2 className="truncate font-serif text-xl text-[#14362B]">{t("Captura rápida")}</h2>
           </div>
           <button aria-label={t("Cerrar")} className="grid size-11 shrink-0 place-items-center rounded-full border border-[#D6D3D1]/70 text-[#596158] active:bg-[#F1F0EC]" onClick={cerrar} type="button">
@@ -627,7 +627,7 @@ export default function CapturaRapida({ proyectoId, proyectos, guardando, existe
                   </button>
                 ))}
               </div>
-              {puedeDictar && <p className="text-[10px] text-[#8C8A82]">{t("El dictado usa el servicio de voz de tu navegador.")}</p>}
+              {puedeDictar && <p className="text-[10px] text-[#6B6962]">{t("El dictado usa el servicio de voz de tu navegador.")}</p>}
             </div>
             {modo === "nueva" && (
               <label className={etiqueta}>
@@ -655,7 +655,7 @@ export default function CapturaRapida({ proyectoId, proyectos, guardando, existe
             {(guardando || subiendo) && <LoaderCircle className="animate-spin" size={18} />}
             {t(guardando ? "Guardando..." : subiendo ? "Subiendo foto…" : modo === "existente" ? "Añadir tomas a la ficha" : "Guardar localización")}
           </button>
-          <p className="mt-1.5 text-center text-[10px] text-[#8C8A82]">
+          <p className="mt-1.5 text-center text-[10px] text-[#6B6962]">
             {modo === "existente" ? t("Las fotos se suman a su galería y la nota queda en las notas de jefatura.") : t("Se guarda como «Visitado (Loc. Manager)»")}
             {modo === "nueva" && !punto ? ` · ${t(ETIQUETA_SIN_UBICAR)}` : ""}
           </p>

@@ -481,7 +481,7 @@ export default function PlanJornada({
                   <article className="border-b border-[#D6D3D1]/70 py-4">
                     <div className="flex gap-3 sm:gap-4">
                       <div className="flex w-8 shrink-0 flex-col items-center gap-2">
-                        <span className="font-serif text-3xl font-light leading-none text-stone-400">{String(indice + 1).padStart(2, "0")}</span>
+                        <span className="font-serif text-3xl font-light leading-none text-stone-500">{String(indice + 1).padStart(2, "0")}</span>
                         {editable && (
                           <span
                             aria-hidden="true"

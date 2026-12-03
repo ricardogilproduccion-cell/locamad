@@ -110,7 +110,7 @@ export function CamposLogisticaRodaje({ valor, onChange }: { valor: Gestion; onC
 function NotasLogisticaRodaje({ valor }: { valor: Gestion }) {
   const { t } = useIdioma();
   const rellenas = CAMPOS_LOGISTICA.filter(([clave]) => valor[clave]?.trim());
-  if (rellenas.length === 0) return <p className="mt-2 text-xs text-[#737a71]">{t("Sin indicaciones logísticas.")}</p>;
+  if (rellenas.length === 0) return <p className="mt-2 text-xs text-[#5D645B]">{t("Sin indicaciones logísticas.")}</p>;
   return (
     <dl className="mt-2 space-y-2">
       {rellenas.map(([clave, etiqueta]) => (
@@ -208,7 +208,7 @@ function DistanciaBase({
             ≈ {formatearKm(traslado.km)} · ≈ {traslado.minutos} min
           </p>
           <p className="mt-0.5 text-xs text-[#6B6962]">{referencia.punto.nombre}</p>
-          <p className="mt-1 text-[11px] text-[#8C8A82]">{t("Estimación orientativa en vehículo (incluye aparcamiento), sin tráfico en tiempo real.")}</p>
+          <p className="mt-1 text-[11px] text-[#6B6962]">{t("Estimación orientativa en vehículo (incluye aparcamiento), sin tráfico en tiempo real.")}</p>
           <a className={`${claseChip} locamad-no-print mt-2`} href={urlRuta(lugar, referencia.punto)} rel="noreferrer" target="_blank">
             <Navigation size={12} /> {t("Ver ruta en Google Maps")}
           </a>
@@ -220,7 +220,7 @@ function DistanciaBase({
 
       <details className="locamad-no-print mt-3">
         <summary className="cursor-pointer text-xs font-semibold text-[#14362B]">{t("Configurar punto de referencia")}</summary>
-        <p className="mt-1.5 text-[11px] text-[#8C8A82]">
+        <p className="mt-1.5 text-[11px] text-[#6B6962]">
           {ambito ? `${t("Se guarda para el proyecto")} «${ambito}».` : t("Se guarda como referencia general de este navegador.")}
         </p>
         <div className="mt-2 grid gap-2">
@@ -299,7 +299,7 @@ export default function BloqueEntorno({
             ? `${t("Referencia catastral")} ${catastro.parcela.referencia} · ${catastro.parcela.direccion}`
             : t("El Catastro no identifica una parcela en este punto.")}
       </p>
-      <p className="mt-1 text-[10px] text-[#8C8A82]">{t("Zonas según geometrías aproximadas: confirma con la información oficial.")}</p>
+      <p className="mt-1 text-[10px] text-[#6B6962]">{t("Zonas según geometrías aproximadas: confirma con la información oficial.")}</p>
         </>
       )}
 

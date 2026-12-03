@@ -121,7 +121,7 @@ export default function SelectorFotos({
       >
         <UploadCloud className="mx-auto text-[#687c67]" size={20} />
         <p className="mt-2 text-xs font-medium text-[#50594f]">Arrastra las fotos aquí o examina los archivos</p>
-        <p className="mt-1 text-[10px] text-[#858b82]">JPG, PNG o WebP · Máximo 8 MB por imagen · Hasta 8 fotos</p>
+        <p className="mt-1 text-[10px] text-[#5D645B]">JPG, PNG o WebP · Máximo 8 MB por imagen · Hasta 8 fotos</p>
         <input
           accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
           className="sr-only"
@@ -150,7 +150,7 @@ export default function SelectorFotos({
 
       {(fotos.length > 0 || previews.length > 0) && (
         <>
-          <p className="mt-3 text-[10px] text-[#737a71]">
+          <p className="mt-3 text-[10px] text-[#5D645B]">
             La primera foto es la portada. Usa «Usar como portada» para cambiarla.
           </p>
           <div className="locamad-print-gallery mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">

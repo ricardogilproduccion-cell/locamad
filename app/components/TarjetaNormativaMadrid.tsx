@@ -121,7 +121,7 @@ export default function TarjetaNormativaMadrid({ evaluacion, compacta = false, c
       </p>
 
       {!compacta && (
-        <p className="mt-2 text-[10px] leading-4 text-[#8C8A82]">
+        <p className="mt-2 text-[10px] leading-4 text-[#6B6962]">
           {t("Información orientativa basada en zonas aproximadas: confirma trámites, plazos y restricciones con el Ayuntamiento de Madrid.")}
         </p>
       )}

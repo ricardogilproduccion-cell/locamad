@@ -11,7 +11,7 @@
   --lb-sobre-verde: #f5f3ee;
   --lb-ambar: #8a6437;
   --lb-hueco: #e7e4dc;
-  --lb-serif: Georgia, "Times New Roman", serif;
+  --lb-serif: var(--font-editorial), Georgia, "Times New Roman", serif;
   position: fixed;
   inset: 0;
   z-index: 3500;
@@ -30,7 +30,7 @@
   --lb-tinta: #f4f1ea;
   --lb-suave: #b0ab9f;
   --lb-linea: #2c2926;
-  --lb-verde: #2a8f68;
+  --lb-verde: #26805d;
   --lb-verde-texto: #7fddb3;
   --lb-sobre-verde: #ffffff;
   --lb-ambar: #d9b98c;
@@ -42,7 +42,7 @@
   --lb-fondo: #000000;
   --lb-tinta: #f5f3ee;
   --lb-linea: rgb(245 243 238 / 0.25);
-  --lb-verde: #2a8f68;
+  --lb-verde: #26805d;
   --lb-sobre-verde: #ffffff;
   grid-template-rows: minmax(0, 1fr);
 }
@@ -614,7 +614,7 @@
 }
 
 .lb-segmento button[aria-pressed="true"] {
-  background: #2a8f68;
+  background: #26805d;
   color: #ffffff;
 }
 

@@ -77,7 +77,7 @@ export default function VentanaMeteo({ latitud, longitud }: { latitud: number; l
       <div className="overflow-x-auto rounded-2xl border border-[#D6D3D1]/70 bg-white">
         <table className="w-full min-w-[520px] border-collapse text-left text-xs">
           <thead>
-            <tr className="border-b border-[#D6D3D1]/50 text-[9px] font-bold uppercase tracking-[0.1em] text-[#A0784A]">
+            <tr className="border-b border-[#D6D3D1]/50 text-[9px] font-bold uppercase tracking-[0.1em] text-[#7D5A30]">
               <th className="px-3 py-2">{t("Día")}</th>
               <th className="px-2 py-2">{t("Máx. / mín.")}</th>
               <th className="px-2 py-2">{t("Lluvia")}</th>
@@ -99,13 +99,13 @@ export default function VentanaMeteo({ latitud, longitud }: { latitud: number; l
                       <Icono aria-hidden="true" className="shrink-0 text-[#14362B]" size={18} />
                       <span>
                         <span className="block font-semibold capitalize text-[#111111]">{dia(d.fecha)}</span>
-                        <span className="block text-[10px] text-[#8C8A82]">{t(etiqueta)}</span>
+                        <span className="block text-[10px] text-[#6B6962]">{t(etiqueta)}</span>
                       </span>
                     </span>
                   </td>
                   <td className="px-2 py-2 font-mono">
                     <span className="font-semibold text-[#111111]">{Math.round(d.tmax)}°</span>
-                    <span className="text-[#8C8A82]"> / {Math.round(d.tmin)}°</span>
+                    <span className="text-[#6B6962]"> / {Math.round(d.tmin)}°</span>
                   </td>
                   <td className="px-2 py-2">
                     <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[11px] font-semibold ${CLASE_AVISO[lluvia]}`}>
@@ -119,7 +119,7 @@ export default function VentanaMeteo({ latitud, longitud }: { latitud: number; l
                     >
                       <Wind size={11} /> {d.viento != null ? Math.round(d.viento) : "—"} km/h
                     </span>
-                    {d.rachas != null && <span className="ml-1 text-[10px] text-[#8C8A82]">({t("rachas")} {Math.round(d.rachas)})</span>}
+                    {d.rachas != null && <span className="ml-1 text-[10px] text-[#6B6962]">({t("rachas")} {Math.round(d.rachas)})</span>}
                   </td>
                   <td className="px-2 py-2 font-mono font-semibold text-[#111111]">{d.amanecer}</td>
                   <td className="px-2 py-2 font-mono font-semibold text-[#111111]">{d.atardecer}</td>
@@ -142,7 +142,7 @@ export default function VentanaMeteo({ latitud, longitud }: { latitud: number; l
         </div>
       )}
 
-      <p className="text-[10px] leading-4 text-[#8C8A82]">
+      <p className="text-[10px] leading-4 text-[#6B6962]">
         {t("Previsión Open-Meteo (modelo regional, resolución de varios km) para estas coordenadas. Viento: ≥ 25 km/h vigilar palios y banderas; ≥ 40 km/h no recomendable para drones, grúas ni plataformas. Orientativo: consulta AEMET antes del rodaje.")}
       </p>
     </div>

@@ -89,9 +89,9 @@ export default function AsistenteIAConfig({
       >
         <header className="flex shrink-0 items-center justify-between gap-2 border-b border-[#D6D3D1]/50 bg-white px-5 py-4">
           <div className="min-w-0">
-            <p className="truncate text-[10px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">{t("Opcional · tu propia clave")}</p>
+            <p className="truncate text-[10px] font-bold uppercase tracking-[0.16em] text-[#7D5A30]">{t("Opcional · tu propia clave")}</p>
             <h2 className="flex items-center gap-2 font-serif text-2xl text-[#14362B]">
-              <Sparkles aria-hidden="true" className="text-[#A0784A]" size={20} /> {t("Asistente IA")}
+              <Sparkles aria-hidden="true" className="text-[#7D5A30]" size={20} /> {t("Asistente IA")}
             </h2>
           </div>
           <button aria-label={t("Cerrar")} className="grid size-9 shrink-0 place-items-center rounded-full border border-[#D6D3D1]/70 text-[#596158] hover:bg-[#F4F1EA]" onClick={onCerrar} type="button">
@@ -105,7 +105,7 @@ export default function AsistenteIAConfig({
           </p>
 
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#A0784A]">{t("Proveedor")}</p>
+            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#7D5A30]">{t("Proveedor")}</p>
             <div className="mt-1.5 grid grid-cols-2 gap-2" role="radiogroup" aria-label={t("Proveedor")}>
               {(Object.keys(PROVEEDORES) as ProveedorIA[]).map((id) => (
                 <button
@@ -125,7 +125,7 @@ export default function AsistenteIAConfig({
           </div>
 
           <label className="block">
-            <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#A0784A]">
+            <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#7D5A30]">
               <KeyRound aria-hidden="true" size={12} /> API Key
             </span>
             <input
@@ -148,7 +148,7 @@ export default function AsistenteIAConfig({
           </label>
 
           <label className="block">
-            <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#A0784A]">{t("Modelo")}</span>
+            <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#7D5A30]">{t("Modelo")}</span>
             <input
               className={`mt-1.5 ${campo}`}
               list="locamad-ia-modelos"

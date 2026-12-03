@@ -59,7 +59,7 @@ export default function ModalProyectoLocal({
       >
         <div className="flex items-center justify-between border-b border-[#e1e4dd] bg-white px-5 py-4">
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#71806f]">Producción</p>
+            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#5D645B]">Producción</p>
             <h2 className="mt-1 text-lg font-semibold">Nuevo proyecto</h2>
           </div>
           <button aria-label="Cerrar" className="grid size-9 place-items-center border border-[#e1e4dd] text-[#596158] hover:bg-[#f5f6f3]" onClick={onCancel} type="button">
@@ -84,11 +84,11 @@ export default function ModalProyectoLocal({
             </select>
           </label>
           <fieldset className="border-t border-[#e1e4dd] pt-4">
-            <legend className="pr-2 text-xs font-bold uppercase tracking-[0.12em] text-[#A0784A]">Invitar equipo al proyecto</legend>
-            <p className="mb-2.5 text-[11px] text-[#7b8179]">Opcional. Añade correos (coma o Enter) con su rol; al crear el proyecto podrás enviar las invitaciones.</p>
+            <legend className="pr-2 text-xs font-bold uppercase tracking-[0.12em] text-[#7D5A30]">Invitar equipo al proyecto</legend>
+            <p className="mb-2.5 text-[11px] text-[#5D645B]">Opcional. Añade correos (coma o Enter) con su rol; al crear el proyecto podrás enviar las invitaciones.</p>
             <EditorInvitados miembros={invitados} onCambiar={setInvitados} />
           </fieldset>
-          <p className="text-[11px] text-[#7b8179]">El proyecto se guarda en este navegador.</p>
+          <p className="text-[11px] text-[#5D645B]">El proyecto se guarda en este navegador.</p>
           {error && <p className="text-xs text-[#a33c32]" role="alert">{error}</p>}
           <div className="flex justify-end gap-2 border-t border-[#e1e4dd] pt-4">
             <button className="h-10 border border-[#dfe3db] px-4 text-sm font-medium text-[#596158] hover:bg-white" onClick={onCancel} type="button">Cancelar</button>

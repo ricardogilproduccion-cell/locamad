@@ -1,28 +1,32 @@
 "use client";
 
-import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import ImagenSegura from "./ImagenSegura";
 import * as SunCalc from "suncalc";
 import { Aperture, BookOpen, Check, Columns2, Columns3, Film, Map as MapIcon, Sun, CalendarClock, SquareKanban } from "lucide-react";
 import PopoverBarra from "./PopoverBarra";
 import { useIdioma } from "./IdiomaContexto";
 import type { VistaPantalla } from "./useVistaPantalla";
+import { ajustesModificados, etiquetaEncuadre, marcoDeFormato, type EncuadreMesa } from "@/lib/encuadre";
 
 // =====================================================================================
 // Ajustes de la Mesa de Luz (se comparten con el comparador, en ComparadorCaraACara.tsx)
 // =====================================================================================
 
-export type EncuadreMesa = "16:9" | "2.39" | "tercios";
+export type { EncuadreMesa };
 export type LuzMesa = "natural" | "golden" | "bn";
 
 export interface AjustesMesa {
+  /** Formato cinematográfico: dibuja marcas de encuadre (letterbox / frame lines) sobre las fotos. */
   encuadre: EncuadreMesa;
+  /** Guías de tercios superpuestas a la fotografía (independientes del formato). */
+  tercios: boolean;
   luz: LuzMesa;
   /** Cinta de contacto: el ratón recorre las fotos de la galería como una tira de negativo. */
   cinta: boolean;
 }
 
-export const AJUSTES_MESA_INICIALES: AjustesMesa = { encuadre: "16:9", luz: "natural", cinta: true };
+export const AJUSTES_MESA_INICIALES: AjustesMesa = { encuadre: "16:9", tercios: false, luz: "natural", cinta: true };
 
 const FILTRO_LUZ: Record<LuzMesa, string | undefined> = {
   natural: undefined,
@@ -93,16 +97,29 @@ export function SelectorVista({
     return () => observador.disconnect();
   }, [vista, clave, idioma]);
 
+  // Teclado: flechas e Inicio/Fin recorren las vistas (Intro o Espacio activan la enfocada, como cualquier botón).
+  const recorrerConTeclado = (evento: KeyboardEvent<HTMLDivElement>) => {
+    if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(evento.key)) return;
+    const botones = Array.from(contenedor.current?.querySelectorAll<HTMLButtonElement>("button") ?? []);
+    if (botones.length === 0) return;
+    const actual = botones.indexOf(document.activeElement as HTMLButtonElement);
+    const siguiente =
+      evento.key === "Home" ? 0 : evento.key === "End" ? botones.length - 1 : (Math.max(0, actual) + (evento.key === "ArrowLeft" || evento.key === "ArrowUp" ? botones.length - 1 : 1)) % botones.length;
+    evento.preventDefault();
+    botones[siguiente]?.focus();
+  };
+
   return (
-    <div aria-label={t("Vista")} className={`selector-vista items-center rounded-full border border-[#D6D3D1]/70 bg-white/90 p-1 backdrop-blur-md ${className}`} ref={contenedor} role="group">
+    <div aria-label={t("Vista")} className={`selector-vista items-center rounded-full border border-[#D6D3D1]/70 bg-white/90 p-1 backdrop-blur-md ${className}`} onKeyDown={recorrerConTeclado} ref={contenedor} role="group">
       <span aria-hidden="true" className="selector-vista-fondo" ref={indicador} />
       {OPCIONES_VISTA.filter(({ id }) => !ocultas.includes(id)).map(({ id, etiqueta, corta, icono: Icono }) => (
         <button
           aria-pressed={vista === id}
           aria-label={t(corta)}
-          className={`selector-vista-opcion relative z-10 flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[11px] font-semibold transition-colors duration-300 ${
-            vista === id ? "text-white" : "text-[#6B6962] hover:text-[#14362B]"
+          className={`selector-vista-opcion relative z-10 flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[11px] font-semibold transition-[color,background-color,transform] duration-300 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14362B] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11 [@media(pointer:coarse)]:px-3.5 ${
+            vista === id ? "text-white" : "text-[#4f4c46] hover:bg-[#14362B]/[0.07] hover:text-[#14362B]"
           }`}
+          data-vista={id}
           key={id}
           onClick={() => onChange(id)}
           title={t(etiqueta)}
@@ -124,7 +141,7 @@ function ListaOpciones<T extends string>({ etiqueta, valor, opciones, onChange }
   const { t } = useIdioma();
   return (
     <div aria-label={t(etiqueta)} role="radiogroup">
-      <p className="mb-1.5 text-[9px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">{t(etiqueta)}</p>
+      <p className="mb-1.5 text-[9px] font-bold uppercase tracking-[0.16em] text-[#7D5A30]">{t(etiqueta)}</p>
       <ul className="space-y-1">
         {opciones.map(([id, texto, detalle]) => (
           <li key={id}>
@@ -150,7 +167,6 @@ function ListaOpciones<T extends string>({ etiqueta, valor, opciones, onChange }
   );
 }
 
-const NOMBRE_ENCUADRE: Record<EncuadreMesa, string> = { "16:9": "16:9", "2.39": "2.39:1", tercios: "Tercios" };
 const NOMBRE_LUZ: Record<LuzMesa, string> = { natural: "Natural", golden: "Golden Hour", bn: "B&N" };
 
 /** Encuadre / Óptica y Luz de la Mesa de Luz: dos botones de la barra contextual que despliegan sus opciones. */
@@ -160,21 +176,37 @@ export function BarraControlesMesa({ ajustes, onChange }: { ajustes: AjustesMesa
     <>
       <PopoverBarra
         ancho={340}
-        contador={(ajustes.encuadre !== "16:9" ? 1 : 0) + (ajustes.cinta ? 0 : 1)}
+        contador={ajustesModificados(ajustes)}
         etiqueta={t("Encuadre / Óptica")}
         icono={<Aperture aria-hidden="true" size={13} />}
-        resumen={NOMBRE_ENCUADRE[ajustes.encuadre]}
+        resumen={etiquetaEncuadre(ajustes.encuadre)}
       >
         <ListaOpciones
           etiqueta="Encuadre"
           onChange={(encuadre) => onChange({ ...ajustes, encuadre })}
           opciones={[
             ["16:9", "16:9 (TV / Streaming)", "Panorámica estándar de televisión y plataformas"],
-            ["2.39", "2.39:1 Scope", "Formato cine con barras superior e inferior"],
-            ["tercios", "Guías de tercios", "Rejilla de composición sobre la fotografía"],
+            ["2.39", "2.39:1 Scope", "Cine anamórfico: barras superior e inferior"],
+            ["1.85", "1.85:1 Flat", "Cine estándar: ligeras barras superior e inferior"],
+            ["4:3", "4:3 Clásico", "Formato académico y cámara de fotos: barras laterales"],
           ]}
           valor={ajustes.encuadre}
         />
+        <button
+          aria-checked={ajustes.tercios}
+          className="mt-3 flex w-full items-center justify-between gap-3 rounded-xl border-t border-[#E7E5E0] px-3 pt-3 text-left text-xs font-semibold text-[#111111]"
+          onClick={() => onChange({ ...ajustes, tercios: !ajustes.tercios })}
+          role="switch"
+          type="button"
+        >
+          <span>
+            {t("Guías de tercios")}
+            <span className="block text-[11px] font-normal leading-4 text-[#6B6962]">{t("Rejilla de composición sobre la fotografía")}</span>
+          </span>
+          <span className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${ajustes.tercios ? "bg-[#14362B]" : "bg-[#CFD5CB]"}`}>
+            <span className={`absolute top-0.5 size-4 rounded-full bg-white shadow transition-all ${ajustes.tercios ? "left-[18px]" : "left-0.5"}`} />
+          </span>
+        </button>
         <button
           aria-checked={ajustes.cinta}
           className="mt-3 flex w-full items-center justify-between gap-3 rounded-xl border-t border-[#E7E5E0] px-3 pt-3 text-left text-xs font-semibold text-[#111111]"
@@ -204,6 +236,56 @@ export function BarraControlesMesa({ ajustes, onChange }: { ajustes: AjustesMesa
         />
       </PopoverBarra>
     </>
+  );
+}
+
+// =====================================================================================
+// Marcas de encuadre: letterbox sutil, líneas del recuadro, esquinas y guías de tercios
+// =====================================================================================
+
+/** Se superpone a una caja 16:9 (la fotografía o la tarjeta): oscurece lo que queda fuera del formato y dibuja el recuadro. */
+export function MarcasEncuadre({ encuadre, tercios, etiqueta = true }: { encuadre: EncuadreMesa; tercios: boolean; etiqueta?: boolean }) {
+  const marco = marcoDeFormato(encuadre);
+  const recuadro = { left: `${marco.izquierda}%`, top: `${marco.arriba}%`, width: `${marco.ancho}%`, height: `${marco.alto}%` };
+  const sombra = "absolute bg-black/45";
+  return (
+    <div aria-hidden="true" className="marcas-encuadre pointer-events-none absolute inset-0 text-white/85" data-encuadre={encuadre}>
+      {marco.conBandas && marco.orientacion === "letterbox" && (
+        <>
+          <span className={`${sombra} inset-x-0 top-0`} style={{ height: `${marco.arriba}%` }} />
+          <span className={`${sombra} inset-x-0 bottom-0`} style={{ height: `${marco.arriba}%` }} />
+        </>
+      )}
+      {marco.conBandas && marco.orientacion === "pillarbox" && (
+        <>
+          <span className={`${sombra} inset-y-0 left-0`} style={{ width: `${marco.izquierda}%` }} />
+          <span className={`${sombra} inset-y-0 right-0`} style={{ width: `${marco.izquierda}%` }} />
+        </>
+      )}
+      <div className="absolute" style={recuadro}>
+        {marco.conBandas && <span className="absolute inset-0 border border-white/45" />}
+        {/* Esquinas del visor */}
+        <span className="absolute left-1.5 top-1.5 size-3 border-l-[1.5px] border-t-[1.5px] border-current" />
+        <span className="absolute right-1.5 top-1.5 size-3 border-r-[1.5px] border-t-[1.5px] border-current" />
+        <span className="absolute bottom-1.5 left-1.5 size-3 border-b-[1.5px] border-l-[1.5px] border-current" />
+        <span className="absolute bottom-1.5 right-1.5 size-3 border-b-[1.5px] border-r-[1.5px] border-current" />
+        {tercios && (
+          <>
+            <span className="absolute inset-y-0 left-1/3 w-px bg-current opacity-70" />
+            <span className="absolute inset-y-0 left-2/3 w-px bg-current opacity-70" />
+            <span className="absolute inset-x-0 top-1/3 h-px bg-current opacity-70" />
+            <span className="absolute inset-x-0 top-2/3 h-px bg-current opacity-70" />
+            <span className="absolute left-1/2 top-1/2 h-3 w-px -translate-x-1/2 -translate-y-1/2 bg-current" />
+            <span className="absolute left-1/2 top-1/2 h-px w-3 -translate-x-1/2 -translate-y-1/2 bg-current" />
+          </>
+        )}
+        {etiqueta && marco.conBandas && (
+          <span className="meta-tecnica absolute bottom-1.5 left-1/2 -translate-x-1/2 rounded-sm bg-black/55 px-1.5 py-px text-[9px] font-semibold leading-4 tracking-[0.14em] text-white/90">
+            {etiquetaEncuadre(encuadre)}
+          </span>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -256,7 +338,7 @@ export function FotoCinematografica({ fotos, nombre, ajustes, latitud, longitud,
         onPointerLeave={() => setIndice(0)}
         onPointerMove={alMover}
       >
-        <div className={ajustes.encuadre === "2.39" ? "absolute inset-x-0 top-1/2 aspect-[2.39/1] -translate-y-1/2 overflow-hidden" : "absolute inset-0"}>
+        <div className="absolute inset-0">
           <div className="absolute inset-0 transition-[filter] duration-300" style={{ filter: FILTRO_LUZ[ajustes.luz] }}>
             {total === 0 ? (
               relleno
@@ -283,20 +365,7 @@ export function FotoCinematografica({ fotos, nombre, ajustes, latitud, longitud,
           )}
         </div>
 
-        {ajustes.encuadre === "tercios" && (
-          <div aria-hidden="true" className="pointer-events-none absolute inset-0 text-white/75">
-            <span className="absolute inset-y-0 left-1/3 w-px bg-current" />
-            <span className="absolute inset-y-0 left-2/3 w-px bg-current" />
-            <span className="absolute inset-x-0 top-1/3 h-px bg-current" />
-            <span className="absolute inset-x-0 top-2/3 h-px bg-current" />
-            <span className="absolute left-1/2 top-1/2 h-4 w-px -translate-x-1/2 -translate-y-1/2 bg-current" />
-            <span className="absolute left-1/2 top-1/2 h-px w-4 -translate-x-1/2 -translate-y-1/2 bg-current" />
-            <span className="absolute left-2 top-2 size-4 border-l-2 border-t-2 border-current" />
-            <span className="absolute right-2 top-2 size-4 border-r-2 border-t-2 border-current" />
-            <span className="absolute bottom-2 left-2 size-4 border-b-2 border-l-2 border-current" />
-            <span className="absolute bottom-2 right-2 size-4 border-b-2 border-r-2 border-current" />
-          </div>
-        )}
+        <MarcasEncuadre encuadre={ajustes.encuadre} tercios={ajustes.tercios} />
 
         <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-14 bg-gradient-to-b from-black/30 to-transparent" />
         {golden && (

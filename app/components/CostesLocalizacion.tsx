@@ -57,7 +57,7 @@ export default function CostesLocalizacion({
           {euros(desglose.coste)}
         </span>
       </div>
-      <p className="mt-1 text-[11px] text-[#737a71]">{t("Solo equipo interno: no aparece en el enlace de cliente, ni para invitados, ni en el Dossier de cliente.")}</p>
+      <p className="mt-1 text-[11px] text-[#5D645B]">{t("Solo equipo interno: no aparece en el enlace de cliente, ni para invitados, ni en el Dossier de cliente.")}</p>
 
       <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
         <label className={rotulo} htmlFor={`${id}-tarifa`}>
@@ -78,7 +78,7 @@ export default function CostesLocalizacion({
           {t("Tasas y ocupación de vía pública (€)")}
           <input className={campo} disabled={!editable} id={`${id}-tasas`} inputMode="decimal" min={0} onChange={(evento) => cambiar("tasas", evento.target.value)} placeholder="0" type="number" value={texto("tasas")} />
           {typeof estimacionTasas === "number" && estimacionTasas > 0 && (
-            <span className="mt-1 flex flex-wrap items-center gap-2 text-[11px] font-normal text-[#737a71]">
+            <span className="mt-1 flex flex-wrap items-center gap-2 text-[11px] font-normal text-[#5D645B]">
               {t("Estimación municipal")}: {euros(estimacionTasas)}
               {editable && texto("tasas") === "" && (
                 <button className="font-semibold text-[#14362B] underline" data-usar-estimacion="" onClick={() => cambiar("tasas", String(Math.round(estimacionTasas * 100) / 100))} type="button">
@@ -91,7 +91,7 @@ export default function CostesLocalizacion({
         <label className={rotulo} htmlFor={`${id}-fianza`}>
           {t("Fianza (€)")}
           <input className={campo} disabled={!editable} id={`${id}-fianza`} inputMode="decimal" min={0} onChange={(evento) => cambiar("fianza", evento.target.value)} placeholder="0" type="number" value={texto("fianza")} />
-          <span className="mt-1 block text-[11px] font-normal text-[#737a71]">{t("Se devuelve: no cuenta como coste, pero hay que depositarla.")}</span>
+          <span className="mt-1 block text-[11px] font-normal text-[#5D645B]">{t("Se devuelve: no cuenta como coste, pero hay que depositarla.")}</span>
         </label>
         <label className={rotulo} htmlFor={`${id}-extra`}>
           {t("Costes extra de localización (€)")}

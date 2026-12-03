@@ -91,9 +91,9 @@ export default function AsignarProyectoLocalizacion({
       className={compact ? "w-full" : "border-t border-[#e1e4dd] pt-5"}
       onClick={(event) => event.stopPropagation()}
     >
-      {!compact && <h3 className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#71806f]">Asignar a proyecto</h3>}
+      {!compact && <h3 className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#5D645B]">Asignar a proyecto</h3>}
       {proyectos.length === 0 ? (
-        <p className="mt-3 text-xs text-[#737a71]">No hay proyectos disponibles.</p>
+        <p className="mt-3 text-xs text-[#5D645B]">No hay proyectos disponibles.</p>
       ) : (
         <form action={formAction} className={compact ? "mt-2 flex flex-wrap items-end gap-2" : "mt-3 space-y-3"}>
           <label className="flex flex-col gap-1.5 text-xs font-medium text-[#50594f]">
@@ -138,7 +138,7 @@ export default function AsignarProyectoLocalizacion({
           {!compact && <label className="flex flex-col gap-1.5 text-xs font-medium text-[#50594f]">
             Notas de producción
             <textarea
-              className="min-h-20 resize-y border border-[#dfe3db] bg-white px-3 py-2 text-sm font-normal text-[#111111] outline-none placeholder:text-[#92988f] focus:border-[#718a72]"
+              className="min-h-20 resize-y border border-[#dfe3db] bg-white px-3 py-2 text-sm font-normal text-[#111111] outline-none placeholder:text-[#5D645B] focus:border-[#718a72]"
               maxLength={2000}
               name="notasProduccion"
               onChange={(event) => setNotas(event.target.value)}

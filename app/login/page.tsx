@@ -34,14 +34,14 @@ async function LoginContent() {
             </div>
             <div>
               <p className="text-sm font-bold tracking-[0.08em]">LOCAMAD</p>
-              <p className="mt-1 text-[10px] font-medium uppercase tracking-[0.12em] text-[#747b72]">Localizaciones de rodaje</p>
+              <p className="mt-1 text-[10px] font-medium uppercase tracking-[0.12em] text-[#5D645B]">Localizaciones de rodaje</p>
             </div>
           </div>
         </div>
         <div className="px-7 py-7">
-          <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#71806f]">Área de trabajo</p>
+          <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#5D645B]">Área de trabajo</p>
           <h1 className="mt-2 text-2xl font-semibold">Iniciar sesión</h1>
-          <p className="mt-2 text-sm leading-6 text-[#737a71]">Accede al catálogo y a las herramientas de producción.</p>
+          <p className="mt-2 text-sm leading-6 text-[#5D645B]">Accede al catálogo y a las herramientas de producción.</p>
           <div className="mt-6">
             <LoginForm />
           </div>

@@ -227,7 +227,7 @@ export default function ImportarListado({
       <div aria-label="Importar localizaciones" aria-modal="true" className="flex h-full max-h-[100dvh] w-full max-w-4xl flex-col overflow-hidden border border-[#D6D3D1]/70 bg-[#F4F1EA] shadow-xl sm:h-auto sm:max-h-[94dvh] sm:rounded-2xl" role="dialog">
         <header className="flex shrink-0 items-center justify-between gap-2 border-b border-[#D6D3D1]/50 bg-white px-4 py-4 sm:px-6">
           <div className="min-w-0">
-            <p className="truncate text-[10px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">Proyecto · {proyecto}</p>
+            <p className="truncate text-[10px] font-bold uppercase tracking-[0.16em] text-[#7D5A30]">Proyecto · {proyecto}</p>
             <h2 className="font-serif text-2xl text-[#14362B]">Importar desde CSV o listado</h2>
           </div>
           <button aria-label="Cerrar importación" className="grid size-9 shrink-0 place-items-center rounded-full border border-[#D6D3D1]/70 text-[#596158] hover:bg-[#F4F1EA] disabled:opacity-40" disabled={guardando} onClick={cerrar} type="button">
@@ -254,7 +254,7 @@ export default function ImportarListado({
                   <li className="grid items-center gap-2 rounded-xl border border-[#D6D3D1]/70 bg-white p-2.5 sm:grid-cols-[1fr_14rem]" key={i}>
                     <div className="min-w-0">
                       <p className="truncate text-xs font-semibold text-[#111111]">{columnas.conCabecera ? columnas.primeraFila[i] || `Columna ${i + 1}` : `Columna ${i + 1}`}</p>
-                      <p className="truncate text-[11px] text-[#8C8A82]">Ejemplo: {(columnas.conCabecera ? columnas.segundaFila[i] : columnas.primeraFila[i]) || "(vacío)"}</p>
+                      <p className="truncate text-[11px] text-[#6B6962]">Ejemplo: {(columnas.conCabecera ? columnas.segundaFila[i] : columnas.primeraFila[i]) || "(vacío)"}</p>
                     </div>
                     <select aria-label={`Destino de la columna ${i + 1}`} className={campo} onChange={(evento) => asignar(i, (evento.target.value || null) as Campo | null)} value={campoElegido ?? ""}>
                       <option value="">No importar</option>
@@ -360,7 +360,7 @@ export default function ImportarListado({
                             {fila.hallada && <span className="text-[#6B6962]">{fila.hallada}</span>}
                             {repetida && <span className="font-semibold text-[#9A3B2C]">Posible duplicado de «{repetida.nombre}»</span>}
                           </p>
-                          {extras.length > 0 && <p className="text-[11px] text-[#8C8A82]">{extras.join(" · ")}</p>}
+                          {extras.length > 0 && <p className="text-[11px] text-[#6B6962]">{extras.join(" · ")}</p>}
                         </div>
                       </div>
                     </li>

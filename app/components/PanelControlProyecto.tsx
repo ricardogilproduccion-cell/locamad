@@ -133,7 +133,7 @@ export default function PanelControlProyecto({ proyectoId, nombreProyecto, entra
   };
 
   const campo = "h-8 w-full rounded-lg border border-[#D6D3D1]/70 bg-white px-2 text-xs text-[#111111] outline-none focus:border-[#14362B]";
-  const cabeceraTabla = "px-2 py-2 text-[9px] font-bold uppercase tracking-[0.1em] text-[#A0784A]";
+  const cabeceraTabla = "px-2 py-2 text-[9px] font-bold uppercase tracking-[0.1em] text-[#7D5A30]";
 
   return (
     <>
@@ -147,7 +147,7 @@ export default function PanelControlProyecto({ proyectoId, nombreProyecto, entra
         <div className="flex h-full max-h-[100dvh] w-full max-w-6xl flex-col overflow-hidden border border-[#D6D3D1]/70 bg-[#F4F1EA] shadow-xl sm:h-auto sm:max-h-[94dvh] sm:rounded-2xl" onClick={(evento) => evento.stopPropagation()}>
           <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#D6D3D1]/50 bg-white px-4 py-4 sm:px-6">
             <div className="min-w-0">
-              <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">{t("Gestión de proyecto")} · {proyectoTitulo}</p>
+              <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#7D5A30]">{t("Gestión de proyecto")} · {proyectoTitulo}</p>
               <h2 className="text-lg font-semibold tracking-tight text-[#14362B]">{t("Control de Permisos y Presupuesto de Proyecto")}</h2>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -217,7 +217,7 @@ export default function PanelControlProyecto({ proyectoId, nombreProyecto, entra
                           <tr className="border-b border-[#F7F6F3] align-top last:border-b-0" key={fila.entrada.id}>
                             <td className="px-2 py-2">
                               <p className="font-semibold text-[#111111]">{fila.entrada.nombre}</p>
-                              <p className="text-[10px] text-[#8C8A82]">{t(ETIQUETA_ESTADO[fila.entrada.estado] ?? fila.entrada.estado)}</p>
+                              <p className="text-[10px] text-[#6B6962]">{t(ETIQUETA_ESTADO[fila.entrada.estado] ?? fila.entrada.estado)}</p>
                             </td>
                             <td className="w-40 px-2 py-2">
                               <input
@@ -230,7 +230,7 @@ export default function PanelControlProyecto({ proyectoId, nombreProyecto, entra
                             </td>
                             <td className="px-2 py-2">
                               <p className="font-mono font-semibold">{fila.plazo.dias > 0 ? `${fila.plazo.dias} ${t("días hábiles")}` : "—"}</p>
-                              <p className="text-[10px] text-[#8C8A82]">{t(ETIQUETA_MOTIVO[fila.motivo])}</p>
+                              <p className="text-[10px] text-[#6B6962]">{t(ETIQUETA_MOTIVO[fila.motivo])}</p>
                             </td>
                             <td className="px-2 py-2 font-medium capitalize">{fecha(fila.plazo.limite)}</td>
                             <td className="px-2 py-2">
@@ -267,7 +267,7 @@ export default function PanelControlProyecto({ proyectoId, nombreProyecto, entra
                     </tbody>
                   </table>
                 </div>
-                <p className="text-[10px] leading-4 text-[#8C8A82]">
+                <p className="text-[10px] leading-4 text-[#6B6962]">
                   {t("La fecha límite resta los días hábiles de antelación a la fecha de rodaje (lunes a viernes, sin festivos fijos de Madrid ni traslados de festivos a lunes). Urgente: menos de 3 días hábiles para presentar. Orientativo: confirma plazos y calendario con el Ayuntamiento.")}
                 </p>
               </div>
@@ -280,13 +280,13 @@ export default function PanelControlProyecto({ proyectoId, nombreProyecto, entra
                     [t("Total estimado"), resumen.total, `${resumen.filas.length} ${t("localizaciones")} · ${t("media")} ${euros(resumen.media)}`],
                   ].map(([titulo, valor, detalle]) => (
                     <div className="rounded-2xl border border-[#D6D3D1]/70 bg-white p-3.5" key={String(titulo)}>
-                      <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-[#A0784A]">{titulo}</p>
+                      <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-[#7D5A30]">{titulo}</p>
                       <p className="mt-1 font-mono text-xl font-semibold text-[#14362B]">{euros(valor as number)}</p>
-                      <p className="mt-0.5 text-[10px] text-[#8C8A82]">{detalle}</p>
+                      <p className="mt-0.5 text-[10px] text-[#6B6962]">{detalle}</p>
                     </div>
                   ))}
                   <div className="rounded-2xl border border-[#D6D3D1]/70 bg-white p-3.5">
-                    <label className="block text-[9px] font-bold uppercase tracking-[0.14em] text-[#A0784A]">
+                    <label className="block text-[9px] font-bold uppercase tracking-[0.14em] text-[#7D5A30]">
                       {t("Presupuesto previsto (€)")}
                       <input
                         className={`${campo} mt-1`}
@@ -305,7 +305,7 @@ export default function PanelControlProyecto({ proyectoId, nombreProyecto, entra
                         {euros(resumen.desviacionObjetivo)} {resumen.desviacionObjetivo > 0 ? t("sobre el previsto") : t("bajo el previsto")}
                       </p>
                     ) : (
-                      <p className="mt-1 text-[10px] text-[#8C8A82]">{t("Opcional: calcula la desviación del total.")}</p>
+                      <p className="mt-1 text-[10px] text-[#6B6962]">{t("Opcional: calcula la desviación del total.")}</p>
                     )}
                   </div>
                 </div>
@@ -342,21 +342,21 @@ export default function PanelControlProyecto({ proyectoId, nombreProyecto, entra
                           <tr className="border-b border-[#F7F6F3] align-top last:border-b-0" key={fila.entrada.id}>
                             <td className="px-2 py-2">
                               <p className="font-semibold text-[#111111]">{fila.entrada.nombre}</p>
-                              <p className="text-[10px] text-[#8C8A82]">
+                              <p className="text-[10px] text-[#6B6962]">
                                 {t(ETIQUETA_ESTADO[fila.entrada.estado] ?? fila.entrada.estado)} · {fila.metros > 0 ? `${fila.metros} m · ${t("cat.")} ${fila.categoria}` : t("sin reserva")}
                               </p>
                             </td>
                             <td className="px-2 py-2">
                               <div className="flex items-center gap-1">
                                 <input aria-label={`${t("Tarifa de rodaje")}: ${fila.entrada.nombre}`} className={`${campo} w-24`} min={0} onChange={(evento) => onCambiarGestion(fila.entrada.id, { tarifaRodaje: evento.target.value })} step="any" type="number" value={g?.tarifaRodaje ?? ""} />
-                                <span className="text-[#8C8A82]">×</span>
+                                <span className="text-[#6B6962]">×</span>
                                 <input aria-label={`${t("Jornadas de rodaje")}: ${fila.entrada.nombre}`} className={`${campo} w-14`} max={MAX_JORNADAS} min={0} onChange={(evento) => onCambiarGestion(fila.entrada.id, { jornadasRodaje: jornadas(evento.target.value) })} placeholder={String(fila.jornadasRodaje)} type="number" value={g?.jornadasRodaje ?? ""} />
                               </div>
                             </td>
                             <td className="px-2 py-2">
                               <div className="flex items-center gap-1">
                                 <input aria-label={`${t("Tarifa de montaje")}: ${fila.entrada.nombre}`} className={`${campo} w-24`} min={0} onChange={(evento) => onCambiarGestion(fila.entrada.id, { tarifaMontaje: evento.target.value })} step="any" type="number" value={g?.tarifaMontaje ?? ""} />
-                                <span className="text-[#8C8A82]">×</span>
+                                <span className="text-[#6B6962]">×</span>
                                 <input aria-label={`${t("Jornadas de montaje")}: ${fila.entrada.nombre}`} className={`${campo} w-14`} max={MAX_JORNADAS} min={0} onChange={(evento) => onCambiarGestion(fila.entrada.id, { jornadasMontaje: jornadas(evento.target.value) })} placeholder={String(fila.jornadasMontaje)} type="number" value={g?.jornadasMontaje ?? ""} />
                               </div>
                             </td>
@@ -391,7 +391,7 @@ export default function PanelControlProyecto({ proyectoId, nombreProyecto, entra
                     </tfoot>
                   </table>
                 </div>
-                <p className="text-[10px] leading-4 text-[#8C8A82]">
+                <p className="text-[10px] leading-4 text-[#6B6962]">
                   {t("Alquiler = tarifa × jornadas de rodaje + tarifa de montaje × jornadas. Las tasas aplican la estimación de la Calculadora Logística a la reserva de cada localización durante rodaje y montaje, con corte total si procede. Importes orientativos: no sustituyen la liquidación oficial.")}
                 </p>
               </div>
@@ -508,7 +508,7 @@ export function FechaPrevistaRodaje({
   const formato = new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
   return (
     <div className="locamad-no-print mt-3 rounded-2xl border border-[#D6D3D1]/70 bg-white p-3">
-      <label className="block text-[10px] font-bold uppercase tracking-[0.1em] text-[#A0784A]">
+      <label className="block text-[10px] font-bold uppercase tracking-[0.1em] text-[#7D5A30]">
         {t("Fecha prevista de rodaje")}
         <input
           className="mt-1 h-9 w-full rounded-lg border border-[#D6D3D1]/70 bg-white px-2.5 text-sm font-normal normal-case tracking-normal text-[#111111] outline-none focus:border-[#14362B] sm:w-56"

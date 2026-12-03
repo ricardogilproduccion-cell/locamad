@@ -71,7 +71,7 @@ export default function FotosDesdeInternet({
 
   return (
     <div className="locamad-no-print">
-      <p className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#71806f]">
+      <p className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#5D645B]">
         <Link2 size={12} /> Añadir desde internet (URL)
       </p>
       <div className="mt-1.5 flex gap-1.5">
@@ -99,7 +99,7 @@ export default function FotosDesdeInternet({
           {comprobando ? <LoaderCircle className="animate-spin" size={13} /> : null} + Añadir URL
         </button>
       </div>
-      <p className="mt-1 text-[10px] text-[#858b82]">
+      <p className="mt-1 text-[10px] text-[#5D645B]">
         {llena ? `Has llegado al máximo de ${MAX_FOTOS_LOCALIZACION} fotos.` : "También puedes pegar una imagen o una URL con Ctrl + V."}
       </p>
       {error && <p className="mt-1 text-xs text-[#9b422d]" role="alert">{error}</p>}

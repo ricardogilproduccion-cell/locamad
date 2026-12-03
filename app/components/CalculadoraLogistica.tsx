@@ -451,7 +451,7 @@ export default function CalculadoraLogistica({
         </div>
 
         <div className="border-t border-[#D6D3D1]/50 pt-1.5 space-y-1">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-[#A0784A]">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-[#7D5A30]">
             Tasas municipales estimadas (orientativo)
           </p>
           <div className="flex justify-between text-xs text-[#6B6962]">
@@ -475,7 +475,7 @@ export default function CalculadoraLogistica({
         </div>
 
         <div className="mt-2 border-t border-[#D6D3D1]/50 pt-2 print:hidden">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-[#A0784A]">Documentación operativa</p>
+          <p className="text-[10px] font-bold uppercase tracking-wider text-[#7D5A30]">Documentación operativa</p>
           <div className="mt-1.5 flex flex-wrap gap-1.5">
             {([
               ['aviso', 'Aviso Vecinos'],
@@ -495,7 +495,7 @@ export default function CalculadoraLogistica({
             ))}
           </div>
           {!datosDocumento && (
-            <p className="mt-1 text-[10px] text-[#A0784A]">Vincula una localización para generar los documentos.</p>
+            <p className="mt-1 text-[10px] text-[#7D5A30]">Vincula una localización para generar los documentos.</p>
           )}
         </div>
 

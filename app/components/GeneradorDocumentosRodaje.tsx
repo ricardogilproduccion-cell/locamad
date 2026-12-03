@@ -23,7 +23,7 @@ import {
 export type PestanaGenerador = "aviso" | "memoria";
 
 const campo = "h-9 w-full rounded-md border border-[#D6D3D1]/70 bg-white px-2.5 text-sm text-[#111111] outline-none focus:border-[#14362B]";
-const etiqueta = "block text-[10px] font-bold uppercase tracking-[0.08em] text-[#A0784A]";
+const etiqueta = "block text-[10px] font-bold uppercase tracking-[0.08em] text-[#7D5A30]";
 
 // ---------------------------------------------------------------- Hojas (vista previa e impresión)
 function HojaAviso({ aviso }: { aviso: AvisoVecinos }) {
@@ -198,7 +198,7 @@ export default function GeneradorDocumentosRodaje({
         >
           <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[#D6D3D1]/50 bg-white px-4 py-3 sm:px-6">
             <div className="min-w-0">
-              <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">Documentación de rodaje</p>
+              <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#7D5A30]">Documentación de rodaje</p>
               <h2 className="truncate text-lg font-semibold tracking-tight text-[#14362B]">{localizacion.nombre}</h2>
             </div>
             <div className="flex rounded-full border border-[#D6D3D1]/70 bg-[#F4F1EA] p-0.5" role="tablist">
@@ -285,7 +285,7 @@ export default function GeneradorDocumentosRodaje({
                     Email de contacto
                     <input className={`mt-1 ${campo}`} maxLength={160} onChange={(e) => cambiarConfig({ email: e.target.value })} type="email" value={config.email} />
                   </label>
-                  <p className="col-span-2 text-[10px] text-[#8C8A82]">Se guarda automáticamente en este navegador y se reutiliza en todas las localizaciones.</p>
+                  <p className="col-span-2 text-[10px] text-[#6B6962]">Se guarda automáticamente en este navegador y se reutiliza en todas las localizaciones.</p>
                 </div>
               </details>
 

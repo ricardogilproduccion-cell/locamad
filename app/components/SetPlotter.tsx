@@ -263,7 +263,7 @@ export default function SetPlotter({ latitud, longitud, fotoPortada, nombre, pla
             </button>
           ))}
         </div>
-        <span className="font-mono text-[10px] text-[#8C8A82]">
+        <span className="font-mono text-[10px] text-[#6B6962]">
           {planta.marcadores.length}/{MAX_MARCADORES}
         </span>
       </div>
@@ -313,9 +313,9 @@ export default function SetPlotter({ latitud, longitud, fotoPortada, nombre, pla
               </span>
             </p>
           ))}
-          {fondo === "foto" && <p className="text-[#8C8A82]">{t("Sobre una foto no hay escala: usa satélite o mapa para medir distancias.")}</p>}
+          {fondo === "foto" && <p className="text-[#6B6962]">{t("Sobre una foto no hay escala: usa satélite o mapa para medir distancias.")}</p>}
           {fondo !== "foto" && planta.marcadores.some((m) => m.tipo === "generador") && !planta.marcadores.some((m) => m.tipo === "camara") && (
-            <p className="text-[#8C8A82]">{t("Coloca el marcador de cámara para medir la distancia del grupo electrógeno.")}</p>
+            <p className="text-[#6B6962]">{t("Coloca el marcador de cámara para medir la distancia del grupo electrógeno.")}</p>
           )}
         </div>
         {seleccionado && (
@@ -324,7 +324,7 @@ export default function SetPlotter({ latitud, longitud, fotoPortada, nombre, pla
           </button>
         )}
       </div>
-      <p className="text-[10px] leading-4 text-[#8C8A82]">
+      <p className="text-[10px] leading-4 text-[#6B6962]">
         {t("Arrastra los marcadores (o usa las flechas del teclado; Supr para quitar). La distancia es en planta, sin holgura de cable. Se guarda en este navegador.")}
       </p>
     </div>

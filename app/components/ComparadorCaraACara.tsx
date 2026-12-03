@@ -100,7 +100,7 @@ export default function ComparadorCaraACara({
   const datos = columnas.map(datosDe);
 
   const si = (valor: boolean) => (valor ? t("Sí") : t("No"));
-  const nada = <span className="font-normal text-[#8C8A82]">—</span>;
+  const nada = <span className="font-normal text-[#6B6962]">—</span>;
   const semaforo = (opcion: { corta: string; tono: keyof typeof clasesTonoSemaforo } | undefined) =>
     opcion ? <span className={`rounded-sm px-2 py-0.5 text-[11px] font-semibold ${clasesTonoSemaforo[opcion.tono]}`}>{t(opcion.corta)}</span> : nada;
   const fila = (id: string, etiqueta: string, celda: (l: Localizacion, i: number) => ReactNode, puntos?: (l: Localizacion, i: number) => number | null, mejor?: "max" | "min"): Fila => ({
@@ -323,7 +323,7 @@ export default function ComparadorCaraACara({
 
   const barra = (
     <div className="mb-3 flex flex-wrap items-center gap-2">
-      <p aria-live="polite" className="mr-1 text-[10px] font-bold uppercase tracking-[0.14em] text-[#A0784A]">
+      <p aria-live="polite" className="mr-1 text-[10px] font-bold uppercase tracking-[0.14em] text-[#7D5A30]">
         {t("Comparando")} {columnas.length} {t("de")} {MAX_COMPARADAS}
       </p>
       {columnas.length < MAX_COMPARADAS && libres.length > 0 && (
@@ -404,7 +404,7 @@ export default function ComparadorCaraACara({
                 relleno={relleno(l)}
               />
               <h2 className="mt-2 break-words font-serif text-lg italic leading-tight text-[#111111]">{l.nombre}</h2>
-              <p className="text-[11px] text-[#8C8A82]">{l.tipoEspacio}</p>
+              <p className="text-[11px] text-[#6B6962]">{l.tipoEspacio}</p>
               {(() => {
                 const zbedep = diagnosticoEntorno(l, gestion[l.id]?.parquePatrimonio).zbedep;
                 return zbedep ? (
@@ -435,7 +435,7 @@ export default function ComparadorCaraACara({
                 const mejores = ganadoras(f);
                 return (
                   <Fragment key={f.id}>
-                    <div className="comparador-etiqueta flex items-center bg-[#F4F1EA] text-[10px] font-bold uppercase tracking-[0.1em] text-[#A0784A]">{t(f.etiqueta)}</div>
+                    <div className="comparador-etiqueta flex items-center bg-[#F4F1EA] text-[10px] font-bold uppercase tracking-[0.1em] text-[#7D5A30]">{t(f.etiqueta)}</div>
                     {f.celdas.map((celda, i) => {
                       const gana = mejores.has(i);
                       return (

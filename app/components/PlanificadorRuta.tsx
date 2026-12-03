@@ -270,7 +270,7 @@ export default function PlanificadorRuta({
   };
 
   const campo = "h-9 w-full rounded-lg border border-[#D6D3D1]/70 bg-white px-2.5 text-sm text-[#111111] outline-none focus:border-[#14362B]";
-  const etiqueta = "block text-[10px] font-bold uppercase tracking-[0.08em] text-[#A0784A]";
+  const etiqueta = "block text-[10px] font-bold uppercase tracking-[0.08em] text-[#7D5A30]";
 
   return (
     <>
@@ -287,7 +287,7 @@ export default function PlanificadorRuta({
         >
           <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#D6D3D1]/50 bg-white px-4 py-4 sm:px-6">
             <div className="min-w-0">
-              <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">Jornada de scouting · Recce sheet</p>
+              <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#7D5A30]">Jornada de scouting · Recce sheet</p>
               <h2 className="text-lg font-semibold tracking-tight text-[#14362B]">Planificador de Ruta de Scouting</h2>
               <p className="text-xs capitalize text-[#6B6962]">{fechaLarga}</p>
             </div>
@@ -350,14 +350,14 @@ export default function PlanificadorRuta({
               >
                 <ExternalLink size={14} /> Abrir ruta en Google Maps
               </button>
-              <span className="text-[11px] text-[#747b72]">Reordena con ↑ ↓ según la hora de luz de cada punto. El mapa dibuja la ruta en este orden.</span>
+              <span className="text-[11px] text-[#5D645B]">Reordena con ↑ ↓ según la hora de luz de cada punto. El mapa dibuja la ruta en este orden.</span>
             </div>
 
             <ol className="space-y-3 px-4 py-4 sm:px-6">
               {paradas.map((parada, indice) => (
                 <li key={parada.localizacion.id}>
                   {parada.traslado && (
-                    <p className="mb-2 flex items-center gap-2 pl-4 text-[11px] text-[#747b72]">
+                    <p className="mb-2 flex items-center gap-2 pl-4 text-[11px] text-[#5D645B]">
                       <span aria-hidden="true">↓</span>
                       Traslado urbano: ~{parada.traslado.minutos} min · {formatearKm(parada.traslado.km)}
                       <span className="text-[10px]">(28 km/h + {APARCAMIENTO_MIN} min de aparcamiento)</span>

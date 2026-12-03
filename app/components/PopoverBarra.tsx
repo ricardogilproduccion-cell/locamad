@@ -100,7 +100,7 @@ export default function PopoverBarra({
       >
         {icono}
         {etiqueta}
-        {resumen && <span className={`font-mono text-[10px] ${abierto || contador > 0 ? "text-white/75" : "text-[#8C8A82]"}`}>{resumen}</span>}
+        {resumen && <span className={`font-mono text-[10px] ${abierto || contador > 0 ? "text-white/75" : "text-[#6B6962]"}`}>{resumen}</span>}
         {contador > 0 && (
           <span className="grid min-w-[1.1rem] place-items-center rounded-full bg-white px-1 text-[10px] font-bold leading-[1.1rem] text-[#14362B]">{contador}</span>
         )}

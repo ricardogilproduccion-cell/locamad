@@ -95,11 +95,11 @@ export default function EnviarAJornada({
       >
         <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[#D6D3D1]/50 bg-white px-5 py-4">
           <div className="min-w-0">
-            <p className="truncate text-[10px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">
+            <p className="truncate text-[10px] font-bold uppercase tracking-[0.16em] text-[#7D5A30]">
               {t("Hoja de jornada")} · {proyecto}
             </p>
             <h2 className="flex items-center gap-2 font-serif text-2xl text-[#14362B]">
-              <CalendarClock aria-hidden="true" className="shrink-0 text-[#A0784A]" size={20} />
+              <CalendarClock aria-hidden="true" className="shrink-0 text-[#7D5A30]" size={20} />
               {localizaciones.length === 1 ? t("Enviar a jornada") : `${t("Enviar a jornada")} (${localizaciones.length})`}
             </h2>
           </div>
@@ -110,7 +110,7 @@ export default function EnviarAJornada({
 
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-5 py-4">
           <section>
-            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#A0784A]">{t("Jornada de destino")}</p>
+            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#7D5A30]">{t("Jornada de destino")}</p>
             <div className="mt-1.5 grid gap-2">
               <select aria-label={t("Jornada de destino")} className={campo} onChange={(evento) => setDestino(evento.target.value)} value={destino}>
                 {plan.jornadas.map((j) => (
@@ -136,7 +136,7 @@ export default function EnviarAJornada({
           </section>
 
           <section>
-            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#A0784A]">{t("Cómo quedaría en la hoja")}</p>
+            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#7D5A30]">{t("Cómo quedaría en la hoja")}</p>
             {yaEstan.length > 0 && (
               <p className="mt-1.5 text-xs text-[#6B6962]" role="status">
                 {yaEstan.length === 1 ? `«${yaEstan[0].nombre}» ${t("ya está en esta jornada.")}` : `${yaEstan.length} ${t("localizaciones ya están en esta jornada.")}`}

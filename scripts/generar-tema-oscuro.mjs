@@ -21,8 +21,8 @@ const ELEVADO_2 = "#20201E";
 const BORDE = "#262321";
 const BORDE_SUAVE = "#1F1D1C";
 const BORDE_FUERTE = "#292524";
-const ACENTO = "#2A8F68";
-const ACENTO_OSCURO = "#237A58";
+const ACENTO = "#26805D";
+const ACENTO_OSCURO = "#1F6B4D";
 const ACENTO_LINEA = "#46B58A";
 const TEXTO_ACENTO = "#7FDDB3";
 

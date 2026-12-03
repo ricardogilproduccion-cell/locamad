@@ -38,8 +38,8 @@ export default function GaleriaFotosLocalizacion({
   return (
     <section className="border-t border-[#e1e4dd] pt-5">
       <div className="flex items-center justify-between">
-        <h3 className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#71806f]">Fotografías del espacio</h3>
-        <span className="font-mono text-[11px] text-[#798176]">{fotos.length}</span>
+        <h3 className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#5D645B]">Fotografías del espacio</h3>
+        <span className="font-mono text-[11px] text-[#5D645B]">{fotos.length}</span>
       </div>
       <form action={formAction} className="mt-3">
         <input name="fotos" type="hidden" value={JSON.stringify(fotos)} />

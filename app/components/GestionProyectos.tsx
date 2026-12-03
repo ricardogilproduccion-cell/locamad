@@ -22,7 +22,7 @@ export const ESTADOS_PROYECTO_EDICION: ReadonlyArray<{ id: string; etiqueta: str
 ];
 
 const campo =
-  "h-10 w-full rounded-md border border-[#D6D3D1]/70 bg-white px-3 text-sm text-[#111111] outline-none focus:border-[#14362B] placeholder:text-[#8C8A82]";
+  "h-10 w-full rounded-md border border-[#D6D3D1]/70 bg-white px-3 text-sm text-[#111111] outline-none focus:border-[#14362B] placeholder:text-[#6B6962]";
 const etiquetaCampo = "block font-mono text-[10px] uppercase tracking-[0.1em] text-stone-500";
 const botonIcono =
   "grid w-10 shrink-0 place-items-center rounded-lg border border-[#D6D3D1]/70 bg-white text-[#6B6962] transition-colors duration-200";
@@ -277,7 +277,7 @@ export function ModalEditarProyecto({
         <label className={etiquetaCampo}>
           Notas de producción
           <textarea
-            className="mt-1 min-h-28 w-full resize-y rounded-md border border-[#D6D3D1]/70 bg-white p-3 text-sm text-[#111111] outline-none placeholder:text-[#8C8A82] focus:border-[#14362B]"
+            className="mt-1 min-h-28 w-full resize-y rounded-md border border-[#D6D3D1]/70 bg-white p-3 text-sm text-[#111111] outline-none placeholder:text-[#6B6962] focus:border-[#14362B]"
             maxLength={2000}
             onChange={(e) => cambiar({ notas: e.target.value })}
             value={datos.notas}

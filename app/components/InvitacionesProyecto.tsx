@@ -116,7 +116,7 @@ function MarcoModal({ titulo, subtitulo, onCerrar, children }: { titulo: string;
       <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-[#D6D3D1]/70 bg-[#F4F1EA] shadow-xl" onClick={(event) => event.stopPropagation()}>
         <div className="flex items-center justify-between border-b border-[#D6D3D1]/70 bg-white px-5 py-4">
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#A0784A]">{subtitulo}</p>
+            <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#7D5A30]">{subtitulo}</p>
             <h2 className="mt-1 text-lg font-semibold text-[#14362B]">{titulo}</h2>
           </div>
           <button aria-label="Cerrar" className="grid size-9 place-items-center rounded-full bg-[#F1F0EC] text-[#2B2F2A] hover:bg-[#E7E5E0]" onClick={onCerrar} type="button">
@@ -215,7 +215,7 @@ export function ResumenInvitacion({
         Mensaje
         <textarea className="mt-1.5 h-36 w-full resize-y rounded-md border border-[#D6D3D1]/70 bg-white p-3 text-xs leading-5 text-[#111111] outline-none" readOnly value={mensaje} />
       </label>
-      {estadoSync && <p className="text-[11px] text-[#737a71]">{estadoSync}</p>}
+      {estadoSync && <p className="text-[11px] text-[#5D645B]">{estadoSync}</p>}
       <div className="flex flex-col gap-2 border-t border-[#D6D3D1]/70 pt-4 sm:flex-row sm:justify-end">
         <button
           className="flex h-10 items-center justify-center gap-1.5 rounded-md border border-[#14362B]/30 bg-white px-4 text-sm font-semibold text-[#14362B] hover:bg-[#F4F1EA]"

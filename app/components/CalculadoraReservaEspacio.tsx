@@ -55,7 +55,7 @@ export default function CalculadoraReservaEspacio({
 
   return (
     <div className="border-t border-[#e1e4dd] pt-5">
-      <h4 className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#71806f]">
+      <h4 className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#5D645B]">
         Calculadora de Reserva de Espacio (Vía Pública)
       </h4>
       <div className="mt-4">
@@ -81,7 +81,7 @@ export default function CalculadoraReservaEspacio({
               >
                 <span className="min-w-0">
                   {label}
-                  <span className="block text-[10px] text-[#858b82]">~{longitud} m por unidad</span>
+                  <span className="block text-[10px] text-[#5D645B]">~{longitud} m por unidad</span>
                 </span>
                 <div className="flex shrink-0 items-center gap-2">
                   <button
@@ -112,7 +112,7 @@ export default function CalculadoraReservaEspacio({
         </div>
 
         <div className="mt-3 flex items-center justify-between gap-3 border border-[#e1e4dd] bg-white px-3 py-2 text-xs text-[#50594f]">
-          <span>Margen de seguridad <span className="block text-[10px] text-[#858b82]">Pasos de 5 m</span></span>
+          <span>Margen de seguridad <span className="block text-[10px] text-[#5D645B]">Pasos de 5 m</span></span>
           <div className="flex shrink-0 items-center gap-2">
             <button
               aria-label="Reducir margen de seguridad"
@@ -170,7 +170,7 @@ export default function CalculadoraReservaEspacio({
           <label className="flex flex-col gap-1.5 text-xs font-medium text-[#50594f] sm:col-span-2">
             Notas para Policía Municipal o Ayuntamiento
             <textarea
-              className="min-h-20 resize-y border border-[#dfe3db] bg-white px-3 py-2 text-sm font-normal text-[#111111] outline-none placeholder:text-[#92988f] focus:border-[#718a72]"
+              className="min-h-20 resize-y border border-[#dfe3db] bg-white px-3 py-2 text-sm font-normal text-[#111111] outline-none placeholder:text-[#5D645B] focus:border-[#718a72]"
               disabled={disabled}
               maxLength={4000}
               onChange={(event) => onChange({ ...value, notasPermisos: event.target.value })}

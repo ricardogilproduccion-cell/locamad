@@ -203,7 +203,7 @@ export default function DocumentacionOperativa({
     setExtras((actual) => ({ ...actual, [campo]: valor }));
 
   const campo = "mt-1 h-9 w-full border border-[#dfe3db] bg-white px-2.5 text-sm text-[#111111] outline-none focus:border-[#718a72]";
-  const etiqueta = "block text-[10px] font-bold uppercase tracking-[0.08em] text-[#71806f]";
+  const etiqueta = "block text-[10px] font-bold uppercase tracking-[0.08em] text-[#5D645B]";
   const esperandoEntorno = pestana === "orden" && entorno.estado === "cargando";
 
   const contenido = (
@@ -243,7 +243,7 @@ export default function DocumentacionOperativa({
               <button
                 aria-selected={pestana === id}
                 className={`-mb-px border-b-2 px-3 py-2.5 text-xs font-semibold transition-colors sm:text-sm ${
-                  pestana === id ? "border-[#315d48] text-[#315d48]" : "border-transparent text-[#747b72] hover:text-[#31382f]"
+                  pestana === id ? "border-[#315d48] text-[#315d48]" : "border-transparent text-[#5D645B] hover:text-[#31382f]"
                 }`}
                 key={id}
                 onClick={() => {
@@ -328,7 +328,7 @@ export default function DocumentacionOperativa({
             </div>
           </div>
 
-          <footer className="flex shrink-0 items-center justify-between gap-2 border-t border-[#dfe3db] bg-white px-4 py-2 text-[11px] text-[#747b72] sm:px-6">
+          <footer className="flex shrink-0 items-center justify-between gap-2 border-t border-[#dfe3db] bg-white px-4 py-2 text-[11px] text-[#5D645B] sm:px-6">
             <span>Borrador generado a partir de los datos de la ficha: revísalo antes de enviarlo o presentarlo.</span>
           </footer>
         </div>

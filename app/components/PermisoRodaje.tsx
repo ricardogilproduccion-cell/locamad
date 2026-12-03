@@ -78,7 +78,7 @@ export default function PermisoRodaje({
           </span>
         )}
       </div>
-      <p className="mt-1 text-[11px] text-[#737a71]">{t("Solo equipo interno: no aparece en el enlace de cliente, ni para invitados, ni en el Dossier de cliente.")}</p>
+      <p className="mt-1 text-[11px] text-[#5D645B]">{t("Solo equipo interno: no aparece en el enlace de cliente, ni para invitados, ni en el Dossier de cliente.")}</p>
 
       {alerta.requiereAtencion && (
         <p className={`mt-2.5 flex items-start gap-1.5 border-l-4 px-2.5 py-2 text-xs font-semibold ${claseNivel[alerta.nivel]} ${alerta.nivel === "vencido" ? "border-[#9a4338]" : "border-[#b68a3a]"}`} data-aviso-tramite={alerta.nivel} role="status">

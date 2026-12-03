@@ -41,7 +41,7 @@ export default function DialogoCierreSesion({
         onClick={(evento) => evento.stopPropagation()}
         role="dialog"
       >
-        <p className="text-[9px] font-bold uppercase tracking-[0.18em] text-[#A0784A]">{t("Cerrar sesión")}</p>
+        <p className="text-[9px] font-bold uppercase tracking-[0.18em] text-[#7D5A30]">{t("Cerrar sesión")}</p>
         <h2 className="mt-1 font-serif text-2xl leading-tight text-[#14362B]" id="cierre-titulo">
           {t("Hay trabajo que solo está en este navegador")}
         </h2>
@@ -49,7 +49,7 @@ export default function DialogoCierreSesion({
         <ul className="mt-3 space-y-1 border-y border-[#D6D3D1]/70 py-3 text-sm text-[#2B2F2A]">
           {soloAqui.map((linea) => (
             <li className="flex gap-2" key={linea}>
-              <span aria-hidden="true" className="text-[#A0784A]">·</span>
+              <span aria-hidden="true" className="text-[#7D5A30]">·</span>
               {linea}
             </li>
           ))}

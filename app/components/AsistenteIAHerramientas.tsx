@@ -129,7 +129,7 @@ export function PanelAnalisisFotos({ config, fotos, aplicadores }: { config: Con
   return (
     <section aria-label={t("Analizar fotos con IA")} className="border border-[#D6D3D1]/70 bg-white p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#A0784A]">
+        <p className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#7D5A30]">
           <Sparkles aria-hidden="true" size={12} /> {t("Asistente IA")}
         </p>
         <button className={botonPrimario} disabled={estado === "analizando" || fotos.length === 0} onClick={() => void analizar()} type="button">
@@ -168,9 +168,9 @@ export function PanelAnalisisFotos({ config, fotos, aplicadores }: { config: Con
               return (
                 <li className="flex items-start gap-2 rounded-lg border border-[#D6D3D1]/60 bg-[#FAF8F3] px-2.5 py-2" key={fila.id}>
                   <div className="min-w-0 flex-1">
-                    <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#8C8A82]">
+                    <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#6B6962]">
                       {t(fila.etiqueta)}
-                      {fila.publica && <span className="ml-1.5 font-semibold normal-case tracking-normal text-[#A0784A]">· {t("irá a la nota para arte")}</span>}
+                      {fila.publica && <span className="ml-1.5 font-semibold normal-case tracking-normal text-[#7D5A30]">· {t("irá a la nota para arte")}</span>}
                     </p>
                     <p className="mt-0.5 text-xs leading-5 text-[#111111]">{fila.valor}</p>
                   </div>
@@ -235,7 +235,7 @@ export function BotonPulirNota({ config, texto, onUsar }: { config: ConfigIA; te
       )}
       {estado === "pulido" && propuesta && (
         <div className="mt-2 border border-[#D6D3D1]/70 bg-[#FAF8F3] p-3">
-          <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#A0784A]">{t("Propuesta")}</p>
+          <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#7D5A30]">{t("Propuesta")}</p>
           <p className="mt-1.5 whitespace-pre-wrap font-serif text-sm italic leading-6 text-[#111111]">{propuesta.texto}</p>
           <p className="mt-1.5 text-[11px] text-[#6B6962]">
             {propuesta.texto.length}/{MAX_NOTA}

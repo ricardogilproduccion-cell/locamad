@@ -46,7 +46,7 @@ export default function LoginForm() {
         Correo electrónico
         <input
           autoComplete="username"
-          className="h-11 border border-[#dfe3db] bg-white px-3 text-sm font-normal text-[#111111] outline-none placeholder:text-[#92988f] focus:border-[#718a72]"
+          className="h-11 border border-[#dfe3db] bg-white px-3 text-sm font-normal text-[#111111] outline-none placeholder:text-[#5D645B] focus:border-[#718a72]"
           id="login-email"
           onChange={(event) => setEmail(event.target.value)}
           placeholder="nombre@locamad.es"
@@ -59,7 +59,7 @@ export default function LoginForm() {
         Contraseña
         <input
           autoComplete="current-password"
-          className="h-11 border border-[#dfe3db] bg-white px-3 text-sm font-normal text-[#111111] outline-none placeholder:text-[#92988f] focus:border-[#718a72]"
+          className="h-11 border border-[#dfe3db] bg-white px-3 text-sm font-normal text-[#111111] outline-none placeholder:text-[#5D645B] focus:border-[#718a72]"
           id="login-password"
           onChange={(event) => setPassword(event.target.value)}
           placeholder="Introduce tu contraseña"

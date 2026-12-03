@@ -101,11 +101,11 @@ export default function PaletaComandos({
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-center gap-3 border-b border-[#D6D3D1]/50 px-4">
-          <Search className="shrink-0 text-[#8C8A82]" size={17} />
+          <Search className="shrink-0 text-[#6B6962]" size={17} />
           <input
             aria-label={placeholder}
             autoFocus
-            className="h-14 min-w-0 flex-1 bg-transparent text-[15px] text-[#111111] outline-none placeholder:text-[#A09E96]"
+            className="h-14 min-w-0 flex-1 bg-transparent text-[15px] text-[#111111] outline-none placeholder:text-[#6B6962]"
             onChange={(event) => {
               setConsulta(event.target.value);
               setSeleccion(0);
@@ -129,13 +129,13 @@ export default function PaletaComandos({
             placeholder={placeholder}
             value={consulta}
           />
-          <kbd className="shrink-0 rounded-md border border-[#D6D3D1]/70 bg-[#F4F1EA] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#8C8A82]">Esc</kbd>
+          <kbd className="shrink-0 rounded-md border border-[#D6D3D1]/70 bg-[#F4F1EA] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#6B6962]">Esc</kbd>
         </div>
 
         <div className="max-h-[52vh] overflow-y-auto p-2" ref={listaRef} role="listbox">
-          {filas.length === 0 && <p className="px-3 py-8 text-center text-sm text-[#8C8A82]">{sinResultados}</p>}
+          {filas.length === 0 && <p className="px-3 py-8 text-center text-sm text-[#6B6962]">{sinResultados}</p>}
 
-          {lugares.length > 0 && <p className="px-3 pb-1 pt-2 text-[10px] font-bold uppercase tracking-[0.16em] text-[#A0784A]">{etiquetaLocalizaciones}</p>}
+          {lugares.length > 0 && <p className="px-3 pb-1 pt-2 text-[10px] font-bold uppercase tracking-[0.16em] text-[#7D5A30]">{etiquetaLocalizaciones}</p>}
           {filas.map((fila, indice) => {
             const activo = indice === indiceActivo;
             const base = `flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-all duration-150 ${
@@ -143,7 +143,7 @@ export default function PaletaComandos({
             }`;
             const encabezadoAcciones =
               fila.tipo === "accion" && (indice === 0 || filas[indice - 1].tipo === "lugar") ? (
-                <p className="px-3 pb-1 pt-3 text-[10px] font-bold uppercase tracking-[0.16em] text-[#A0784A]" key={`titulo-${indice}`}>
+                <p className="px-3 pb-1 pt-3 text-[10px] font-bold uppercase tracking-[0.16em] text-[#7D5A30]" key={`titulo-${indice}`}>
                   {etiquetaAcciones}
                 </p>
               ) : null;
@@ -161,10 +161,10 @@ export default function PaletaComandos({
                 >
                   {fila.tipo === "lugar" ? (
                     <>
-                      <MapPin className={activo ? "text-[#F2C27A]" : "text-[#A0784A]"} size={16} />
+                      <MapPin className={activo ? "text-[#F2C27A]" : "text-[#7D5A30]"} size={16} />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-semibold">{fila.lugar.nombre}</span>
-                        <span className={`block truncate text-[11px] ${activo ? "text-white/70" : "text-[#8C8A82]"}`}>
+                        <span className={`block truncate text-[11px] ${activo ? "text-white/70" : "text-[#6B6962]"}`}>
                           {[fila.lugar.tipoEspacio, fila.lugar.estilo, fila.lugar.barrio || fila.lugar.municipio].filter(Boolean).join(" · ")}
                         </span>
                       </span>

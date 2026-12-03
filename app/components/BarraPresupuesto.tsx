@@ -6,7 +6,7 @@ import type { Compromiso } from "@/lib/presupuesto-proyecto";
 import { useIdioma } from "./IdiomaContexto";
 
 const euros = (valor: number) => formatoEuros.format(valor);
-const rotulo = "text-[9px] font-bold uppercase tracking-[0.14em] text-[#A0784A]";
+const rotulo = "text-[9px] font-bold uppercase tracking-[0.14em] text-[#7D5A30]";
 const cifra = "font-serif text-lg leading-tight text-[#14362B]";
 
 /** Resumen discreto de las tarifas del proyecto activo, con presupuesto máximo opcional. Solo roles de gestión. */
@@ -90,7 +90,7 @@ export default function BarraPresupuesto({
           <button className="h-8 rounded-md border border-[#D6D3D1]/70 px-3 text-xs font-semibold text-[#14362B]" onClick={() => setEditando(false)} type="button">
             {t("Cancelar")}
           </button>
-          <span className="text-[10px] text-[#8C8A82]">{t("Déjalo vacío para quitarlo.")}</span>
+          <span className="text-[10px] text-[#6B6962]">{t("Déjalo vacío para quitarlo.")}</span>
         </form>
       )}
 
@@ -120,7 +120,7 @@ export default function BarraPresupuesto({
         </p>
       )}
 
-      <p className="mt-1.5 text-[10px] text-[#8C8A82]">
+      <p className="mt-1.5 text-[10px] text-[#6B6962]">
         {t("Tarifas por jornadas, tasas reales y costes extra registrados en cada ficha.")}
         {compromiso.sinTarifa > 0 && ` ${compromiso.sinTarifa} ${t("sin tarifa.")}`}
         {compromiso.porHoraOBloque > 0 && ` ${compromiso.porHoraOBloque} ${t("con tarifa por hora o bloque, sin sumar.")}`}

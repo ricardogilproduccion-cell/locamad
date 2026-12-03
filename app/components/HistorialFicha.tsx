@@ -39,9 +39,9 @@ export default function HistorialFicha({ historial }: { historial: unknown }) {
       <h3 className="flex items-center gap-1.5 font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">
         <History aria-hidden="true" size={13} /> {t("Historial de actividad")}
       </h3>
-      <p className="mt-1 text-[11px] text-[#737a71]">{t("Solo equipo interno: no aparece en el enlace de cliente, ni para invitados, ni en el Dossier de cliente.")}</p>
+      <p className="mt-1 text-[11px] text-[#5D645B]">{t("Solo equipo interno: no aparece en el enlace de cliente, ni para invitados, ni en el Dossier de cliente.")}</p>
       {entradas.length === 0 ? (
-        <p className="mt-3 text-xs text-[#737a71]" data-historial-vacio="">
+        <p className="mt-3 text-xs text-[#5D645B]" data-historial-vacio="">
           {t("Aún no hay actividad registrada. Aquí verás los cambios de estado, permisos, presupuesto, envíos a jornada y galería.")}
         </p>
       ) : (
@@ -53,7 +53,7 @@ export default function HistorialFicha({ historial }: { historial: unknown }) {
                 <Icono aria-hidden="true" className="mt-0.5 shrink-0 text-[#14362B]" size={14} />
                 <div className="min-w-0 flex-1">
                   <p className="break-words text-xs font-medium text-[#1d231f]">{entrada.texto}</p>
-                  <p className="mt-0.5 font-mono text-[10px] uppercase tracking-[0.08em] text-[#737a71]">
+                  <p className="mt-0.5 font-mono text-[10px] uppercase tracking-[0.08em] text-[#5D645B]">
                     {formatoFecha.format(new Date(entrada.t))}
                     {entrada.autor ? ` · ${entrada.autor}` : ""} · {t(ETIQUETAS[entrada.tipo])}
                   </p>

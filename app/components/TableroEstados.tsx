@@ -77,15 +77,15 @@ export default function TableroEstados({ localizaciones, estadoDe, gestion, edit
             <header className="border-b border-[#D6D3D1]/70 px-3 py-2.5">
               <div className="flex items-baseline justify-between gap-2">
                 <h2 className="font-serif text-base text-[#14362B]">{t(titulo)}</h2>
-                <span className="font-mono text-xs font-semibold text-[#A0784A]" data-contador>
+                <span className="font-mono text-xs font-semibold text-[#7D5A30]" data-contador>
                   {String(propias.length).padStart(2, "0")}
                 </span>
               </div>
-              {nota && <p className="text-[10px] text-[#8C8A82]">{t(nota)}</p>}
+              {nota && <p className="text-[10px] text-[#6B6962]">{t(nota)}</p>}
             </header>
 
             <ul className="space-y-2 p-2">
-              {propias.length === 0 && <li className="px-1 py-3 text-center text-[11px] text-[#8C8A82]">{t("Sin localizaciones")}</li>}
+              {propias.length === 0 && <li className="px-1 py-3 text-center text-[11px] text-[#6B6962]">{t("Sin localizaciones")}</li>}
               {propias.map(({ localizacion, estado, portada }) => {
                 const g = gestion[localizacion.id];
                 const entorno = diagnosticoEntorno(localizacion, g?.parquePatrimonio);
@@ -108,13 +108,13 @@ export default function TableroEstados({ localizaciones, estadoDe, gestion, edit
                   >
                     <button className="block w-full cursor-pointer p-2 text-left" onClick={() => onAbrirFicha(localizacion.id)} type="button">
                       <span className="flex gap-2.5">
-                        <span className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-md bg-[#EDECE8] text-[#8C8A82]">
+                        <span className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-md bg-[#EDECE8] text-[#6B6962]">
                           {portada ? <ImagenSegura alt="" className="size-full object-cover" draggable={false} loading="lazy" src={portada} /> : <ImageOff aria-hidden="true" size={18} />}
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className="line-clamp-2 font-serif text-[15px] leading-tight text-[#111111]">{localizacion.nombre}</span>
                           <span className="mt-0.5 block truncate text-[11px] text-[#6B6962]">{[localizacion.distritoBarrio, localizacion.municipio].filter(Boolean).join(" · ")}</span>
-                          <span className="block truncate text-[11px] italic text-[#8C8A82]">{localizacion.tipoEspacio}</span>
+                          <span className="block truncate text-[11px] italic text-[#6B6962]">{localizacion.tipoEspacio}</span>
                         </span>
                       </span>
                       <span className="mt-1.5 flex flex-wrap gap-1 empty:hidden">
@@ -127,7 +127,7 @@ export default function TableroEstados({ localizaciones, estadoDe, gestion, edit
                     </button>
                     {editable && (
                       <div className="flex items-center border-t border-[#D6D3D1]/50 pr-1">
-                      <label className="flex min-w-0 flex-1 items-center gap-1.5 px-2 py-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#8C8A82]">
+                      <label className="flex min-w-0 flex-1 items-center gap-1.5 px-2 py-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#6B6962]">
                         <GripVertical aria-hidden="true" className="hidden shrink-0 md:block" size={13} />
                         {t("Mover a")}
                         <select
