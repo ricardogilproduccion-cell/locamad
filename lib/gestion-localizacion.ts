@@ -2,6 +2,7 @@ import type { PlantaSet } from "./set-plotter";
 import type { Anotaciones } from "./anotaciones";
 import type { CostesLocalizacion } from "./costes-localizacion";
 import type { TramitePermiso } from "./tramite-permiso";
+import type { CroquisLogistico } from "./croquis-logistico";
 import type { EntradaHistorial } from "./historial-ficha";
 import type { PermisoEstado, PermisoTipo, TarifaEstado, TarifaUnidad } from "./propiedad-permisos";
 // Datos de gestión de una localización que solo viven en el navegador (localStorage).
@@ -32,6 +33,8 @@ export interface GestionLocalizacion {
   horaLuz?: number;
   // Planta técnica de set (marcadores sobre satélite, mapa o foto), en fracciones del lienzo.
   planta?: PlantaSet;
+  /** Croquis logístico sobre el mapa (puntos con coordenadas; ver lib/croquis-logistico.ts). INTERNO: no está en la lista blanca de privacidad. */
+  croquis?: CroquisLogistico;
   // Control de permisos y presupuesto del proyecto.
   fechaRodaje?: string;
   jornadasRodaje?: number;

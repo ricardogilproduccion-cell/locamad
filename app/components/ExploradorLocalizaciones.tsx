@@ -85,6 +85,7 @@ import { diagnosticoEntorno, leerReferencias, type PuntoReferencia } from "@/lib
 import { datosDesdeFila, esFotoDataUrl, esFotoSincronizable, localizacionAFila, localizacionDesdeFila, type FilaLocation } from "@/lib/supabase-mapeo";
 import { SunTrackImpresion } from "./SunTrack";
 import SetPlotter, { SetPlotterImpresion } from "./SetPlotter";
+import dynamic from "next/dynamic";
 import VentanaMeteo from "./VentanaMeteo";
 import PanelControlProyecto, { FechaPrevistaRodaje } from "./PanelControlProyecto";
 import { CLASE_ESTADO_PLAZO, ETIQUETA_ESTADO_PLAZO, calcularPlazo, detectarCondiciones, fechaMadridIso, motivoPlazo } from "@/lib/plazos-tramitacion";
@@ -98,6 +99,7 @@ import { cambiosConHistorial, entradaDeEstado, entradaDeJornada, entradasDeGaler
 import { descargarBytes, generarPackProduccion } from "./packProduccion";
 import CostesLocalizacion from "./CostesLocalizacion";
 import { leerPlanta } from "@/lib/set-plotter";
+import { cambiarPunto, leerCroquis, resumenCroquis, resumenCroquisOpcional } from "@/lib/croquis-logistico";
 import {
   FileSpreadsheet,
   Link2,
@@ -240,6 +242,13 @@ import {
   parseDesgloseVehiculos,
   type DesgloseVehiculos,
 } from "@/lib/logistica-localizacion";
+
+
+// Leaflet solo existe en el navegador: el croquis se carga sin render en servidor.
+const CroquisLogistico = dynamic(() => import("./CroquisLogistico"), {
+  ssr: false,
+  loading: () => <div aria-hidden="true" className="h-80 w-full animate-pulse border border-[#D6D3D1]/70 bg-[#F5F3EE]" />,
+});
 
 interface ContactoLocalizacion {
   id: string;
@@ -1302,7 +1311,8 @@ function ExploradorInterno({
   const datosGeneradorDe = (localizacion: Localizacion): DatosLocalizacionDoc => {
     const base = datosDocumentoDe(localizacion);
     const gestion = gestionLocal[localizacion.id];
-    const reservaEstacionamiento = base.metrosTotales > 0 || /calzada|estacion|corte|reserva/i.test(localizacion.afeccionTrafico ?? "");
+    const croquis = resumenCroquis(gestion?.croquis);
+    const reservaEstacionamiento = base.metrosTotales > 0 || croquis.metrosReserva > 0 || croquis.porTipo.reserva > 0 || /calzada|estacion|corte|reserva/i.test(localizacion.afeccionTrafico ?? "");
     return {
       nombre: localizacion.nombre,
       direccion: localizacion.direccion,
@@ -1313,8 +1323,10 @@ function ExploradorInterno({
       potenciaKw: localizacion.potenciaElectricaKw,
       galiboM: localizacion.galiboCamionesM,
       baseEnSet: localizacion.espacioBaseProd,
-      metrosReserva: base.metrosTotales,
+      // Los metros marcados en el croquis mandan sobre la estimación por vehículos.
+      metrosReserva: croquis.metrosReserva > 0 ? croquis.metrosReserva : base.metrosTotales,
       reservaEstacionamiento,
+      croquis: croquis.total > 0 ? { total: croquis.total, metrosReserva: croquis.metrosReserva, lineas: croquis.lineas } : undefined,
       vehiculos: base.vehiculos.filter((vehiculo) => vehiculo.cantidad > 0).map((vehiculo) => `${vehiculo.cantidad} × ${vehiculo.etiqueta}`),
       notasScouting: notasJefatura[localizacion.id] ?? "",
       proyectoActivo: base.proyecto,
@@ -2097,6 +2109,7 @@ function ExploradorInterno({
               motivoPermiso: motivoPlazo(localizacion, { corteTotal: gestionLocal[localizacion.id]?.corteTotal, parquePatrimonio: gestionLocal[localizacion.id]?.parquePatrimonio }),
               verificacion: nivelVerificacion(gestionLocal[localizacion.id]?.verificacion),
               tramite: gestionLocal[localizacion.id]?.tramite,
+              croquis: resumenCroquisOpcional(gestionLocal[localizacion.id]?.croquis),
               tieneContacto: Boolean(gestionLocal[localizacion.id]?.contacto || telefonoPrincipal(gestionLocal[localizacion.id] ?? {}) || emailPrincipal(gestionLocal[localizacion.id] ?? {}) || localizacion.contactos.length > 0),
             },
       })),
@@ -2260,6 +2273,16 @@ function ExploradorInterno({
     [localizacionesCatalogo, localizacionActivaId],
   );
   const fichaSinUbicar = estaSinUbicar(localizacionActiva ? gestionLocal[localizacionActiva.id] : undefined);
+  // Croquis logístico de la ficha abierta sobre el mapa (INTERNO: nunca para invitados ni en vista de cliente).
+  const croquisMapa = useMemo(() => {
+    if (ocultarInterno || !localizacionActiva || fichaSinUbicar) return null;
+    const puntos = leerCroquis(gestionLocal[localizacionActiva.id]?.croquis).puntos;
+    return puntos.length > 0 ? { id: localizacionActiva.id, puntos, editable: puedeGestionar } : null;
+  }, [ocultarInterno, localizacionActiva, fichaSinUbicar, gestionLocal, puedeGestionar]);
+  const moverPuntoCroquis = (puntoId: string, latitud: number, longitud: number) => {
+    if (!localizacionActiva || !puedeGestionar) return;
+    actualizarGestion(localizacionActiva.id, { croquis: cambiarPunto(leerCroquis(gestionLocal[localizacionActiva.id]?.croquis), puntoId, { latitud, longitud }) });
+  };
   const catastro = useReferenciaCatastral(fichaSinUbicar ? undefined : localizacionActiva?.latitud, fichaSinUbicar ? undefined : localizacionActiva?.longitud);
 
   useEffect(() => {
@@ -2806,7 +2829,8 @@ function ExploradorInterno({
       distritoBarrio: localizacion.distritoBarrio,
       esZbedepCentro: localizacion.esZbedepCentro,
       afeccionTrafico: localizacion.afeccionTrafico,
-      metrosReserva: localizacion.metrosLineales ?? (desglose ? calcularMetrosLineales(desglose) : 0),
+      // Los metros de reserva marcados en el croquis logístico mandan sobre la estimación por vehículos.
+      metrosReserva: resumenCroquis(gestionLocal[localizacion.id]?.croquis).metrosReserva || (localizacion.metrosLineales ?? (desglose ? calcularMetrosLineales(desglose) : 0)),
       jornadasAsignadas: asignacion?.diasRodajeEstimados ?? null,
     };
   };
@@ -3643,7 +3667,7 @@ function ExploradorInterno({
                     role="menuitem"
                     type="button"
                   >
-                    <CalendarClock size={15} className="text-[#14362B]" /> {t("Permisos y Presupuesto")}
+                    <CalendarClock size={15} className="text-[#14362B]" /> {t("Centro de Mando")}
                   </button>
                   )}
                   {puedeGestionar && (
@@ -5132,6 +5156,8 @@ function ExploradorInterno({
               territorio={filtroTerritorio}
               onTerritorio={aplicarTerritorio}
               solarCone={conoSolar && (!localizacionActivaId || conoSolar.id === localizacionActivaId) ? conoSolar : null}
+              croquis={croquisMapa}
+              onCroquisMover={moverPuntoCroquis}
             />
           </div>
         </section>
@@ -5734,6 +5760,24 @@ function ExploradorInterno({
                     </div>
                   </div>
                 </section>
+
+                {!ocultarInterno && !fichaSinUbicar && (
+                  <section className="border-t border-[#D6D3D1]/50 pt-5" data-bloque-croquis="">
+                    <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">{t("Croquis logístico de set")}</h3>
+                    <p className="mb-3 mt-1 text-[11px] text-[#5D645B]">
+                      {t("Solo equipo interno: no aparece en el enlace de cliente, ni para invitados, ni en el Dossier de cliente. Los metros de reserva pasan a la hoja de jornada y a la memoria técnica.")}
+                    </p>
+                    <CroquisLogistico
+                      croquis={leerCroquis(gestionLocal[localizacionActiva.id]?.croquis)}
+                      editable={puedeGestionar}
+                      key={`croquis-${localizacionActiva.id}`}
+                      latitud={localizacionActiva.latitud}
+                      longitud={localizacionActiva.longitud}
+                      nombre={localizacionActiva.nombre}
+                      onCambiar={(croquis) => actualizarGestion(localizacionActiva.id, { croquis })}
+                    />
+                  </section>
+                )}
 
                 <section className="border-t border-[#D6D3D1]/50 pt-5">
                   <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">
@@ -6556,6 +6600,11 @@ function ExploradorInterno({
             )
             .map(entradaPresupuesto)}
           gestion={gestionLocal}
+          jornadas={(proyectoActivoId === "todos" ? Object.values(rutas).flatMap((plan) => plan.jornadas) : planActual.jornadas).map((jornada) => ({
+            titulo: jornada.titulo,
+            fecha: jornada.fecha,
+            localizaciones: jornada.paradas.map((parada) => localizacionesCatalogo.find((localizacion) => localizacion.id === parada.id)?.nombre ?? "").filter(Boolean),
+          }))}
           nombreProyecto={proyectos.find((proyecto) => proyecto.id === proyectoActivoId)?.nombre ?? null}
           objetivo={presupuestosPrevistos[proyectoActivoId] ?? null}
           onCambiarGestion={actualizarGestion}

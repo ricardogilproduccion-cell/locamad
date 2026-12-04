@@ -7,6 +7,7 @@ import { diagnosticoEntorno } from "./entorno-rodaje";
 import { calcularLuzSolar, fechaIsoMadrid, formatoHoraMadrid } from "./solar";
 import type { MotivoPlazo } from "./plazos-tramitacion";
 import { evaluarTramite } from "./tramite-permiso";
+import type { ResumenCroquisCompacto } from "./croquis-logistico";
 
 export const DURACION_POR_DEFECTO_MIN = 45;
 export const HORA_INICIO_POR_DEFECTO = "09:00";
@@ -275,6 +276,8 @@ export interface LocalizacionJornada {
     tieneContacto: boolean;
     /** Trámite del permiso (organismo, estado, expediente y fecha límite). INTERNO. */
     tramite?: unknown;
+    /** Puntos y metros del croquis logístico de la localización (ver lib/croquis-logistico.ts). INTERNO. */
+    croquis?: ResumenCroquisCompacto;
   };
 }
 
@@ -527,6 +530,11 @@ export function textoJornada(proyecto: string, jornada: Jornada, paradas: readon
       if (p.parada.cargaDescarga) lineas.push(`   Carga / descarga: ${p.parada.cargaDescarga}`);
       if (p.parada.baseProd) lineas.push(`   Base de producción: ${p.parada.baseProd}`);
       if (p.parada.acceso) lineas.push(`   Acceso y estacionamiento: ${p.parada.acceso}`);
+      const croquis = p.loc?.operativa?.croquis;
+      if (croquis) {
+        lineas.push(`   Croquis logístico: ${croquis.frase}`);
+        for (const linea of croquis.lineas) lineas.push(`     · ${linea}`);
+      }
     }
     for (const aviso of p.avisos) lineas.push(`   ⚠ ${aviso.texto}`);
     if (interno && p.parada.nota.trim()) lineas.push(`   Nota: ${p.parada.nota.trim()}`);

@@ -3,6 +3,7 @@
 // para no engordar el resto de la aplicación.
 import { Document, Page, StyleSheet, Text, View, pdf } from "@react-pdf/renderer";
 import type { DocumentoRodaje } from "@/lib/documentos-rodaje";
+import { textoParaPdf } from "@/lib/pdf-texto";
 
 const BOSQUE = "#1B3B2B";
 const TINTA = "#111111";
@@ -27,12 +28,7 @@ const estilos = StyleSheet.create({
   nota: { marginTop: 16, fontFamily: "Helvetica-Oblique", fontSize: 8, color: SUAVE },
 });
 
-/** La fuente Helvetica del PDF solo cubre WinAnsi: se quitan símbolos ajenos (⚠, flechas…) para que no salgan cuadros. */
-export function textoParaPdf(valor: string): string {
-  return valor
-    .replace(/⚠\s*/g, "")
-    .replace(/[^\u0009\u000A -~ -ÿ–—‘’“”•…€]/g, "");
-}
+export { textoParaPdf };
 
 function DocumentoPdf({ documento, pieMarca }: { documento: DocumentoRodaje; pieMarca: string }) {
   const t = textoParaPdf;

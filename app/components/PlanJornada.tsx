@@ -206,6 +206,11 @@ function HojaImpresa({ proyecto, jornada, paradas, resumen, enlaces, ocultarInte
                                 <b>Acceso y estacionamiento:</b> {p.parada.acceso}
                               </p>
                             )}
+                            {p.loc?.operativa?.croquis && (
+                              <p data-croquis-jornada="">
+                                <b>Croquis logístico:</b> {p.loc.operativa.croquis.frase}
+                              </p>
+                            )}
                           </>
                         )}
                       </>
@@ -737,7 +742,7 @@ export default function PlanJornada({
                           </div>
                         )}
 
-                        {!ocultarInterno && (editable || hayDatosDeSet(p.parada)) && (
+                        {!ocultarInterno && (editable || hayDatosDeSet(p.parada) || Boolean(p.loc?.operativa?.croquis)) && (
                           <details className="mt-3 rounded-md border border-[#D6D3D1]/70 bg-white" data-datos-set>
                             <summary className="flex cursor-pointer items-center gap-2 px-3 py-2 font-mono text-[11px] uppercase tracking-wider text-[#111111]">
                               Datos operativos de set
@@ -748,6 +753,17 @@ export default function PlanJornada({
                               </span>
                             </summary>
                             <div className="grid gap-3 border-t border-[#D6D3D1]/50 p-3 sm:grid-cols-2">
+                              {p.loc?.operativa?.croquis && (
+                                <div className="sm:col-span-2 border border-[#e5e8e1] bg-[#FBFAF7] p-2.5 text-xs normal-case tracking-normal text-[#31382f]" data-croquis-jornada-detalle="">
+                                  <p className="font-mono text-[10px] uppercase tracking-wider text-stone-500">Croquis logístico · {p.loc.operativa.croquis.frase}</p>
+                                  <ul className="mt-1 list-disc pl-4">
+                                    {p.loc.operativa.croquis.lineas.map((linea, indice) => (
+                                      <li key={indice}>{linea}</li>
+                                    ))}
+                                  </ul>
+                                  <p className="mt-1 text-[11px] text-[#5D645B]">Se edita en la ficha, bloque Logística.</p>
+                                </div>
+                              )}
                               <label className={`${etiquetaMono} flex flex-col gap-1`}>
                                 Convocatoria (hora prevista)
                                 <input

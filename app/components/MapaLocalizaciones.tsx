@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { cardinalDeAzimut } from '@/lib/solar';
 import { rumbo16 } from '@/lib/estudio-solar';
+import { TIPOS_PUNTO_CROQUIS, colorTipo, lineaPunto, type PuntoCroquis } from '@/lib/croquis-logistico';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { AlertTriangle, ChevronDown, Layers, MapPin, Route as RutaIcono } from 'lucide-react';
@@ -151,6 +152,8 @@ export default function MapaLocalizaciones({
   rutasDisponibles,
   rutaSolicitada = null,
   solarCone = null,
+  croquis = null,
+  onCroquisMover,
   soloCapas,
   herramientasPro = false,
   onEnviarAJornada,
@@ -174,6 +177,9 @@ export default function MapaLocalizaciones({
   rutasDisponibles?: readonly RutaMapa[];
   /** Pide mostrar una ruta concreta (y encuadrarla). `n` cambia en cada petición. */
   rutaSolicitada?: { id: string; n: number } | null;
+  /** Croquis logístico de la localización abierta, con sus puntos arrastrables (INTERNO: solo equipo de gestión). */
+  croquis?: { id: string; puntos: readonly PuntoCroquis[]; editable: boolean } | null;
+  onCroquisMover?: (puntoId: string, latitud: number, longitud: number) => void;
   /** Cono de luz solar sobre la localización indicada (azimut desde el Norte y elevación en grados). */
   solarCone?: { id: string; azimut: number; elevacion: number; hora: string; salida?: number; puesta?: number } | null;
   items: ItemMapaBruto[];
@@ -196,6 +202,8 @@ export default function MapaLocalizaciones({
   const capasRef = useRef<Partial<Record<IdCapa, L.LayerGroup>>>({});
   const radiosRef = useRef<L.LayerGroup | null>(null);
   const conoSolarRef = useRef<L.LayerGroup | null>(null);
+  const croquisRef = useRef<L.LayerGroup | null>(null);
+  const onCroquisMoverRef = useRef(onCroquisMover);
   const [capasActivas, setCapasActivas] = useState<Record<IdCapa, boolean>>(() =>
     soloCapas
       ? { zbedep: soloCapas.includes('zbedep'), eliptica: soloCapas.includes('eliptica'), m30: soloCapas.includes('m30'), parques: soloCapas.includes('parques'), ruta: soloCapas.includes('ruta') }
@@ -631,6 +639,55 @@ export default function MapaLocalizaciones({
       conoSolarRef.current = null;
     };
   }, [solarCone, items]);
+
+  useEffect(() => {
+    onCroquisMoverRef.current = onCroquisMover;
+  }, [onCroquisMover]);
+
+  // Croquis logístico: puntos tácticos de la localización abierta (la edición también es posible aquí arrastrándolos).
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    if (!map) return;
+    croquisRef.current?.remove();
+    croquisRef.current = null;
+    if (!croquis || croquis.puntos.length === 0) return;
+    const grupo = L.layerGroup();
+    for (const punto of croquis.puntos) {
+      const sigla = TIPOS_PUNTO_CROQUIS.find((tipo) => tipo.id === punto.tipo)?.sigla ?? '?';
+      const marca = document.createElement('span');
+      marca.dataset.puntoCroquisMapa = punto.id;
+      marca.textContent = sigla;
+      Object.assign(marca.style, {
+        display: 'grid',
+        placeItems: 'center',
+        width: '24px',
+        height: '24px',
+        borderRadius: '50%',
+        background: colorTipo(punto.tipo),
+        color: '#fff',
+        font: '700 11px/1 ui-monospace, Menlo, monospace',
+        border: '2px solid #fff',
+        boxShadow: '0 2px 5px #17201b77',
+      });
+      const marcador = L.marker([punto.latitud, punto.longitud], {
+        icon: L.divIcon({ className: 'locamad-croquis-punto', html: marca, iconSize: [24, 24], iconAnchor: [12, 12] }),
+        draggable: croquis.editable,
+        title: lineaPunto(punto),
+        zIndexOffset: 900,
+      });
+      marcador.bindTooltip(lineaPunto(punto), { direction: 'top', offset: [0, -10] });
+      marcador.on('dragend', () => {
+        const posicion = marcador.getLatLng();
+        onCroquisMoverRef.current?.(punto.id, posicion.lat, posicion.lng);
+      });
+      marcador.addTo(grupo);
+    }
+    croquisRef.current = grupo.addTo(map);
+    return () => {
+      croquisRef.current?.remove();
+      croquisRef.current = null;
+    };
+  }, [croquis]);
 
   const capasVisibles = CAPAS.filter((capa) => !soloCapas || soloCapas.includes(capa.id));
   const activasContadas = capasVisibles.filter((capa) => capasActivas[capa.id]).length + (herramientasPro && radios.length > 0 ? 1 : 0);

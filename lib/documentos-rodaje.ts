@@ -79,6 +79,8 @@ export interface DatosLocalizacionDoc {
   /** Logística escrita en la ficha: vehículos técnicos y base de producción / parking. */
   vehiculosTecnicos?: string;
   parkingBase?: string;
+  /** Puntos marcados en el croquis logístico: sus metros de reserva y una línea por punto. */
+  croquis?: { total: number; metrosReserva: number; lineas: string[] };
 }
 
 /** Tipo de actuación: adapta el objeto, la operativa y las medidas del texto administrativo. */
@@ -323,6 +325,7 @@ export function construirMemoria(
   };
 
   const filasTipo: Array<[string, string]> = tecnicos.filter(([titulo]) => titulo !== "Reserva de estacionamiento");
+  if (loc.croquis && loc.croquis.total > 0) filasTipo.push(["Puntos logísticos del croquis", loc.croquis.lineas.join("\n")]);
   if ((loc.vehiculosTecnicos ?? "").trim()) filasTipo.push(["Vehículos técnicos (según ficha)", loc.vehiculosTecnicos!.trim()]);
   if ((loc.parkingBase ?? "").trim()) filasTipo.push(["Parking y base de producción", loc.parkingBase!.trim()]);
   filasTipo.push([

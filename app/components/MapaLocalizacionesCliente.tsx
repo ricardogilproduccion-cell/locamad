@@ -1,5 +1,6 @@
 "use client";
 
+import type { PuntoCroquis } from "@/lib/croquis-logistico";
 import dynamic from "next/dynamic";
 import type { IdCapa, RutaMapa } from "./MapaLocalizaciones";
 import type { FiltroTerritorio } from "@/lib/territorio";
@@ -24,6 +25,13 @@ interface LocalizacionMapItem {
   baseProduccion?: boolean;
 }
 
+/** Croquis logístico de la localización abierta (INTERNO: solo se pasa a quien gestiona). */
+export interface CroquisMapa {
+  id: string;
+  puntos: readonly PuntoCroquis[];
+  editable: boolean;
+}
+
 export interface ConoSolarMapa {
   id: string;
   azimut: number;
@@ -35,6 +43,8 @@ export interface ConoSolarMapa {
 
 interface MapaLocalizacionesClienteProps {
   solarCone?: ConoSolarMapa | null;
+  croquis?: CroquisMapa | null;
+  onCroquisMover?: (puntoId: string, latitud: number, longitud: number) => void;
   items: LocalizacionMapItem[];
   activeId: string | null;
   focusedId: string | null;
@@ -79,6 +89,8 @@ export default function MapaLocalizacionesCliente({
   herramientasPro,
   onEnviarAJornada,
   solarCone,
+  croquis,
+  onCroquisMover,
   soloCapas,
   etiquetaFicha,
   territorio,
@@ -102,6 +114,8 @@ export default function MapaLocalizacionesCliente({
       herramientasPro={herramientasPro}
       onEnviarAJornada={onEnviarAJornada}
       solarCone={solarCone}
+      croquis={croquis}
+      onCroquisMover={onCroquisMover}
       soloCapas={soloCapas}
       etiquetaFicha={etiquetaFicha}
     />
