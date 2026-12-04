@@ -180,9 +180,11 @@ export interface ResumenCroquisCompacto {
   metrosReserva: number;
   frase: string;
   lineas: string[];
+  /** Los puntos con sus coordenadas (para el pase operativo). */
+  puntos: PuntoCroquis[];
 }
 
 export function resumenCroquisOpcional(valor: unknown): ResumenCroquisCompacto | undefined {
   const resumen = resumenCroquis(valor);
-  return resumen.total === 0 ? undefined : { total: resumen.total, metrosReserva: resumen.metrosReserva, frase: fraseResumenCroquis(resumen), lineas: resumen.lineas };
+  return resumen.total === 0 ? undefined : { total: resumen.total, metrosReserva: resumen.metrosReserva, frase: fraseResumenCroquis(resumen), lineas: resumen.lineas, puntos: leerCroquis(valor).puntos };
 }

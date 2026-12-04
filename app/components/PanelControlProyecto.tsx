@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { CalendarClock, ChevronLeft, ChevronRight, Download, FileText, Printer, TriangleAlert, X } from "lucide-react";
 import { formatoEuros } from "@/lib/gestion-localizacion";
+import { etiquetaEstadoFianza } from "@/lib/cierre-localizacion";
 import type { GestionLocalizacion } from "@/lib/gestion-localizacion";
 import {
   CLASE_ESTADO_PLAZO,
@@ -32,6 +33,8 @@ import {
   mesInicialCalendario,
   resumenMando,
   semanasDelMes,
+  type NivelFianza,
+  type SeguimientoFianza,
   vencimientosCriticos,
   type EventoCalendario,
   type JornadaCalendario,
@@ -91,7 +94,7 @@ export default function PanelControlProyecto({ proyectoId, nombreProyecto, entra
     [resumen.filas],
   );
   // Centro de Mando: estimado frente a comprometido y calendario unificado de jornadas y permisos.
-  const mando = useMemo(() => resumenMando(filasBase.map((fila) => filaMando(fila, gestion[fila.entrada.id]?.costes)), objetivo), [filasBase, gestion, objetivo]);
+  const mando = useMemo(() => resumenMando(filasBase.map((fila) => filaMando(fila, gestion[fila.entrada.id]?.costes, gestion[fila.entrada.id]?.cierre, hoy)), objetivo), [filasBase, gestion, objetivo, hoy]);
   const eventos = useMemo(() => {
     const tramites: Record<string, unknown> = {};
     for (const fila of filasBase) tramites[fila.entrada.id] = gestion[fila.entrada.id]?.tramite;
@@ -586,6 +589,22 @@ const claseEvento = (evento: EventoCalendario) => CLASE_EVENTO[evento.tipo === "
 const TEXTO_NIVEL: Record<NivelEvento, string> = { fuera: "Vencido", urgente: "Urgente", enPlazo: "En plazo", neutro: "" };
 
 /** Costes por localización: presupuesto estimado frente a coste cerrado o comprometido, con total acumulado y desviación. */
+const CLASE_NIVEL_FIANZA: Record<NivelFianza, string> = {
+  recuperar: "bg-[#FBEDEA] text-[#8E3328]",
+  vigilar: "bg-[#fbf0d2] text-[#8a6410]",
+  sinRegistrar: "bg-[#F0EEE9] text-[#4A4842]",
+  devuelta: "bg-[#e1f0e5] text-[#2c6b44]",
+  ninguna: "bg-[#F0EEE9] text-[#4A4842]",
+};
+
+/** «Recuperar ya», «Depositada», «En revisión», «Devuelta 12 ene», «Sin registrar». */
+function etiquetaNivelFianza(f: SeguimientoFianza, t: (texto: string) => string, fecha: (iso: string | null) => string): string {
+  if (f.nivel === "devuelta") return f.fecha ? `${t("Devuelta")} · ${fecha(f.fecha)}` : t("Devuelta");
+  if (f.nivel === "sinRegistrar") return t("Sin registrar");
+  const base = t(etiquetaEstadoFianza(f.estado));
+  return f.nivel === "recuperar" ? `${base} · ${t("recuperar ya")}` : base;
+}
+
 function TablaMando({ mando, euros, fecha }: { mando: ResumenMando; euros: (valor: number) => string; fecha: (iso: string | null) => string }) {
   const { t, locale } = useIdioma();
   const signo = (valor: number) => `${valor > 0 ? "+" : ""}${euros(valor)}`;
@@ -651,6 +670,43 @@ function TablaMando({ mando, euros, fecha }: { mando: ResumenMando; euros: (valo
         </p>
       )}
 
+      {mando.fianzas.filas.length > 0 && (
+        <div className="rounded-2xl border border-[#D6D3D1]/70 bg-white p-3.5" data-fianzas-mando="">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="text-[9px] font-bold uppercase tracking-[0.14em] text-[#7D5A30]">{t("Seguimiento de fianzas")}</p>
+              <p className="mt-1 font-mono text-lg font-semibold text-[#14362B]" data-fianzas-por-recuperar="">
+                {euros(mando.fianzas.porRecuperar)}
+              </p>
+              <p className="mt-0.5 text-[10px] text-[#6B6962]">
+                {t("por recuperar")}
+                {mando.fianzas.enRevision > 0 && ` · ${euros(mando.fianzas.enRevision)} ${t("en revisión")}`}
+                {mando.fianzas.devuelta > 0 && ` · ${euros(mando.fianzas.devuelta)} ${t("devuelta")}`}
+              </p>
+            </div>
+            {mando.fianzas.atrasadas > 0 && (
+              <p className="flex max-w-sm items-start gap-2 rounded-xl border border-[#E3BDB6] bg-[#FBEDEA] px-3 py-2 text-[11px] text-[#8E3328]" data-fianzas-atrasadas="" role="status">
+                <TriangleAlert className="mt-0.5 shrink-0" size={13} />
+                <span>
+                  {mando.fianzas.atrasadas} {t(mando.fianzas.atrasadas === 1 ? "fianza sigue sin recuperar con el rodaje terminado" : "fianzas siguen sin recuperar con el rodaje terminado")} ({euros(mando.fianzas.importeAtrasadas)}).
+                </span>
+              </p>
+            )}
+          </div>
+          <ul className="mt-3 divide-y divide-[#F0EEE9] border-t border-[#F0EEE9] text-xs">
+            {mando.fianzas.filas.map((f) => (
+              <li className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2" data-fianza-fila={f.id} data-fianza-nivel={f.fianza.nivel} key={f.id}>
+                <span className="min-w-0 font-semibold text-[#111111]">{f.nombre}</span>
+                <span className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono">{euros(f.fianza.importe)}</span>
+                  <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${CLASE_NIVEL_FIANZA[f.fianza.nivel]}`}>{etiquetaNivelFianza(f.fianza, t, fecha)}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       <div className="overflow-x-auto rounded-2xl border border-[#D6D3D1]/70 bg-white">
         <table className="w-full min-w-[1000px] border-collapse text-left text-xs" data-tabla-mando="">
           <thead>
@@ -691,7 +747,10 @@ function TablaMando({ mando, euros, fecha }: { mando: ResumenMando; euros: (valo
                     <span className="text-[11px] text-[#6B6962]">{t("sin cerrar")}</span>
                   )}
                 </td>
-                <td className="px-2 py-2 text-right font-mono">{euros(f.comprometido ? f.comprometido.fianza : f.estimado.fianza)}</td>
+                <td className="px-2 py-2 text-right">
+                  <p className="font-mono">{euros(f.comprometido ? f.comprometido.fianza : f.estimado.fianza)}</p>
+                  {f.fianza.nivel !== "ninguna" && <span className={`mt-0.5 inline-block rounded-full px-1.5 py-0.5 text-[9px] font-semibold ${CLASE_NIVEL_FIANZA[f.fianza.nivel]}`}>{etiquetaNivelFianza(f.fianza, t, fecha)}</span>}
+                </td>
                 <td className={`px-2 py-2 text-right font-mono font-semibold ${colorDesviacion(f.desviacion)}`}>
                   {f.desviacion === null ? "—" : signo(f.desviacion)}
                   {f.desviacionPct !== null && f.desviacion !== 0 && <span className="block text-[10px] font-normal">{`${f.desviacion! > 0 ? "+" : ""}${f.desviacionPct.toFixed(0)}%`}</span>}

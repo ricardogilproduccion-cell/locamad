@@ -3,6 +3,8 @@ import type { Anotaciones } from "./anotaciones";
 import type { CostesLocalizacion } from "./costes-localizacion";
 import type { TramitePermiso } from "./tramite-permiso";
 import type { CroquisLogistico } from "./croquis-logistico";
+import type { SecuenciaLocalizacion } from "./secuencias-localizacion";
+import type { CierreLocalizacion } from "./cierre-localizacion";
 import type { EntradaHistorial } from "./historial-ficha";
 import type { PermisoEstado, PermisoTipo, TarifaEstado, TarifaUnidad } from "./propiedad-permisos";
 // Datos de gestión de una localización que solo viven en el navegador (localStorage).
@@ -35,6 +37,10 @@ export interface GestionLocalizacion {
   planta?: PlantaSet;
   /** Croquis logístico sobre el mapa (puntos con coordenadas; ver lib/croquis-logistico.ts). INTERNO: no está en la lista blanca de privacidad. */
   croquis?: CroquisLogistico;
+  /** Secuencias y ambientación asignadas a este set (ver lib/secuencias-localizacion.ts). INTERNO: no está en la lista blanca de privacidad. */
+  secuencias?: SecuenciaLocalizacion[];
+  /** Acta de cierre (wrap-out) y estado de la fianza (ver lib/cierre-localizacion.ts). INTERNO: no está en la lista blanca de privacidad. */
+  cierre?: CierreLocalizacion;
   // Control de permisos y presupuesto del proyecto.
   fechaRodaje?: string;
   jornadasRodaje?: number;

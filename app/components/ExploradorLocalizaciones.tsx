@@ -100,6 +100,11 @@ import { descargarBytes, generarPackProduccion } from "./packProduccion";
 import CostesLocalizacion from "./CostesLocalizacion";
 import { leerPlanta } from "@/lib/set-plotter";
 import { cambiarPunto, leerCroquis, resumenCroquis, resumenCroquisOpcional } from "@/lib/croquis-logistico";
+import { leerSecuencias, resumenSecuenciasOpcional } from "@/lib/secuencias-localizacion";
+import type { DatosPase } from "@/lib/pase-operativo";
+import SecuenciasLocalizacion from "./SecuenciasLocalizacion";
+import CierreLocalizacionBloque from "./CierreLocalizacion";
+import PaseOperativo from "./PaseOperativo";
 import {
   FileSpreadsheet,
   Link2,
@@ -2110,6 +2115,8 @@ function ExploradorInterno({
               verificacion: nivelVerificacion(gestionLocal[localizacion.id]?.verificacion),
               tramite: gestionLocal[localizacion.id]?.tramite,
               croquis: resumenCroquisOpcional(gestionLocal[localizacion.id]?.croquis),
+              secuencias: resumenSecuenciasOpcional(gestionLocal[localizacion.id]?.secuencias),
+              logistica: { cargaDescarga: gestionLocal[localizacion.id]?.cargaDescarga ?? "", parkingBase: gestionLocal[localizacion.id]?.parkingBase ?? "" },
               tieneContacto: Boolean(gestionLocal[localizacion.id]?.contacto || telefonoPrincipal(gestionLocal[localizacion.id] ?? {}) || emailPrincipal(gestionLocal[localizacion.id] ?? {}) || localizacion.contactos.length > 0),
             },
       })),
@@ -2123,6 +2130,41 @@ function ExploradorInterno({
     [localizacionesCatalogo, proyectoActivoId],
   );
   const planActual = rutas[proyectoActivoId] ?? planVacio();
+  // Pase operativo de la ficha (INTERNO): sin tarifas ni datos de la propiedad. La convocatoria sale de la próxima hoja de jornada
+  // del proyecto activo que incluya la localización.
+  const datosPaseDe = (localizacion: Localizacion): DatosPase => {
+    const gestion = gestionLocal[localizacion.id];
+    const hoyIso = fechaMadridIso();
+    const conLocalizacion = planActual.jornadas.filter((jornada) => jornada.paradas.some((parada) => parada.id === localizacion.id));
+    const jornada = conLocalizacion.find((candidata) => candidata.fecha >= hoyIso) ?? conLocalizacion[conLocalizacion.length - 1];
+    const parada = jornada?.paradas.find((candidata) => candidata.id === localizacion.id);
+    const sinUbicar = estaSinUbicar(gestion);
+    const contacto = gestion?.contacto || localizacion.contactos[0]?.nombre || "";
+    const telefono = telefonoPrincipal(gestion ?? {}) || localizacion.contactos[0]?.telefono || "";
+    return {
+      lugar: {
+        nombre: localizacion.nombre,
+        direccion: localizacion.direccion,
+        distrito: localizacion.distritoBarrio ?? "",
+        municipio: localizacion.municipio,
+        latitud: sinUbicar ? Number.NaN : localizacion.latitud,
+        longitud: sinUbicar ? Number.NaN : localizacion.longitud,
+        esZbedepCentro: localizacion.esZbedepCentro,
+        aparcamientoSer: localizacion.aparcamientoSer,
+        parquePatrimonio: gestion?.parquePatrimonio,
+      },
+      proyecto: proyectoActivoId === "todos" ? undefined : proyectos.find((proyecto) => proyecto.id === proyectoActivoId)?.nombre,
+      fecha: jornada?.fecha ?? (gestion?.fechaRodaje || undefined),
+      convocatoria: parada?.convocatoria ?? null,
+      galiboM: localizacion.galiboCamionesM,
+      potenciaKw: localizacion.potenciaElectricaKw,
+      puntos: leerCroquis(gestion?.croquis).puntos,
+      cargaDescarga: parada?.cargaDescarga || gestion?.cargaDescarga || "",
+      baseProd: parada?.baseProd || gestion?.parkingBase || "",
+      acceso: parada?.acceso ?? "",
+      contacto: contacto || telefono ? { nombre: contacto, telefono } : undefined,
+    };
+  };
   // Caché de campo: fotos del proyecto activo guardadas en el dispositivo para seguir si se corta la red (solo equipo de gestión).
   const fotosPorFichaCampo = useMemo(
     () =>
@@ -5427,6 +5469,7 @@ function ExploradorInterno({
                   <FileText size={13} /> {t("Contacto y permisos")}
                 </button>
               )}
+              {!ocultarInterno && <PaseOperativo datos={datosPaseDe(localizacionActiva)} key={`pase-${localizacionActiva.id}`} onCopiado={setNotificacion} />}
               {!ocultarInterno && ([
                 ["aviso", "Aviso Vecinos", Megaphone],
                 ["memoria", "Memoria Ayuntamiento", FileText],
@@ -5509,6 +5552,16 @@ function ExploradorInterno({
                     <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">{t("Dirección y arte")}</h3>
                     <p className="mt-1.5 whitespace-pre-wrap font-serif text-base italic leading-7 text-[#111111]">{gestionLocal[localizacionActiva.id]?.notaArte}</p>
                   </section>
+                )}
+
+                {!ocultarInterno && (
+                  <SecuenciasLocalizacion
+                    editable={puedeGestionar}
+                    key={`secuencias-${localizacionActiva.id}`}
+                    onCambiar={(secuencias) => actualizarGestion(localizacionActiva.id, { secuencias })}
+                    prefijo={`ficha-secuencias-${localizacionActiva.id}`}
+                    secuencias={leerSecuencias(gestionLocal[localizacionActiva.id]?.secuencias)}
+                  />
                 )}
 
                 <EstudioSolar
@@ -6151,6 +6204,15 @@ function ExploradorInterno({
                           />
                         );
                       })()}
+                      <CierreLocalizacionBloque
+                        editable={puedeGestionar}
+                        fianza={gestionLocal[localizacionActiva.id]?.costes}
+                        hoy={fechaMadridIso()}
+                        key={`cierre-${localizacionActiva.id}`}
+                        onCambiar={(cierre) => actualizarGestion(localizacionActiva.id, { cierre })}
+                        prefijo={`ficha-cierre-${localizacionActiva.id}`}
+                        valor={gestionLocal[localizacionActiva.id]?.cierre}
+                      />
                       <section className="scroll-mt-14" id="ficha-bloque-propiedad">
                         <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">{t("Propiedad, tarifas y permisos")}</h3>
                         <BloquePropiedadPermisos

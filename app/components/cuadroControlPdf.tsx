@@ -2,6 +2,7 @@
 // (estimado frente a comprometido) y calendario de vencimientos. Es un documento INTERNO de producción: lleva importes y
 // plazos de permisos, así que solo lo genera el equipo de gestión. Se carga con import() dinámico.
 import { Document, Page, StyleSheet, Text, View, pdf } from "@react-pdf/renderer";
+import { etiquetaEstadoFianza } from "@/lib/cierre-localizacion";
 import { ETIQUETA_TIPO_EVENTO, etiquetaEstadoLocalizacion, type EventoCalendario, type ResumenMando } from "@/lib/centro-mando";
 import { ETIQUETA_ESTADO_PLAZO } from "@/lib/plazos-tramitacion";
 import { textoParaPdf } from "@/lib/pdf-texto";
@@ -121,6 +122,29 @@ function CuadroControlPdf({ datos }: { datos: DatosCuadroPdf }) {
         <Text style={estilos.nota}>
           {t("Estimado = alquiler (tarifa x jornadas) + tasas municipales estimadas + extras. Comprometido = lo mismo con las tasas reales cuando están introducidas, solo en localizaciones aprobadas o contratadas. La fianza se devuelve y no se suma al coste. Importes orientativos.")}
         </Text>
+
+        {resumen.fianzas.filas.length > 0 ? (
+          <View wrap={false}>
+            <Text style={estilos.h2}>{t("Seguimiento de fianzas")}</Text>
+            <View style={estilos.cabecera}>
+              <Text style={[estilos.th, { width: "34%" }]}>{t("Localización")}</Text>
+              <Text style={[estilos.th, estilos.num, { width: "16%" }]}>{t("Importe")}</Text>
+              <Text style={[estilos.th, { width: "26%", paddingLeft: 10 }]}>{t("Estado")}</Text>
+              <Text style={[estilos.th, { width: "24%" }]}>{t("Devolución / fin de rodaje")}</Text>
+            </View>
+            {resumen.fianzas.filas.map((f) => (
+              <View key={f.id} style={estilos.fila} wrap={false}>
+                <Text style={{ width: "34%" }}>{t(f.nombre)}</Text>
+                <Text style={[estilos.num, { width: "16%" }]}>{t(euros(f.fianza.importe))}</Text>
+                <Text style={{ width: "26%", paddingLeft: 10, color: f.fianza.nivel === "recuperar" ? ALERTA : TINTA, fontFamily: f.fianza.nivel === "recuperar" ? "Helvetica-Bold" : "Helvetica" }}>
+                  {t(f.fianza.nivel === "sinRegistrar" ? "Sin registrar" : f.fianza.nivel === "recuperar" ? `${etiquetaEstadoFianza(f.fianza.estado)} · recuperar ya` : etiquetaEstadoFianza(f.fianza.estado))}
+                </Text>
+                <Text style={{ width: "24%", color: SUAVE }}>{f.fianza.estado === "devuelta" ? fechaCorta(f.fianza.fecha) : fechaCorta(f.fianza.finRodaje)}</Text>
+              </View>
+            ))}
+            <Text style={estilos.nota}>{t(`Por recuperar: ${euros(resumen.fianzas.porRecuperar)}${resumen.fianzas.atrasadas > 0 ? ` · ${resumen.fianzas.atrasadas} con el rodaje ya terminado (${euros(resumen.fianzas.importeAtrasadas)})` : ""}`)}</Text>
+          </View>
+        ) : null}
 
         <Text break style={estilos.h2}>{t("Calendario: jornadas y plazos de permisos")}</Text>
         <View style={estilos.cabecera}>

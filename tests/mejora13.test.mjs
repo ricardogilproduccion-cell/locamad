@@ -434,6 +434,7 @@ describe("todo lo nuevo es interno: nada llega a invitados, a la vista de client
       "app/components/MapaLocalizacionesCliente.tsx",
       "lib/gestion-localizacion.ts",
       "lib/jornada.ts",
+      "lib/pase-operativo.ts",
     ]);
     assert.deepEqual(importadores(/centro-mando/, ["lib/centro-mando.ts"]), ["app/components/PanelControlProyecto.tsx", "app/components/cuadroControlPdf.tsx"]);
     assert.deepEqual(importadores(/cuadroControlPdf/, ["app/components/cuadroControlPdf.tsx"]), ["app/components/PanelControlProyecto.tsx"]);

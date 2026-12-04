@@ -2,7 +2,7 @@
 
 import { useState, type DragEvent, type FormEvent } from "react";
 import { createPortal } from "react-dom";
-import { ArrowDown, ArrowUp, Building2, Copy, CornerDownRight, GripVertical, Map as MapIcon, Navigation, Plus, Printer, RotateCcw, Trash2, TriangleAlert, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Building2, Clapperboard, Copy, CornerDownRight, GripVertical, Map as MapIcon, Navigation, Plus, Printer, RotateCcw, Trash2, TriangleAlert, X } from "lucide-react";
 import { formatearKm, urlGoogleMaps } from "@/lib/direccion";
 import {
   MAX_ACCESO,
@@ -41,6 +41,8 @@ import { InsigniaTramite } from "./PermisoRodaje";
 import { etiquetaOrganismo, evaluarTramite, leerTramite } from "@/lib/tramite-permiso";
 import { BotonTramitarPermiso } from "./VentanillaPermisos";
 import { useToast } from "./ToastContext";
+import PaseOperativo from "./PaseOperativo";
+import type { DatosPase } from "@/lib/pase-operativo";
 import EsquemaRuta from "./EsquemaRuta";
 
 const MIME = "application/x-locamad-parada";
@@ -105,6 +107,35 @@ const CLASE_ALERTA = {
 } as const;
 
 /** Versión para imprimir / PDF (ver app/jornada.css). Para el equipo de gestión incluye contactos y permisos. */
+/** Pase operativo de una parada (INTERNO): sin tarifas ni datos de la propiedad. La convocatoria es la fijada en la parada. */
+function datosPaseDe(p: ParadaCalculada, jornada: Jornada, proyecto: string): DatosPase {
+  const loc = p.loc;
+  const o = loc?.operativa;
+  return {
+    lugar: {
+      nombre: loc?.nombre ?? "Localización",
+      direccion: loc?.direccion ?? "",
+      distrito: loc?.distrito,
+      municipio: loc?.municipio,
+      latitud: loc?.latitud ?? Number.NaN,
+      longitud: loc?.longitud ?? Number.NaN,
+      esZbedepCentro: loc?.esZbedepCentro,
+      aparcamientoSer: loc?.aparcamientoSer,
+      parquePatrimonio: loc?.parquePatrimonio,
+    },
+    proyecto,
+    fecha: jornada.fecha,
+    convocatoria: p.parada.convocatoria,
+    galiboM: o?.galiboM ?? null,
+    potenciaKw: o?.potenciaKw ?? null,
+    puntos: o?.croquis?.puntos ?? [],
+    cargaDescarga: p.parada.cargaDescarga || o?.logistica?.cargaDescarga || "",
+    baseProd: p.parada.baseProd || o?.logistica?.parkingBase || "",
+    acceso: p.parada.acceso,
+    contacto: loc && (loc.contacto || loc.telefono) ? { nombre: loc.contacto, telefono: loc.telefono } : undefined,
+  };
+}
+
 function HojaImpresa({ proyecto, jornada, paradas, resumen, enlaces, ocultarInterno }: { proyecto: string; jornada: Jornada; paradas: readonly ParadaCalculada[]; resumen: Resumen; enlaces: string[]; ocultarInterno: boolean }) {
   return (
     // La tabla repite cabecera y pie vacíos en cada página: son los márgenes, con el papel crema hasta el borde.
@@ -209,6 +240,11 @@ function HojaImpresa({ proyecto, jornada, paradas, resumen, enlaces, ocultarInte
                             {p.loc?.operativa?.croquis && (
                               <p data-croquis-jornada="">
                                 <b>Croquis logístico:</b> {p.loc.operativa.croquis.frase}
+                              </p>
+                            )}
+                            {p.loc?.operativa?.secuencias && (
+                              <p data-secuencias-jornada-impresa="">
+                                <b>Secuencias:</b> {p.loc.operativa.secuencias.frase}
                               </p>
                             )}
                           </>
@@ -652,6 +688,23 @@ export default function PlanJornada({
                               </div>
                             )}
                             {p.loc?.operativa && <DatosOperativos fechaJornada={jornada.fecha} loc={p.loc} />}
+                            {!ocultarInterno && p.loc?.operativa?.secuencias && (
+                              <div className="mt-2 border border-[#e5e8e1] bg-[#FBFAF7] p-2.5 text-xs text-[#31382f]" data-secuencias-jornada="">
+                                <p className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-wider text-stone-500">
+                                  <Clapperboard aria-hidden="true" size={12} /> Secuencias · {p.loc.operativa.secuencias.frase}
+                                </p>
+                                <ul className="mt-1 list-disc pl-4">
+                                  {p.loc.operativa.secuencias.lineas.map((linea, posicion) => (
+                                    <li key={posicion}>{linea}</li>
+                                  ))}
+                                </ul>
+                              </div>
+                            )}
+                            {!ocultarInterno && p.loc?.operativa && (
+                              <div className="locamad-no-print mt-2">
+                                <PaseOperativo clase="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#14362B]/20 bg-white px-3.5 text-xs font-semibold text-[#14362B] transition-colors hover:bg-[#F4F1EA]" compacto datos={datosPaseDe(p, jornada, proyecto)} onCopiado={(mensaje) => avisar(mensaje, "exito")} />
+                              </div>
+                            )}
                           </div>
                           {editable && (
                             <div className="flex shrink-0 gap-1">
