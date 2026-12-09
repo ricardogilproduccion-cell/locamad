@@ -42,6 +42,7 @@ import { etiquetaOrganismo, evaluarTramite, leerTramite } from "@/lib/tramite-pe
 import { BotonTramitarPermiso } from "./VentanillaPermisos";
 import { useToast } from "./ToastContext";
 import PaseOperativo from "./PaseOperativo";
+import OrdenRodajeJornada from "./OrdenRodaje";
 import type { DatosPase } from "@/lib/pase-operativo";
 import EsquemaRuta from "./EsquemaRuta";
 
@@ -401,7 +402,7 @@ export default function PlanJornada({
   };
 
   return (
-    <div className="mx-auto w-full max-w-4xl px-4 py-6 pb-24 sm:px-8">
+    <div className="margen-barra-flotante mx-auto w-full max-w-4xl px-4 pt-6 sm:px-8">
       <div className="border-b border-[#D6D3D1]/70 pb-5">
         <p className={etiquetaMono}>Planificador de ruta · Scouting</p>
         <h2 className="mt-1 font-serif text-4xl font-normal leading-tight tracking-tight text-[#111111]">Hoja de jornada</h2>
@@ -596,6 +597,21 @@ export default function PlanJornada({
             <button className={botonSecundario} disabled={paradas.length === 0} onClick={() => window.print()} type="button">
               <Printer size={13} /> Imprimir / PDF Hoja de Ruta
             </button>
+            {/* Call sheet con contactos, hospital y logística: solo equipo interno (nunca en vista de cliente ni para invitados). */}
+            {!ocultarInterno && (
+              <span className="locamad-no-print inline-flex" data-orden-rodaje-acceso="">
+                <OrdenRodajeJornada
+                  base={baseLoc}
+                  deshabilitado={paradas.length === 0}
+                  editable={editable}
+                  jornada={jornada}
+                  jornadas={plan.jornadas}
+                  onCambiar={(orden) => cambiar({ ...jornada, orden })}
+                  paradas={paradas}
+                  proyecto={proyecto}
+                />
+              </span>
+            )}
             <button className={botonSecundario} disabled={paradas.length === 0} onClick={() => void copiar()} type="button">
               <Copy size={13} /> Copiar
             </button>

@@ -6,6 +6,7 @@ import type { CroquisLogistico } from "./croquis-logistico";
 import type { SecuenciaLocalizacion } from "./secuencias-localizacion";
 import type { CierreLocalizacion } from "./cierre-localizacion";
 import type { EntradaHistorial } from "./historial-ficha";
+import type { FasesFoto } from "./fases-foto";
 import type { PermisoEstado, PermisoTipo, TarifaEstado, TarifaUnidad } from "./propiedad-permisos";
 // Datos de gestión de una localización que solo viven en el navegador (localStorage).
 
@@ -81,6 +82,8 @@ export interface GestionLocalizacion {
   notaArte?: string;
   /** Etiquetas de toma por foto (ver lib/etiquetas-foto.ts); solo las públicas salen del equipo de gestión. */
   etiquetasFoto?: Record<string, string[]>;
+  /** Fase de producción por foto (Scouting, Luz, Arte, Cierre; ver lib/fases-foto.ts). INTERNO: no está en la lista blanca de privacidad. */
+  fasesFoto?: FasesFoto;
   /** Notas por departamento (ver lib/tech-scout.ts). INTERNAS: nunca salen del equipo de gestión. */
   notasDepartamento?: Partial<Record<"direccion" | "fotografia" | "arte" | "produccion", string>>;
   /** Checklist de viabilidad técnica (ver lib/tech-scout.ts). INTERNO. */

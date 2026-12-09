@@ -234,4 +234,5 @@
   html[data-theme="dark"] .hover\:text-\[\#31382f\]:hover { color: #D9D5CB; }
   html[data-theme="dark"] .hover\:text-\[\#a33c32\]:hover { color: #dd9892; }
   html[data-theme="dark"] .hover\:text-\[\#A33C32\]:hover { color: #dd9892; }
+  @media (min-width: 64rem) { html[data-theme="dark"] .lg\:border-\[\#D6D3D1\]\/50 { border-color: rgb(41 37 36 / 0.5); } }
 }

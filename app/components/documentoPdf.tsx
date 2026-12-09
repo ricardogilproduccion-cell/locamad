@@ -64,13 +64,15 @@ function DocumentoPdf({ documento, pieMarca }: { documento: DocumentoRodaje; pie
 
         <View wrap={false}>
           {documento.lugar ? <Text style={estilos.cierre}>{t(documento.lugar)}</Text> : null}
-          <View style={estilos.firmas}>
-            {(documento.firmas?.length ? documento.firmas : [`Fdo.: ${documento.firma || "(responsable de localizaciones)"}`]).map((firma) => (
-              <Text key={firma} style={estilos.firma}>
-                {t(firma)}
-              </Text>
-            ))}
-          </View>
+          {documento.sinFirma ? null : (
+            <View style={estilos.firmas}>
+              {(documento.firmas?.length ? documento.firmas : [`Fdo.: ${documento.firma || "(responsable de localizaciones)"}`]).map((firma) => (
+                <Text key={firma} style={estilos.firma}>
+                  {t(firma)}
+                </Text>
+              ))}
+            </View>
+          )}
         </View>
         {documento.pie ? <Text style={estilos.nota}>{t(documento.pie)}</Text> : null}
 

@@ -235,6 +235,8 @@ export interface MemoriaTecnica {
   firmas?: string[];
   /** Nota al pie (p. ej. "borrador para revisión"). */
   pie?: string;
+  /** Documento sin bloque de firma (órdenes de rodaje y otros documentos informativos). */
+  sinFirma?: boolean;
 }
 
 /** Cualquier documento imprimible de esta familia: memoria, solicitud o contrato. */

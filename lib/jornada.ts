@@ -9,6 +9,7 @@ import type { MotivoPlazo } from "./plazos-tramitacion";
 import { evaluarTramite } from "./tramite-permiso";
 import type { ResumenCroquisCompacto } from "./croquis-logistico";
 import type { ResumenSecuenciasCompacto } from "./secuencias-localizacion";
+import { leerOrdenOpcional, type OrdenJornada } from "./orden-jornada";
 
 export const DURACION_POR_DEFECTO_MIN = 45;
 export const HORA_INICIO_POR_DEFECTO = "09:00";
@@ -50,6 +51,11 @@ export interface Jornada {
   paradas: ParadaRuta[];
   /** Localización que hace de base de producción de la jornada (origen y regreso de la ruta). INTERNO. */
   baseId: string | null;
+  /**
+   * Datos de la Orden de Rodaje / Call Sheet (convocatoria general, punto de encuentro, hospital, contactos…). INTERNO:
+   * planDeConsulta lo quita para invitados y no existe en vista de cliente. Ausente si no se ha rellenado nada.
+   */
+  orden?: OrdenJornada;
   /** Instante del último cambio (ISO): al sincronizar gana la versión más reciente de cada jornada. */
   actualizada: string;
 }
@@ -100,6 +106,7 @@ function leerJornada(bruto: unknown): Jornada | null {
     .map(leerParada)
     .filter((parada): parada is ParadaRuta => parada !== null && !vistas.has(parada.id) && Boolean(vistas.add(parada.id)))
     .slice(0, MAX_PARADAS);
+  const orden = leerOrdenOpcional(j.orden);
   return {
     id: j.id,
     titulo: typeof j.titulo === "string" ? j.titulo.slice(0, MAX_TITULO) : "",
@@ -108,6 +115,8 @@ function leerJornada(bruto: unknown): Jornada | null {
     paradas,
     baseId: typeof j.baseId === "string" && ID.test(j.baseId) ? j.baseId : null,
     actualizada: instante(j.actualizada),
+    // Al final, igual que al añadirla a una jornada en memoria: así mismoPlan no ve diferencias de orden de claves.
+    ...(orden ? { orden } : {}),
   };
 }
 

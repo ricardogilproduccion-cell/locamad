@@ -226,6 +226,7 @@ import ModalFormularioLocalizacion, {
 import { guardarAsignacionProyecto } from "../actions/proyectos";
 import GaleriaFotosLocalizacion from "./GaleriaFotosLocalizacion";
 import GestorFotos from "./GestorFotos";
+import GaleriaFases from "./GaleriaFases";
 import TableroEstados from "./TableroEstados";
 import VisorFotos from "./VisorFotos";
 import { migrarPies, podarPies, type PiesFoto } from "@/lib/pies-foto";
@@ -233,6 +234,7 @@ import TechScout from "./TechScout";
 import { fotosTrasAnadir, notaConApunte } from "@/lib/captura-campo";
 import { construirSubset } from "@/lib/tech-scout";
 import { etiquetasPublicas, leerEtiquetas, leyendasFotos, migrarEtiquetas, podarEtiquetas, type EtiquetasFoto } from "@/lib/etiquetas-foto";
+import { asignarFase, leerFases, migrarFases, podarFases, type FasesFoto } from "@/lib/fases-foto";
 import MapaLocalizacionesCliente from "./MapaLocalizacionesCliente";
 import CalculadoraLogistica, { categoriaFiscalPorDistrito } from "./CalculadoraLogistica";
 import { ModalVentanilla } from "./VentanillaPermisos";
@@ -1039,13 +1041,14 @@ function ExploradorInterno({
     // Los pies y las notas sobre plano acompañan a la foto a su nueva dirección.
     setGestionLocal((actuales) => {
       const gestion = actuales[id];
-      if (!gestion?.piesFoto && !gestion?.anotaciones && !gestion?.etiquetasFoto) return actuales;
+      if (!gestion?.piesFoto && !gestion?.anotaciones && !gestion?.etiquetasFoto && !gestion?.fasesFoto) return actuales;
       return {
         ...actuales,
         [id]: {
           ...gestion,
           ...(gestion.piesFoto ? { piesFoto: migrarPies(gestion.piesFoto, antes, urls) } : {}),
           ...(gestion.etiquetasFoto ? { etiquetasFoto: migrarEtiquetas(gestion.etiquetasFoto, antes, urls) } : {}),
+          ...(gestion.fasesFoto ? { fasesFoto: migrarFases(leerFases(gestion.fasesFoto), antes, urls) } : {}),
           ...(gestion.anotaciones ? { anotaciones: migrarAnotaciones(leerAnotaciones(gestion.anotaciones), antes, urls) } : {}),
         },
       };
@@ -3295,6 +3298,8 @@ function ExploradorInterno({
   const piesDe = (id: string): PiesFoto => gestionLocal[id]?.piesFoto ?? {};
   // Etiquetas de toma: el equipo de gestión ve todas; quien solo consulta, únicamente las públicas.
   const etiquetasDeFicha = (id: string): EtiquetasFoto => (ocultarInterno ? etiquetasPublicas(gestionLocal[id]?.etiquetasFoto) : leerEtiquetas(gestionLocal[id]?.etiquetasFoto));
+  // Fase de producción de cada foto (INTERNA): sin datos para quien solo consulta.
+  const fasesDeFicha = (id: string): FasesFoto => (ocultarInterno ? {} : leerFases(gestionLocal[id]?.fasesFoto));
   const leyendasDe = (id: string): PiesFoto => leyendasFotos(fotosRealesDe(id), piesDe(id), etiquetasDeFicha(id));
   const fijarFotosLocalizacion = (id: string, fotos: string[]) => {
     anotarHistorial(id, entradasDeGaleria(fotosRealesDe(id), fotos.slice(0, MAX_FOTOS_LOCALIZACION).filter((foto) => !esPlaceholder(foto))));
@@ -3315,7 +3320,7 @@ function ExploradorInterno({
     // Escribir un pie no cambia las fotos: no se reescribe la lista en cada pulsación.
     if (fotos.join("\n") !== antes.join("\n")) fijarFotosLocalizacion(id, fotos);
     const notasFoto = gestionLocal[id]?.anotaciones;
-    actualizarGestion(id, { piesFoto: podarPies(pies, fotos), ...(gestionLocal[id]?.etiquetasFoto ? { etiquetasFoto: podarEtiquetas(gestionLocal[id]?.etiquetasFoto, fotos) } : {}), ...(notasFoto ? { anotaciones: podarAnotaciones(leerAnotaciones(notasFoto), fotos) } : {}) });
+    actualizarGestion(id, { piesFoto: podarPies(pies, fotos), ...(gestionLocal[id]?.etiquetasFoto ? { etiquetasFoto: podarEtiquetas(gestionLocal[id]?.etiquetasFoto, fotos) } : {}), ...(gestionLocal[id]?.fasesFoto ? { fasesFoto: podarFases(leerFases(gestionLocal[id]?.fasesFoto), fotos) } : {}), ...(notasFoto ? { anotaciones: podarAnotaciones(leerAnotaciones(notasFoto), fotos) } : {}) });
   };
   /** Captura rápida sobre una localización existente: suma las tomas a su galería y el apunte a las notas de jefatura. */
   const anadirTomasCaptura = (id: string, datos: { fotos: string[]; nota: string }) => {
@@ -4516,7 +4521,7 @@ function ExploradorInterno({
           )}
 
           {vista === "tablero" ? (
-            <div className="min-h-[240px] flex-1 overflow-auto px-3 py-3 sm:px-5 md:flex-none md:overflow-visible">
+            <div className="margen-barra-flotante min-h-[240px] flex-1 overflow-auto px-3 pt-3 sm:px-5 md:flex-none md:overflow-visible">
               <TableroEstados
                 editable={puedeGestionar}
                 estadoDe={estadoActual}
@@ -4548,7 +4553,7 @@ function ExploradorInterno({
               />
             </div>
           ) : vista === "comparador" ? (
-            <div className="min-h-[240px] flex-1 overflow-y-auto px-4 py-4 sm:px-5 md:flex-none md:overflow-visible">
+            <div className="margen-barra-flotante min-h-[240px] flex-1 overflow-y-auto px-4 pt-4 sm:px-5 md:flex-none md:overflow-visible">
               <ComparadorCaraACara
                 ajustes={ajustesMesa}
                 candidatas={filtradas}
@@ -4570,7 +4575,7 @@ function ExploradorInterno({
               />
             </div>
           ) : (
-          <div aria-label={t("Resultados de localizaciones")} className="min-h-[240px] flex-1 overflow-y-auto px-4 py-4 sm:px-5 md:flex-none md:overflow-visible md:pb-24">
+          <div aria-label={t("Resultados de localizaciones")} className="margen-barra-flotante min-h-[240px] flex-1 overflow-y-auto px-4 pt-4 sm:px-5 md:flex-none md:overflow-visible">
             {ambitoBusqueda !== "catalogo" && (busqueda.trim() || presetActivo) && (
               <section aria-labelledby="resultados-internet-titulo" className="mb-3 border border-[#dfe3db] bg-white p-3">
                 <h2 className="text-xs font-bold text-[#14362B]" id="resultados-internet-titulo">
@@ -5668,6 +5673,19 @@ function ExploradorInterno({
                   </section>
                 )}
 
+                {pestanaFichaActual === "visual" && !ocultarInterno && fotosDeFicha.length > 0 && (
+                  <GaleriaFases
+                    editable={puedeGestionar}
+                    fases={fasesDeFicha(localizacionActiva.id)}
+                    fotos={fotosDeFicha}
+                    key={`fases-${localizacionActiva.id}`}
+                    nombre={localizacionActiva.nombre}
+                    onAmpliar={(indice) => setVisor({ id: localizacionActiva.id, indice })}
+                    onFase={(foto, fase) => actualizarGestion(localizacionActiva.id, { fasesFoto: asignarFase(fasesDeFicha(localizacionActiva.id), foto, fase) })}
+                    pies={piesDe(localizacionActiva.id)}
+                  />
+                )}
+
                 {puedeGestionar && (
                   <details className="locamad-no-print group border-t border-[#D6D3D1]/50 pt-4">
                     <summary className="cursor-pointer text-sm font-semibold text-[#14362B]">{t("Gestionar fotografías: orden, pies y nuevas")}</summary>
@@ -5684,6 +5702,8 @@ function ExploradorInterno({
                         etiquetas={etiquetasDeFicha(id)}
                         onCambiar={(fotos, pies) => guardarGaleria(id, fotos, pies)}
                         onEtiquetas={puedeGestionar ? (nuevas) => actualizarGestion(id, { etiquetasFoto: nuevas }) : undefined}
+                        fases={fasesDeFicha(id)}
+                        onFases={puedeGestionar && !ocultarInterno ? (nuevas) => actualizarGestion(id, { fasesFoto: nuevas }) : undefined}
                         pies={piesDe(id)}
                       />
                       {puedeGestionar && (

@@ -1682,6 +1682,11 @@ export const DICCIONARIO_EN: Record<string, string> = {
   "Orientación de la fachada": "Facade orientation",
   "Luz estimada": "Estimated light",
   "Hora": "Time",
+  "Fase de producción": "Production phase",
+  "Scouting inicial": "Initial scouting",
+  "Prueba de luz / encuadre": "Light test / framing",
+  "Ambientación / Arte": "Set dressing / Art",
+  "Cierre / Wrap-out": "Wrap-out",
 };
 
 export type Traductor = (texto: string) => string;

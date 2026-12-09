@@ -2506,3 +2506,22 @@ html[data-theme="dark"] .locamad-hoja-rodaje.locamad-hoja-rodaje {
   background-color: #ffffff;
   color: #000000;
 }
+
+/* Margen inferior de las áreas con scroll del catálogo (listado, galería, tablero, comparador y jornada): la barra flotante de
+   vistas (Mesa de Luz, Mapa Pro…) y la barra de acciones sobre la selección, apiladas encima, nunca tapan el pie de la última
+   tarjeta. En móvil se suma al hueco de la navegación inferior y a la zona segura del dispositivo. */
+.margen-barra-flotante {
+  padding-bottom: calc(7.5rem + env(safe-area-inset-bottom, 0px));
+}
+
+@media (min-width: 768px) {
+  .margen-barra-flotante {
+    padding-bottom: 10rem;
+  }
+}
+
+@media print {
+  .margen-barra-flotante {
+    padding-bottom: 0;
+  }
+}

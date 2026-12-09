@@ -34,6 +34,7 @@ import CostesLocalizacion from "./CostesLocalizacion";
 import { leerCostes } from "@/lib/costes-localizacion";
 import { leerTramite } from "@/lib/tramite-permiso";
 import { leerEtiquetas, leyendasFotos, podarEtiquetas, type EtiquetasFoto } from "@/lib/etiquetas-foto";
+import { leerFases, podarFases, type FasesFoto } from "@/lib/fases-foto";
 import { leerNotasDepartamento, leerTechScout } from "@/lib/tech-scout";
 import VisorFotos from "./VisorFotos";
 import { podarPies, type PiesFoto } from "@/lib/pies-foto";
@@ -319,6 +320,7 @@ export default function ModalFormularioLocalizacion({
   const [fotos, setFotos] = useState<string[]>((base?.fotos ?? []).filter((foto) => !esPlaceholder(foto)));
   const [pies, setPies] = useState<PiesFoto>(gestionInicial.piesFoto ?? {});
   const [etiquetasFoto, setEtiquetasFoto] = useState<EtiquetasFoto>(leerEtiquetas(gestionInicial.etiquetasFoto));
+  const [fasesFoto, setFasesFoto] = useState<FasesFoto>(leerFases(gestionInicial.fasesFoto));
   const [notasDepartamento, setNotasDepartamento] = useState(leerNotasDepartamento(gestionInicial.notasDepartamento));
   const [techScout, setTechScout] = useState(leerTechScout(gestionInicial.techScout));
   const [tramite, setTramite] = useState(leerTramite(gestionInicial.tramite));
@@ -640,6 +642,7 @@ export default function ModalFormularioLocalizacion({
         ...logistica,
         piesFoto: podarPies(pies, fotos),
         etiquetasFoto: podarEtiquetas(etiquetasFoto, fotos),
+        fasesFoto: podarFases(fasesFoto, fotos),
         ...(ocultarPrivado ? {} : { notasDepartamento, techScout, tramite, costes: leerCostes(costes) }),
         notaArte: notaArte.trim(),
         sonido,
@@ -1186,6 +1189,8 @@ export default function ModalFormularioLocalizacion({
                         editable
                         fotos={fotos}
                         etiquetas={etiquetasFoto}
+                        fases={fasesFoto}
+                        onFases={setFasesFoto}
                         onAmpliar={setVisorIndice}
                         onCambiar={(nuevas, nuevosPies) => {
                           setFotos(nuevas);

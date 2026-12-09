@@ -358,7 +358,8 @@ describe("los generadores son solo para el equipo interno", () => {
 
   test("el borrador de contrato, el PDF y el generador solo los importan las pantallas internas", () => {
     assert.deepEqual(importadores(/location-release/, ["lib/location-release.ts"]).sort(), ["app/components/ExploradorLocalizaciones.tsx", "app/components/GeneradorDocumentosRodaje.tsx"]);
-    assert.deepEqual(importadores(/documentoPdf/, ["app/components/documentoPdf.tsx"]), ["app/components/GeneradorDocumentosRodaje.tsx"]);
+    // La Orden de Rodaje (interna, solo en la hoja de jornada) reutiliza el mismo generador de PDF.
+    assert.deepEqual(importadores(/documentoPdf/, ["app/components/documentoPdf.tsx"]), ["app/components/GeneradorDocumentosRodaje.tsx", "app/components/OrdenRodaje.tsx"]);
     assert.deepEqual(importadores(/GeneradorDocumentosRodaje/, ["app/components/GeneradorDocumentosRodaje.tsx"]), ["app/components/ExploradorLocalizaciones.tsx"]);
   });
 

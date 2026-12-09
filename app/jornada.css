@@ -560,3 +560,306 @@
     display: none;
   }
 }
+
+/* ---------------------------------------------------------------------------------------------------------------------
+   Orden de Rodaje / Call Sheet: papel crema y verde bosque, igual en pantalla (vista previa) y en impresión (PDF).
+   La hoja se queda en claro también con la Sala Oscura: es un documento. Interno: nunca se monta en vista de cliente.
+   --------------------------------------------------------------------------------------------------------------------- */
+.orden-hoja {
+  --orden-papel: #f5f3ee;
+  --orden-tinta: #1f2420;
+  --orden-bosque: #1b3b2b;
+  --orden-bronce: #8a6437;
+  --orden-suave: #6b6962;
+  --orden-linea: #d6d3c9;
+  --orden-alerta: #9a4338;
+  background: var(--orden-papel);
+  color: var(--orden-tinta);
+  font-family: system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+  font-size: 10pt;
+  line-height: 1.45;
+  padding: 14mm 14mm 12mm;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+@media screen {
+  .orden-hoja {
+    box-shadow: 0 1px 6px rgb(0 0 0 / 0.18);
+    min-height: 297mm;
+  }
+
+  .orden-vista {
+    zoom: 0.62;
+  }
+
+  @media (min-width: 640px) {
+    .orden-vista {
+      zoom: 0.8;
+    }
+  }
+
+  @media (min-width: 1280px) {
+    .orden-vista {
+      zoom: 0.92;
+    }
+  }
+}
+
+.orden-hoja a {
+  color: var(--orden-bosque);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.orden-cabecera {
+  padding-bottom: 4mm;
+  border-bottom: 1.5pt solid var(--orden-bosque);
+}
+
+.orden-marca {
+  margin: 0;
+  color: var(--orden-bronce);
+  font-size: 7.5pt;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+.orden-hoja h1 {
+  margin: 2mm 0 0;
+  color: var(--orden-bosque);
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 23pt;
+  font-style: italic;
+  font-weight: 400;
+  line-height: 1.1;
+}
+
+.orden-fecha {
+  margin: 1.5mm 0 0;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 12pt;
+}
+
+.orden-fecha::first-letter {
+  text-transform: uppercase;
+}
+
+.orden-datos {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 3mm;
+  margin: 4mm 0 0;
+}
+
+.orden-datos dt,
+.orden-luz dt,
+.orden-seguridad dt {
+  color: var(--orden-suave);
+  font-size: 7pt;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.orden-datos dd,
+.orden-luz dd,
+.orden-seguridad dd {
+  margin: 0.5mm 0 0;
+}
+
+.orden-convocatoria dd {
+  color: var(--orden-bosque);
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 16pt;
+  line-height: 1.1;
+}
+
+.orden-bloque {
+  margin-top: 6mm;
+}
+
+.orden-bloque > h2 {
+  margin: 0 0 2mm;
+  padding-bottom: 1mm;
+  border-bottom: 0.75pt solid var(--orden-linea);
+  color: var(--orden-bosque);
+  font-size: 8.5pt;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.orden-luz {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2.5mm 4mm;
+  margin: 0;
+}
+
+.orden-set {
+  display: grid;
+  grid-template-columns: 24mm minmax(0, 1fr);
+  gap: 4mm;
+  padding: 3mm 0;
+  border-bottom: 0.5pt solid var(--orden-linea);
+  break-inside: avoid;
+}
+
+.orden-hora {
+  display: flex;
+  flex-direction: column;
+  color: var(--orden-suave);
+  font-size: 8pt;
+}
+
+.orden-hora strong {
+  color: var(--orden-bosque);
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 17pt;
+  font-weight: 400;
+  line-height: 1.05;
+}
+
+.orden-set h3 {
+  margin: 0;
+  color: var(--orden-bosque);
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 13pt;
+  font-weight: 400;
+  line-height: 1.2;
+}
+
+.orden-set h3 em {
+  margin-right: 1mm;
+  color: var(--orden-bronce);
+  font-size: 9pt;
+  font-style: normal;
+}
+
+.orden-set p {
+  margin: 1mm 0 0;
+}
+
+.orden-suave {
+  color: var(--orden-suave);
+  font-size: 8.5pt;
+}
+
+.orden-aviso {
+  margin: 1.5mm 0 0;
+  padding: 0.8mm 2.5mm;
+  border-left: 2.5pt solid var(--orden-alerta);
+  background: #f1e3e0;
+  color: var(--orden-alerta);
+  font-weight: 600;
+}
+
+.orden-nota,
+.orden-notas-texto {
+  font-family: Georgia, "Times New Roman", serif;
+  font-style: italic;
+  white-space: pre-wrap;
+}
+
+.orden-seguridad {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2.5mm 6mm;
+  margin: 0;
+}
+
+.orden-subtitulo {
+  margin: 4mm 0 1mm;
+  color: var(--orden-suave);
+  font-size: 7.5pt;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.orden-contactos {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1mm 6mm;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.orden-pie {
+  margin: 8mm 0 0;
+  padding-top: 2mm;
+  border-top: 0.5pt solid var(--orden-linea);
+  color: var(--orden-suave);
+  font-size: 7.5pt;
+}
+
+@page orden-rodaje {
+  size: A4 portrait;
+  margin: 0;
+}
+
+/* En impresión, .locamad-doc-print fuerza texto negro y fondo transparente en todo: aquí se devuelven los colores de la hoja. */
+@media print {
+  .locamad-doc-print-orden {
+    page: orden-rodaje;
+  }
+
+  .locamad-doc-print.locamad-doc-print-orden,
+  .locamad-doc-print.locamad-doc-print-orden .orden-hoja {
+    background: #f5f3ee !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .locamad-doc-print-orden .orden-hoja {
+    min-height: 0;
+    padding: 12mm 14mm;
+    box-shadow: none !important;
+  }
+
+  .locamad-doc-print-orden .orden-hoja * {
+    color: var(--orden-tinta) !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .locamad-doc-print-orden .orden-hoja h1,
+  .locamad-doc-print-orden .orden-hoja h2,
+  .locamad-doc-print-orden .orden-hoja h3,
+  .locamad-doc-print-orden .orden-hoja a,
+  .locamad-doc-print-orden .orden-hoja .orden-hora strong,
+  .locamad-doc-print-orden .orden-hoja .orden-convocatoria dd {
+    color: var(--orden-bosque) !important;
+  }
+
+  .locamad-doc-print-orden .orden-hoja .orden-marca,
+  .locamad-doc-print-orden .orden-hoja h3 em {
+    color: var(--orden-bronce) !important;
+  }
+
+  .locamad-doc-print-orden .orden-hoja dt,
+  .locamad-doc-print-orden .orden-hoja .orden-suave,
+  .locamad-doc-print-orden .orden-hoja .orden-hora,
+  .locamad-doc-print-orden .orden-hoja .orden-hora span,
+  .locamad-doc-print-orden .orden-hoja .orden-subtitulo,
+  .locamad-doc-print-orden .orden-hoja .orden-pie {
+    color: var(--orden-suave) !important;
+  }
+
+  .locamad-doc-print-orden .orden-hoja .orden-aviso {
+    background: #f1e3e0 !important;
+    color: var(--orden-alerta) !important;
+  }
+
+  .locamad-doc-print-orden .orden-hoja .orden-set,
+  .locamad-doc-print-orden .orden-hoja .orden-bloque > h2 {
+    break-inside: avoid;
+  }
+
+  .locamad-doc-print-orden .orden-hoja .orden-bloque > h2 {
+    break-after: avoid;
+  }
+}

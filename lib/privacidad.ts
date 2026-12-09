@@ -3,7 +3,7 @@
 import { anotacionesPublicas, leerAnotaciones } from "./anotaciones";
 import { esDireccionDeCoordenadas } from "./direccion";
 import { etiquetasPublicas } from "./etiquetas-foto";
-import type { PlanProyecto } from "./jornada";
+import type { Jornada, PlanProyecto } from "./jornada";
 
 // ---------- Textos libres ----------
 
@@ -142,14 +142,21 @@ export function localizacionDeConsulta<T extends LocalizacionCompleta>(localizac
   };
 }
 
+/** La Orden de Rodaje (contactos internos, hospital, punto de encuentro, convocatoria) nunca sale del equipo de gestión. */
+const sinOrden = (jornada: Jornada): Jornada => {
+  const copia = { ...jornada };
+  delete copia.orden;
+  return copia;
+};
+
 /**
  * Jornadas para quien solo consulta: sin las notas operativas ni los datos operativos de set (convocatoria, carga y descarga,
- * base de producción, acceso y estacionamiento) ni la base de la jornada. Lo interno no sale del servidor.
+ * base de producción, acceso y estacionamiento), ni la base de la jornada ni la Orden de Rodaje. Lo interno no sale del servidor.
  */
 export const planDeConsulta = (plan: PlanProyecto): PlanProyecto => ({
   ...plan,
   jornadas: plan.jornadas.map((jornada) => ({
-    ...jornada,
+    ...sinOrden(jornada),
     titulo: depurarTexto(jornada.titulo),
     baseId: null,
     paradas: jornada.paradas.map((parada) => ({ ...parada, nota: "", convocatoria: null, cargaDescarga: "", baseProd: "", acceso: "" })),

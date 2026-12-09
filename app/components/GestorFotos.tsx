@@ -4,6 +4,7 @@ import { useId } from "react";
 import { ArrowLeft, ArrowRight, Star, Trash2 } from "lucide-react";
 import ImagenSegura from "./ImagenSegura";
 import { ETIQUETAS_FOTO, alternarEtiqueta, etiquetasDe, textoEtiquetas, type EtiquetasFoto } from "@/lib/etiquetas-foto";
+import { FASES_FOTO, asignarFase, faseDe, type FaseFoto, type FasesFoto } from "@/lib/fases-foto";
 import { EJEMPLOS_PIE, MAX_PIE, conPie, pieDe, podarPies, type PiesFoto } from "@/lib/pies-foto";
 import { PREFIJO_FOTOS_SUPABASE } from "@/lib/supabase";
 import { useIdioma } from "./IdiomaContexto";
@@ -19,6 +20,8 @@ export default function GestorFotos({
   editable,
   onCambiar,
   onEtiquetas,
+  fases,
+  onFases,
   onAmpliar,
 }: {
   fotos: readonly string[];
@@ -28,6 +31,9 @@ export default function GestorFotos({
   editable: boolean;
   onCambiar: (fotos: string[], pies: PiesFoto) => void;
   onEtiquetas?: (etiquetas: EtiquetasFoto) => void;
+  /** Fase de producción por foto (INTERNA). Solo se ofrece al equipo de gestión: sin `onFases` no se muestra el selector. */
+  fases?: FasesFoto;
+  onFases?: (fases: FasesFoto) => void;
   onAmpliar: (indice: number) => void;
 }) {
   const { t } = useIdioma();
@@ -94,6 +100,22 @@ export default function GestorFotos({
                         );
                       })}
                     </div>
+                  )}
+                  {onFases && (
+                    <select
+                      aria-label={`${t("Fase de producción")} ${indice + 1}`}
+                      className="h-8 w-full rounded-lg border border-[#D6D3D1]/70 bg-white px-1.5 text-[11px] text-[#111111] outline-none focus:border-[#14362B]"
+                      data-fase-foto=""
+                      onChange={(evento) => onFases(asignarFase(fases, foto, evento.target.value as FaseFoto))}
+                      title={t("Solo equipo interno")}
+                      value={faseDe(fases, foto)}
+                    >
+                      {FASES_FOTO.map((fase) => (
+                        <option key={fase.id} value={fase.id}>
+                          {t(fase.etiqueta)}
+                        </option>
+                      ))}
+                    </select>
                   )}
                   <button
                     className="flex h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-[#14362B]/25 bg-white text-[11px] font-semibold text-[#14362B] transition-colors hover:bg-[#F4F1EA] disabled:opacity-50"

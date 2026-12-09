@@ -349,7 +349,7 @@ export default function ComparadorCaraACara({
 
   if (columnas.length === 0) {
     return (
-      <div className="pb-24">
+      <div className="margen-barra-flotante">
         {barra}
         <div className="grid min-h-48 place-items-center rounded-2xl border border-dashed border-[#D8D5CE] bg-white p-8 text-center text-sm text-[#6B6962]">
           {t("Elige hasta 3 localizaciones aquí o márcalas en el listado.")}
@@ -361,7 +361,7 @@ export default function ComparadorCaraACara({
   const rejilla = { "--columnas": columnas.length } as CSSProperties;
 
   return (
-    <div className="pb-24">
+    <div className="margen-barra-flotante">
       {barra}
       {columnas.length < 2 && <p className="mb-2 text-xs text-[#6B6962]">{t("Añade otra localización para compararlas.")}</p>}
       <div className="comparador-marco">
