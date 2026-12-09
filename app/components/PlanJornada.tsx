@@ -43,6 +43,7 @@ import { BotonTramitarPermiso } from "./VentanillaPermisos";
 import { useToast } from "./ToastContext";
 import PaseOperativo from "./PaseOperativo";
 import OrdenRodajeJornada from "./OrdenRodaje";
+import TramosJornada from "./TramosJornada";
 import type { DatosPase } from "@/lib/pase-operativo";
 import EsquemaRuta from "./EsquemaRuta";
 
@@ -526,6 +527,9 @@ export default function PlanJornada({
           })()}
 
           <EsquemaRuta base={baseLoc} km={ruta.km} minutos={ruta.minutosCoche} paradas={paradas} />
+
+          {/* Tramos y márgenes entre sets: tiempos operativos internos, nunca para invitados ni en vista de cliente. */}
+          {!ocultarInterno && <TramosJornada paradas={paradas} />}
 
           {!ocultarInterno && (() => {
             const niveles = paradas.flatMap((p) => {

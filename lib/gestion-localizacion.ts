@@ -7,6 +7,7 @@ import type { SecuenciaLocalizacion } from "./secuencias-localizacion";
 import type { CierreLocalizacion } from "./cierre-localizacion";
 import type { EntradaHistorial } from "./historial-ficha";
 import type { FasesFoto } from "./fases-foto";
+import type { RadarEpoca } from "./epoca-anacronismos";
 import type { PermisoEstado, PermisoTipo, TarifaEstado, TarifaUnidad } from "./propiedad-permisos";
 // Datos de gestión de una localización que solo viven en el navegador (localStorage).
 
@@ -84,6 +85,8 @@ export interface GestionLocalizacion {
   etiquetasFoto?: Record<string, string[]>;
   /** Fase de producción por foto (Scouting, Luz, Arte, Cierre; ver lib/fases-foto.ts). INTERNO: no está en la lista blanca de privacidad. */
   fasesFoto?: FasesFoto;
+  /** Radar de anacronismos y viabilidad de época (ver lib/epoca-anacronismos.ts). INTERNO: no está en la lista blanca de privacidad. */
+  anacronismos?: RadarEpoca;
   /** Notas por departamento (ver lib/tech-scout.ts). INTERNAS: nunca salen del equipo de gestión. */
   notasDepartamento?: Partial<Record<"direccion" | "fotografia" | "arte" | "produccion", string>>;
   /** Checklist de viabilidad técnica (ver lib/tech-scout.ts). INTERNO. */

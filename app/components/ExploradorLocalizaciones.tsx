@@ -106,6 +106,7 @@ import SecuenciasLocalizacion from "./SecuenciasLocalizacion";
 import CierreLocalizacionBloque from "./CierreLocalizacion";
 import PaseOperativo from "./PaseOperativo";
 import {
+  ClipboardList,
   FileSpreadsheet,
   Link2,
   ArrowUpRight,
@@ -227,6 +228,8 @@ import { guardarAsignacionProyecto } from "../actions/proyectos";
 import GaleriaFotosLocalizacion from "./GaleriaFotosLocalizacion";
 import GestorFotos from "./GestorFotos";
 import GaleriaFases from "./GaleriaFases";
+import EpocaAnacronismos from "./EpocaAnacronismos";
+import ParteLocalizaciones from "./ParteLocalizaciones";
 import TableroEstados from "./TableroEstados";
 import VisorFotos from "./VisorFotos";
 import { migrarPies, podarPies, type PiesFoto } from "@/lib/pies-foto";
@@ -235,6 +238,8 @@ import { fotosTrasAnadir, notaConApunte } from "@/lib/captura-campo";
 import { construirSubset } from "@/lib/tech-scout";
 import { etiquetasPublicas, leerEtiquetas, leyendasFotos, migrarEtiquetas, podarEtiquetas, type EtiquetasFoto } from "@/lib/etiquetas-foto";
 import { asignarFase, leerFases, migrarFases, podarFases, type FasesFoto } from "@/lib/fases-foto";
+import { FILTROS_EPOCA, cumpleEpoca, type FiltroEpoca } from "@/lib/epoca-anacronismos";
+import { filaDeParte } from "@/lib/parte-localizaciones";
 import MapaLocalizacionesCliente from "./MapaLocalizacionesCliente";
 import CalculadoraLogistica, { categoriaFiscalPorDistrito } from "./CalculadoraLogistica";
 import { ModalVentanilla } from "./VentanillaPermisos";
@@ -723,6 +728,9 @@ function ExploradorInterno({
   // Hoja de jornada → Mapa Pro: ruta que el mapa debe mostrar y encuadrar.
   const [rutaSolicitada, setRutaSolicitada] = useState<{ id: string; n: number } | null>(null);
   const [filtroPermisos, setFiltroPermisos] = useState<PermisoFiltro[]>([]);
+  // Época y anacronismos (INTERNO): el filtro solo se aplica con ocultarInterno apagado.
+  const [filtroEpoca, setFiltroEpoca] = useState<FiltroEpoca[]>([]);
+  const [parteAbierto, setParteAbierto] = useState(false);
   // Filtros de producción: gálibo mínimo (m), verificación y departamento que valida.
   const [galiboMinimo, setGaliboMinimo] = useState("");
   const [filtroVerificacion, setFiltroVerificacion] = useState<NivelVerificacion[]>([]);
@@ -2055,6 +2063,7 @@ function ExploradorInterno({
           criteriosProduccion,
           { interno: !ocultarInterno },
         ) &&
+        cumpleEpoca(gestionLocal[localizacion.id], filtroEpoca, !ocultarInterno) &&
         (!filtroLuz || (filtroLuz === "tarde" ? ["O", "SO", "S"] : ["E", "SE", "NE"]).includes(orientacionDe(localizacion).id)) &&
         (!logSinZbedep || !localizacion.esZbedepCentro) &&
         (!logConAgua || localizacion.tomaAgua) &&
@@ -2065,6 +2074,7 @@ function ExploradorInterno({
     }),
     [
       ambitoBusqueda,
+      filtroEpoca,
       filtroLuz,
       filtroTerritorio,
       criteriosProduccion,
@@ -2827,6 +2837,7 @@ function ExploradorInterno({
       setLogSinZbedep(false);
       setSoloBase(false);
       setFiltroPermisos([]);
+      setFiltroEpoca([]);
       setGaliboMinimo("");
       setFiltroVerificacion([]);
       setFiltroDepartamentos([]);
@@ -3049,6 +3060,7 @@ function ExploradorInterno({
     setSoloZbedep(false);
     setSoloBase(false);
     setFiltroPermisos([]);
+    setFiltroEpoca([]);
     setFiltroLuz("");
     setPotenciaMinima("");
     setLogSinZbedep(false);
@@ -3109,6 +3121,10 @@ function ExploradorInterno({
   if (!ocultarInterno)
     for (const permiso of filtroPermisos) {
       chipsActivos.push({ id: `permiso-${permiso}`, etiqueta: t(PERMISO_FILTROS.find((p) => p.id === permiso)?.etiqueta ?? permiso), quitar: () => setFiltroPermisos((actuales) => actuales.filter((p) => p !== permiso)) });
+    }
+  if (!ocultarInterno)
+    for (const epoca of filtroEpoca) {
+      chipsActivos.push({ id: `epoca-${epoca}`, etiqueta: `${t("Época")}: ${t(FILTROS_EPOCA.find((f) => f.id === epoca)?.etiqueta ?? epoca)}`, quitar: () => setFiltroEpoca((actuales) => actuales.filter((f) => f !== epoca)) });
     }
   for (const nivel of filtroVerificacion) {
     chipsActivos.push({ id: `verif-${nivel}`, etiqueta: `${t("Verificación")}: ${t(NIVELES_VERIFICACION.find((n) => n.id === nivel)?.corta ?? nivel)}`, quitar: () => setFiltroVerificacion((actuales) => actuales.filter((n) => n !== nivel)) });
@@ -3790,6 +3806,21 @@ function ExploradorInterno({
                         <>
                       <button
                         className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F4F1EA] disabled:opacity-50"
+                        data-exportar-parte=""
+                        disabled={filtradas.length === 0}
+                        onClick={() => {
+                          setMenuBackup(false);
+                          setParteAbierto(true);
+                        }}
+                        role="menuitem"
+                        title={t("Parte limpio (CSV o PDF) de las localizaciones que ves con los filtros actuales")}
+                        type="button"
+                      >
+                        <ClipboardList size={15} className="text-[#14362B]" /> {t("Exportar parte de localizaciones")}
+                        <span className="ml-auto font-mono text-[10px] text-[#6B6962]">{filtradas.length}</span>
+                      </button>
+                      <button
+                        className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F4F1EA] disabled:opacity-50"
                         data-pack-produccion=""
                         disabled={proyectoActivoId === "todos" || generandoPack}
                         onClick={() => {
@@ -4393,6 +4424,23 @@ function ExploradorInterno({
                         </button>
                       ))}
                     </div>
+                    <p className="mb-1.5 mt-3 border-t border-[#D6D3D1]/50 pt-2.5 text-[9px] font-bold uppercase tracking-[0.16em] text-[#7D5A30]">{t("Época y anacronismos")}</p>
+                    <div aria-label={t("Época y anacronismos")} className="flex flex-wrap gap-1.5" data-filtro="epoca" role="group">
+                      {FILTROS_EPOCA.map((filtro) => (
+                        <button
+                          aria-pressed={filtroEpoca.includes(filtro.id)}
+                          className={chipFiltro(filtroEpoca.includes(filtro.id))}
+                          key={filtro.id}
+                          onClick={() => {
+                            setFiltroEpoca((actuales) => (actuales.includes(filtro.id) ? actuales.filter((f) => f !== filtro.id) : [...actuales, filtro.id]));
+                            setLocalizacionActivaId(null);
+                          }}
+                          type="button"
+                        >
+                          {t(filtro.etiqueta)}
+                        </button>
+                      ))}
+                    </div>
                   </>
                 )}
                 <p className="mb-1.5 mt-3 border-t border-[#D6D3D1]/50 pt-2.5 text-[9px] font-bold uppercase tracking-[0.16em] text-[#7D5A30]">{t("Verificación por departamento")}</p>
@@ -4698,6 +4746,7 @@ function ExploradorInterno({
                         setLogConAgua(false);
                         setSoloBase(false);
                         setFiltroPermisos([]);
+                        setFiltroEpoca([]);
                         setPotenciaMinima("");
                         setProyectoActivoId("todos");
                         setFiltroProduccionActivo(null);
@@ -5660,6 +5709,15 @@ function ExploradorInterno({
                   </div>
                 </section>
 
+                {!ocultarInterno && (
+                  <EpocaAnacronismos
+                    editable={puedeGestionar}
+                    key={`epoca-${localizacionActiva.id}`}
+                    onCambiar={(radar) => actualizarGestion(localizacionActiva.id, { anacronismos: radar })}
+                    valor={gestionLocal[localizacionActiva.id]?.anacronismos}
+                  />
+                )}
+
                 {pestanaFichaActual === "visual" && (
                   <section className="border-t border-[#D6D3D1]/50 pt-5">
                     <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">
@@ -6376,6 +6434,34 @@ function ExploradorInterno({
           proyectoPorDefecto={proyectoActivoId === "todos" ? null : proyectoActivoId}
           catalogo={localizacionesUbicadas}
           proyectos={proyectos}
+        />
+      )}
+
+      {parteAbierto && !ocultarInterno && puedeGestionarReal && (
+        <ParteLocalizaciones
+          fecha={fechaMadridIso()}
+          filas={filtradas.map((localizacion) =>
+            filaDeParte({
+              id: localizacion.id,
+              nombre: localizacion.nombre,
+              tipoEspacio: localizacion.tipoEspacio,
+              direccion: localizacion.direccion,
+              municipio: localizacion.municipio,
+              distrito: localizacion.distritoBarrio,
+              latitud: localizacion.latitud,
+              longitud: localizacion.longitud,
+              estado: estadoLabel[estadoActual(localizacion)] ?? estadoActual(localizacion),
+              gestion: gestionLocal[localizacion.id] ?? {},
+              notasProduccion: localizacion.asignaciones
+                .filter((asignacion) => proyectoActivoId === "todos" || asignacion.proyectoId === proyectoActivoId)
+                .map((asignacion) => asignacion.notasProduccion)
+                .filter(Boolean)
+                .join(" · "),
+              nota: notasJefatura[localizacion.id] ?? "",
+            }),
+          )}
+          onCerrar={() => setParteAbierto(false)}
+          proyecto={proyectos.find((candidato) => candidato.id === proyectoActivoId)?.nombre ?? "Todos los proyectos"}
         />
       )}
 

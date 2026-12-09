@@ -863,3 +863,151 @@
     break-after: avoid;
   }
 }
+
+/* ---------------------------------------------------------------------------------------------------------------------
+   Parte de localizaciones: tabla limpia en papel crema (pantalla) y A4 apaisado en blanco y negro (impresión, vía .locamad-doc-print).
+   --------------------------------------------------------------------------------------------------------------------- */
+.parte-hoja {
+  --parte-papel: #f5f3ee;
+  --parte-bosque: #1b3b2b;
+  --parte-bronce: #8a6437;
+  --parte-suave: #6b6962;
+  --parte-linea: #d6d3c9;
+  min-width: 56rem;
+  max-width: 297mm;
+  padding: 10mm 10mm 8mm;
+  background: var(--parte-papel);
+  color: #1f2420;
+  font-family: system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+  font-size: 9.5pt;
+  line-height: 1.4;
+}
+
+@media screen {
+  .parte-hoja {
+    box-shadow: 0 1px 6px rgb(0 0 0 / 0.18);
+  }
+}
+
+.parte-cabecera {
+  padding-bottom: 3mm;
+  border-bottom: 1.5pt solid var(--parte-bosque);
+}
+
+.parte-marca {
+  margin: 0;
+  color: var(--parte-bronce);
+  font-size: 7.5pt;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+}
+
+.parte-hoja h1 {
+  margin: 1.5mm 0 0;
+  color: var(--parte-bosque);
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 20pt;
+  font-style: italic;
+  font-weight: 400;
+  line-height: 1.1;
+}
+
+.parte-datos {
+  margin: 1mm 0 0;
+  color: var(--parte-suave);
+  font-size: 8.5pt;
+}
+
+.parte-tabla {
+  width: 100%;
+  margin-top: 4mm;
+  border-collapse: collapse;
+  font-size: 8.5pt;
+}
+
+.parte-tabla th {
+  padding: 1.5mm 2mm;
+  border-bottom: 1pt solid var(--parte-bosque);
+  color: var(--parte-bosque);
+  font-size: 7pt;
+  letter-spacing: 0.1em;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.parte-tabla td {
+  padding: 1.8mm 2mm;
+  border-bottom: 0.5pt solid var(--parte-linea);
+  vertical-align: top;
+}
+
+.parte-tabla td span {
+  display: block;
+  color: var(--parte-suave);
+  font-size: 7.5pt;
+}
+
+.parte-tabla td .parte-aviso {
+  color: #9a4338;
+  font-weight: 600;
+}
+
+.parte-tabla tr {
+  break-inside: avoid;
+}
+
+.parte-tabla thead {
+  display: table-header-group;
+}
+
+.parte-pie {
+  margin: 5mm 0 0;
+  color: var(--parte-suave);
+  font-size: 7.5pt;
+}
+
+@page parte {
+  size: A4 landscape;
+  margin: 0;
+}
+
+@media print {
+  .locamad-doc-print-parte {
+    page: parte;
+  }
+
+  .locamad-doc-print-parte .parte-hoja {
+    min-width: 0;
+    max-width: none;
+    padding: 9mm 10mm;
+    box-shadow: none !important;
+  }
+
+  .locamad-doc-print-parte .parte-hoja * {
+    color: #1f2420 !important;
+  }
+
+  .locamad-doc-print-parte .parte-hoja .parte-marca,
+  .locamad-doc-print-parte .parte-hoja h1,
+  .locamad-doc-print-parte .parte-hoja th {
+    color: var(--parte-bosque) !important;
+  }
+
+  .locamad-doc-print-parte .parte-hoja .parte-tabla td span,
+  .locamad-doc-print-parte .parte-hoja .parte-datos,
+  .locamad-doc-print-parte .parte-hoja .parte-pie {
+    color: var(--parte-suave) !important;
+  }
+
+  .locamad-doc-print-parte .parte-hoja .parte-tabla td .parte-aviso {
+    color: #9a4338 !important;
+  }
+
+  .locamad-doc-print.locamad-doc-print-parte,
+  .locamad-doc-print.locamad-doc-print-parte .parte-hoja {
+    background: #f5f3ee !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
