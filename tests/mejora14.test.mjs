@@ -380,6 +380,7 @@ describe("todo lo nuevo es interno: nada llega a invitados, a la vista de client
       "app/components/ExploradorLocalizaciones.tsx",
       "app/components/SecuenciasLocalizacion.tsx",
       "lib/gestion-localizacion.ts",
+      "lib/historial-ficha.ts",
       "lib/jornada.ts",
     ]);
     assert.deepEqual(importadores(/cierre-localizacion/, ["lib/cierre-localizacion.ts"]), [
@@ -387,7 +388,9 @@ describe("todo lo nuevo es interno: nada llega a invitados, a la vista de client
       "app/components/PanelControlProyecto.tsx",
       "app/components/cuadroControlPdf.tsx",
       "lib/centro-mando.ts",
+      "lib/filtros-rapidos.ts",
       "lib/gestion-localizacion.ts",
+      "lib/historial-ficha.ts",
     ]);
     // lib/orden-rodaje.ts (Orden de Rodaje, interna) reutiliza los avisos de acceso y el enlace de mapas del pase.
     assert.deepEqual(importadores(/pase-operativo/, ["lib/pase-operativo.ts"]), ["app/components/ExploradorLocalizaciones.tsx", "app/components/PaseOperativo.tsx", "app/components/PlanJornada.tsx", "lib/orden-rodaje.ts"]);

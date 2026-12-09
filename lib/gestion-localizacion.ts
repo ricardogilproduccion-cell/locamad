@@ -6,6 +6,7 @@ import type { CroquisLogistico } from "./croquis-logistico";
 import type { SecuenciaLocalizacion } from "./secuencias-localizacion";
 import type { CierreLocalizacion } from "./cierre-localizacion";
 import type { EntradaHistorial } from "./historial-ficha";
+import type { Prioridad } from "./prioridad-candidato";
 import type { FasesFoto } from "./fases-foto";
 import type { RadarEpoca } from "./epoca-anacronismos";
 import type { CoverSet } from "./cover-sets";
@@ -92,6 +93,8 @@ export interface GestionLocalizacion {
   coverSet?: CoverSet;
   /** Notas técnicas rápidas de la Mesa de Luz (ver lib/mesa-contacto.ts). INTERNO: no está en la lista blanca de privacidad. */
   notasMesa?: string[];
+  /** Prioridad operativa del candidato: alta, media o respaldo (ver lib/prioridad-candidato.ts). INTERNO: no está en la lista blanca de privacidad. */
+  prioridad?: Prioridad | "";
   /** Notas por departamento (ver lib/tech-scout.ts). INTERNAS: nunca salen del equipo de gestión. */
   notasDepartamento?: Partial<Record<"direccion" | "fotografia" | "arte" | "produccion", string>>;
   /** Checklist de viabilidad técnica (ver lib/tech-scout.ts). INTERNO. */

@@ -433,7 +433,9 @@ describe("Cover Sets, scouting de campo y matriz son internos", () => {
       "app/components/CoverSetFicha.tsx",
       "app/components/CoverSetParada.tsx",
       "app/components/ExploradorLocalizaciones.tsx",
+      "lib/filtros-rapidos.ts",
       "lib/gestion-localizacion.ts",
+      "lib/historial-ficha.ts",
       "lib/jornada.ts",
       "lib/orden-rodaje.ts",
     ]);

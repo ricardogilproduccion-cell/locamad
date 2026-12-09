@@ -5,8 +5,13 @@ import { parseImporte, type GestionLocalizacion } from "./gestion-localizacion";
 import { PERMISO_ESTADOS } from "./propiedad-permisos";
 import { etiquetaEstadoTramite, etiquetaOrganismo, leerTramite } from "./tramite-permiso";
 import { leerCostes } from "./costes-localizacion";
+import { leerCoverSet } from "./cover-sets";
+import { leerSecuencias } from "./secuencias-localizacion";
+import { etiquetaNivel, leerRadar } from "./epoca-anacronismos";
+import { CHECKLIST_CIERRE, etiquetaEstadoFianza, leerCierre, type EstadoFianza } from "./cierre-localizacion";
+import { etiquetaPrioridad, leerPrioridad } from "./prioridad-candidato";
 
-export type TipoHistorial = "estado" | "permiso" | "presupuesto" | "jornada" | "galeria";
+export type TipoHistorial = "estado" | "permiso" | "presupuesto" | "jornada" | "galeria" | "cover" | "secuencias" | "epoca" | "cierre" | "prioridad";
 
 export interface EntradaHistorial {
   /** Instante del cambio (ISO). */
@@ -29,7 +34,7 @@ export const MAX_TEXTO_HISTORIAL = 160;
 /** Los cambios seguidos del mismo campo y de la misma persona dentro de esta ventana se funden en uno. */
 export const VENTANA_AGRUPAR_MS = 10 * 60_000;
 
-const TIPOS: readonly TipoHistorial[] = ["estado", "permiso", "presupuesto", "jornada", "galeria"];
+const TIPOS: readonly TipoHistorial[] = ["estado", "permiso", "presupuesto", "jornada", "galeria", "cover", "secuencias", "epoca", "cierre", "prioridad"];
 const esObjeto = (valor: unknown): valor is Record<string, unknown> => typeof valor === "object" && valor !== null && !Array.isArray(valor);
 const recortar = (valor: unknown, max: number) => (typeof valor === "string" ? valor.trim().slice(0, max) : "");
 const fechaIso = (valor: unknown) => typeof valor === "string" && /^\d{4}-\d{2}-\d{2}T/.test(valor) && !Number.isNaN(Date.parse(valor));
@@ -83,7 +88,17 @@ interface DefinicionCampo {
   formato: (valor: string) => string;
   /** Sin valores: «Referencia de expediente actualizada». */
   sinValores?: boolean;
+  /** Redacción propia a partir de los valores guardados (los campos compuestos, como secuencias o el radar de época). */
+  redactar?: (antes: string, despues: string) => string;
 }
+
+/** Huella corta de un contenido: detecta que algo cambió sin copiar el texto al historial. */
+function huella(texto: string): string {
+  let h = 5381;
+  for (let i = 0; i < texto.length; i += 1) h = ((h * 33) ^ texto.charCodeAt(i)) >>> 0;
+  return h.toString(36);
+}
+const numeroDe = (valor: string, posicion: number) => Number(valor.split("|")[posicion]) || 0;
 
 const CAMPOS: Record<string, DefinicionCampo> = {
   "tramite.estado": { tipo: "permiso", etiqueta: "Permiso", formato: (v) => etiquetaEstadoTramite(v) || "—" },
@@ -96,11 +111,69 @@ const CAMPOS: Record<string, DefinicionCampo> = {
   "costes.tasas": { tipo: "presupuesto", etiqueta: "Tasas y vía pública", formato: importe },
   "costes.fianza": { tipo: "presupuesto", etiqueta: "Fianza", formato: importe },
   "costes.extra": { tipo: "presupuesto", etiqueta: "Costes extra", formato: importe },
+  "cover.apta": {
+    tipo: "cover",
+    etiqueta: "Cover Set",
+    formato: (v) => v,
+    redactar: (_antes, despues) => (despues ? "Cover Set: marcada como apta" : "Cover Set: ya no figura como apta"),
+  },
+  "cover.planB": {
+    tipo: "cover",
+    etiqueta: "Plan B",
+    formato: (v) => v,
+    redactar: (antes, despues) => (!antes ? "Plan B vinculado" : !despues ? "Plan B quitado" : "Plan B cambiado"),
+  },
+  secuencias: {
+    tipo: "secuencias",
+    etiqueta: "Secuencias",
+    formato: (v) => v,
+    redactar: (antes, despues) => {
+      const a = numeroDe(antes, 0);
+      const d = numeroDe(despues, 0);
+      return a === d ? `Secuencias editadas (${d})` : `Secuencias: ${a} → ${d}`;
+    },
+  },
+  anacronismos: {
+    tipo: "epoca",
+    etiqueta: "Radar de época",
+    formato: (v) => v,
+    redactar: (antes, despues) => {
+      const [nivelA = "", , corregirA = "0"] = antes.split("|");
+      const [nivelD = "", , corregirD = "0"] = despues.split("|");
+      const nivel = (valor: string) => etiquetaNivel(valor as Parameters<typeof etiquetaNivel>[0]);
+      if (nivelA !== nivelD) return `Época: ${nivel(nivelA)} → ${nivel(nivelD)}`;
+      if (corregirA !== corregirD) return `Radar de época: ${corregirD} por corregir`;
+      return "Radar de época actualizado";
+    },
+  },
+  "cierre.fianza": {
+    tipo: "cierre",
+    etiqueta: "Estado de la fianza",
+    formato: (v) => (v ? etiquetaEstadoFianza(v as EstadoFianza) : "—"),
+  },
+  "cierre.checklist": {
+    tipo: "cierre",
+    etiqueta: "Acta de cierre",
+    formato: (v) => v,
+    redactar: (_antes, despues) => `Acta de cierre: ${numeroDe(despues, 0)}/${CHECKLIST_CIERRE.length} puntos`,
+  },
+  "cierre.incidencias": {
+    tipo: "cierre",
+    etiqueta: "Incidencias de cierre",
+    formato: (v) => v,
+    redactar: (_antes, despues) => (despues.startsWith("1|") ? "Incidencias de cierre actualizadas" : "Incidencias de cierre borradas"),
+  },
+  prioridad: {
+    tipo: "prioridad",
+    etiqueta: "Prioridad",
+    formato: (v) => etiquetaPrioridad(leerPrioridad(v)),
+  },
 };
 
 function textoDeCambio(campo: string, antes: string, despues: string): string {
   const definicion = CAMPOS[campo];
   if (!definicion) return "";
+  if (definicion.redactar) return definicion.redactar(antes, despues);
   if (definicion.sinValores) return `${definicion.etiqueta} ${despues ? "actualizada" : "borrada"}`;
   return `${definicion.etiqueta}: ${definicion.formato(antes)} → ${definicion.formato(despues)}`;
 }
@@ -109,6 +182,10 @@ function textoDeCambio(campo: string, antes: string, despues: string): string {
 function valoresVigilados(gestion: Partial<GestionLocalizacion> | undefined): Record<string, string> {
   const tramite = leerTramite(gestion?.tramite);
   const costes = leerCostes(gestion?.costes);
+  const cover = leerCoverSet(gestion?.coverSet);
+  const secuencias = leerSecuencias(gestion?.secuencias);
+  const radar = leerRadar(gestion?.anacronismos);
+  const cierre = leerCierre(gestion?.cierre);
   return {
     "tramite.estado": tramite.estado ?? "",
     "tramite.organismo": tramite.organismo ?? "",
@@ -120,6 +197,14 @@ function valoresVigilados(gestion: Partial<GestionLocalizacion> | undefined): Re
     "costes.tasas": costes.tasas ?? "",
     "costes.fianza": costes.fianza ?? "",
     "costes.extra": costes.extra ?? "",
+    "cover.apta": cover.apta ? "sí" : "",
+    "cover.planB": cover.planB?.id ?? "",
+    secuencias: `${secuencias.length}|${huella(JSON.stringify(secuencias))}`,
+    anacronismos: `${radar.nivel}|${radar.aFavor.length}|${radar.corregir.length}|${huella(JSON.stringify(radar))}`,
+    "cierre.fianza": cierre.fianza,
+    "cierre.checklist": `${cierre.checklist.length}|${huella(cierre.checklist.join(","))}`,
+    "cierre.incidencias": `${cierre.incidencias.trim() ? 1 : 0}|${huella(cierre.incidencias)}`,
+    prioridad: leerPrioridad(gestion?.prioridad),
   };
 }
 

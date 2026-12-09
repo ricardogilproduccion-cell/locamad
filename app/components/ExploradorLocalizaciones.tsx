@@ -247,6 +247,9 @@ import { etiquetasPublicas, leerEtiquetas, leyendasFotos, migrarEtiquetas, podar
 import { asignarFase, faseDe, leerFases, migrarFases, podarFases, type FasesFoto } from "@/lib/fases-foto";
 import { FILTROS_EPOCA, cumpleEpoca, resumenRadar, type FiltroEpoca } from "@/lib/epoca-anacronismos";
 import { alternarNotaMesa, leerNotasMesa } from "@/lib/mesa-contacto";
+import { FILTROS_RAPIDOS, avisosActivos, cumpleRapidos, type FiltroRapido } from "@/lib/filtros-rapidos";
+import { PRIORIDADES, leerPrioridad, type Prioridad } from "@/lib/prioridad-candidato";
+import PrioridadFicha, { InsigniaPrioridad } from "./PrioridadFicha";
 import MesaDeLuzContacto from "./MesaDeLuzContacto";
 import { filaDeParte } from "@/lib/parte-localizaciones";
 import MapaLocalizacionesCliente from "./MapaLocalizacionesCliente";
@@ -739,6 +742,9 @@ function ExploradorInterno({
   const [filtroPermisos, setFiltroPermisos] = useState<PermisoFiltro[]>([]);
   // Época y anacronismos (INTERNO): el filtro solo se aplica con ocultarInterno apagado.
   const [filtroEpoca, setFiltroEpoca] = useState<FiltroEpoca[]>([]);
+  // Filtros rápidos operativos y prioridad del candidato (internos: no se aplican con vista=cliente ni sin permisos).
+  const [filtrosRapidos, setFiltrosRapidos] = useState<FiltroRapido[]>([]);
+  const [filtroPrioridad, setFiltroPrioridad] = useState<Prioridad[]>([]);
   const [parteAbierto, setParteAbierto] = useState(false);
   // Filtros de producción: gálibo mínimo (m), verificación y departamento que valida.
   const [galiboMinimo, setGaliboMinimo] = useState("");
@@ -2089,6 +2095,7 @@ function ExploradorInterno({
           { interno: !ocultarInterno },
         ) &&
         cumpleEpoca(gestionLocal[localizacion.id], filtroEpoca, !ocultarInterno) &&
+        cumpleRapidos({ gestion: gestionLocal[localizacion.id], esZbedepCentro: localizacion.esZbedepCentro }, filtrosRapidos, filtroPrioridad, !ocultarInterno) &&
         (!filtroLuz || (filtroLuz === "tarde" ? ["O", "SO", "S"] : ["E", "SE", "NE"]).includes(orientacionDe(localizacion).id)) &&
         (!logSinZbedep || !localizacion.esZbedepCentro) &&
         (!logConAgua || localizacion.tomaAgua) &&
@@ -2100,6 +2107,8 @@ function ExploradorInterno({
     [
       ambitoBusqueda,
       filtroEpoca,
+      filtrosRapidos,
+      filtroPrioridad,
       filtroLuz,
       filtroTerritorio,
       criteriosProduccion,
@@ -2245,6 +2254,8 @@ function ExploradorInterno({
             cover: cover?.planB?.frase ?? (cover && cover.esPlanBDe.length > 0 ? `Plan B de: ${cover.esPlanBDe.map((v) => v.nombre).join(", ")}` : leerCoverSet(gestion?.coverSet).apta ? "Apta como Cover Set" : ""),
             radar,
             notas: leerNotasMesa(gestion?.notasMesa),
+            prioridad: leerPrioridad(gestion?.prioridad),
+            avisos: avisosActivos({ gestion, esZbedepCentro: localizacion.esZbedepCentro }).map((aviso) => aviso.etiqueta),
           },
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -2953,6 +2964,8 @@ function ExploradorInterno({
       setSoloBase(false);
       setFiltroPermisos([]);
       setFiltroEpoca([]);
+      setFiltrosRapidos([]);
+      setFiltroPrioridad([]);
       setGaliboMinimo("");
       setFiltroVerificacion([]);
       setFiltroDepartamentos([]);
@@ -3176,6 +3189,8 @@ function ExploradorInterno({
     setSoloBase(false);
     setFiltroPermisos([]);
     setFiltroEpoca([]);
+      setFiltrosRapidos([]);
+      setFiltroPrioridad([]);
     setFiltroLuz("");
     setPotenciaMinima("");
     setLogSinZbedep(false);
@@ -3241,6 +3256,14 @@ function ExploradorInterno({
     for (const epoca of filtroEpoca) {
       chipsActivos.push({ id: `epoca-${epoca}`, etiqueta: `${t("Época")}: ${t(FILTROS_EPOCA.find((f) => f.id === epoca)?.etiqueta ?? epoca)}`, quitar: () => setFiltroEpoca((actuales) => actuales.filter((f) => f !== epoca)) });
     }
+  if (!ocultarInterno) {
+    for (const rapido of filtrosRapidos) {
+      chipsActivos.push({ id: `rapido-${rapido}`, etiqueta: t(FILTROS_RAPIDOS.find((f) => f.id === rapido)?.etiqueta ?? rapido), quitar: () => { setFiltrosRapidos((actuales) => actuales.filter((f) => f !== rapido)); setLocalizacionActivaId(null); } });
+    }
+    for (const prioridad of filtroPrioridad) {
+      chipsActivos.push({ id: `prioridad-${prioridad}`, etiqueta: `${t("Prioridad")}: ${t(PRIORIDADES.find((q) => q.id === prioridad)?.etiqueta ?? prioridad)}`, quitar: () => { setFiltroPrioridad((actuales) => actuales.filter((q) => q !== prioridad)); setLocalizacionActivaId(null); } });
+    }
+  }
   for (const nivel of filtroVerificacion) {
     chipsActivos.push({ id: `verif-${nivel}`, etiqueta: `${t("Verificación")}: ${t(NIVELES_VERIFICACION.find((n) => n.id === nivel)?.corta ?? nivel)}`, quitar: () => setFiltroVerificacion((actuales) => actuales.filter((n) => n !== nivel)) });
   }
@@ -4502,6 +4525,42 @@ function ExploradorInterno({
               ))}
                       </div>
                     </section>
+                    {!ocultarInterno && (
+                      <section className="border-t border-[#D6D3D1]/50 pt-3" data-filtros-rapidos="">
+                        <p className="mb-1.5 text-[9px] font-bold uppercase tracking-[0.16em] text-[#7D5A30]">{t("Prioridad y avisos")}</p>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {PRIORIDADES.map((prioridad) => (
+                            <button
+                              aria-pressed={filtroPrioridad.includes(prioridad.id)}
+                              className={chipFiltro(filtroPrioridad.includes(prioridad.id))}
+                              key={prioridad.id}
+                              onClick={() => {
+                                setFiltroPrioridad((actuales) => (actuales.includes(prioridad.id) ? actuales.filter((q) => q !== prioridad.id) : [...actuales, prioridad.id]));
+                                setLocalizacionActivaId(null);
+                              }}
+                              type="button"
+                            >
+                              {t("Prioridad")}: {t(prioridad.etiqueta)}
+                            </button>
+                          ))}
+                          {FILTROS_RAPIDOS.map((filtro) => (
+                            <button
+                              aria-pressed={filtrosRapidos.includes(filtro.id)}
+                              className={chipFiltro(filtrosRapidos.includes(filtro.id))}
+                              key={filtro.id}
+                              onClick={() => {
+                                setFiltrosRapidos((actuales) => (actuales.includes(filtro.id) ? actuales.filter((f) => f !== filtro.id) : [...actuales, filtro.id]));
+                                setLocalizacionActivaId(null);
+                              }}
+                              title={t(filtro.ayuda)}
+                              type="button"
+                            >
+                              {t(filtro.etiqueta)}
+                            </button>
+                          ))}
+                        </div>
+                      </section>
+                    )}
                     <section className="border-t border-[#D6D3D1]/50 pt-3">
                 <p className="mb-1.5 text-[9px] font-bold uppercase tracking-[0.16em] text-[#7D5A30]">{t("Técnicos y logísticos")}</p>
                 <div className="flex flex-wrap items-center gap-1.5">
@@ -4915,6 +4974,8 @@ function ExploradorInterno({
                         setSoloBase(false);
                         setFiltroPermisos([]);
                         setFiltroEpoca([]);
+      setFiltrosRapidos([]);
+      setFiltroPrioridad([]);
                         setPotenciaMinima("");
                         setProyectoActivoId("todos");
                         setFiltroProduccionActivo(null);
@@ -5222,6 +5283,11 @@ function ExploradorInterno({
                               </span>
                             )}
                           </span>
+                          {!ocultarInterno && leerPrioridad(gestionLocal[localizacion.id]?.prioridad) && (
+                            <span className="absolute right-2.5 top-11 z-[3]">
+                              <InsigniaPrioridad valor={gestionLocal[localizacion.id]?.prioridad} />
+                            </span>
+                          )}
                         </div>
 
                         {/* Ficha editorial compacta */}
@@ -5919,6 +5985,15 @@ function ExploradorInterno({
                     key={`epoca-${localizacionActiva.id}`}
                     onCambiar={(radar) => actualizarGestion(localizacionActiva.id, { anacronismos: radar })}
                     valor={gestionLocal[localizacionActiva.id]?.anacronismos}
+                  />
+                )}
+
+                {!ocultarInterno && (
+                  <PrioridadFicha
+                    editable={puedeGestionar}
+                    key={`prioridad-${localizacionActiva.id}`}
+                    onCambiar={(prioridad) => actualizarGestion(localizacionActiva.id, { prioridad })}
+                    valor={gestionLocal[localizacionActiva.id]?.prioridad}
                   />
                 )}
 

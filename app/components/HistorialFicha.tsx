@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowLeftRight, CalendarPlus, History, Images, ScrollText, Wallet } from "lucide-react";
+import { ArrowLeftRight, CalendarPlus, CloudRain, Flag, History, Images, ListOrdered, PackageCheck, ScrollText, Wallet, Hourglass } from "lucide-react";
 import { useIdioma } from "./IdiomaContexto";
 import { leerHistorial, type TipoHistorial } from "@/lib/historial-ficha";
 
@@ -11,6 +11,11 @@ const ICONOS: Record<TipoHistorial, typeof History> = {
   presupuesto: Wallet,
   jornada: CalendarPlus,
   galeria: Images,
+  cover: CloudRain,
+  secuencias: ListOrdered,
+  epoca: Hourglass,
+  cierre: PackageCheck,
+  prioridad: Flag,
 };
 const ETIQUETAS: Record<TipoHistorial, string> = {
   estado: "Estado",
@@ -18,13 +23,18 @@ const ETIQUETAS: Record<TipoHistorial, string> = {
   presupuesto: "Presupuesto",
   jornada: "Jornada",
   galeria: "Galería",
+  cover: "Cover Set",
+  secuencias: "Secuencias",
+  epoca: "Época",
+  cierre: "Cierre",
+  prioridad: "Prioridad",
 };
 const VISIBLES = 6;
 
 const formatoFecha = new Intl.DateTimeFormat("es-ES", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Madrid" });
 
 /**
- * Historial de actividad reciente de la ficha (cambios de estado, permisos, presupuesto, envíos a jornada y galería).
+ * Historial de actividad reciente de la ficha (estado, permisos, presupuesto, cierre y fianza, Cover Set, secuencias, época, prioridad, jornada y galería).
  * SOLO equipo interno: el llamador no lo monta en vista de cliente ni para invitados, y el servidor tampoco envía estos datos.
  */
 export default function HistorialFicha({ historial }: { historial: unknown }) {
@@ -42,7 +52,7 @@ export default function HistorialFicha({ historial }: { historial: unknown }) {
       <p className="mt-1 text-[11px] text-[#5D645B]">{t("Solo equipo interno: no aparece en el enlace de cliente, ni para invitados, ni en el Dossier de cliente.")}</p>
       {entradas.length === 0 ? (
         <p className="mt-3 text-xs text-[#5D645B]" data-historial-vacio="">
-          {t("Aún no hay actividad registrada. Aquí verás los cambios de estado, permisos, presupuesto, envíos a jornada y galería.")}
+          {t("Aún no hay actividad registrada. Aquí verás los cambios de estado, permisos, presupuesto, cierre, Cover Set, secuencias, época y prioridad.")}
         </p>
       ) : (
         <ol className="mt-3 space-y-0">

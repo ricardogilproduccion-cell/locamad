@@ -1061,3 +1061,42 @@ html[data-theme="dark"] body {
   bottom: 0.35rem;
   color: var(--cine-oro);
 }
+
+/* ---------- Pulido del plano técnico (portada sin foto) ---------- */
+/* Rótulos nítidos: sin suavizados raros, sin recortes y sobre el color de fondo para que la línea de cota no los atraviese. */
+.portada-arq {
+  text-rendering: geometricPrecision;
+  -webkit-font-smoothing: antialiased;
+}
+.plano-rotulo {
+  flex: none;
+  padding: 0 0.4rem;
+  white-space: nowrap;
+  line-height: 1.4;
+  background: #183327;
+  color: rgb(255 255 255 / 0.72);
+}
+.plano-etiqueta {
+  line-height: 1;
+  white-space: nowrap;
+}
+/* La cinta técnica ocupa la parte baja de la foto: la cota y el dibujo suben para no quedar debajo (ni cortados ni superpuestos). */
+:has(> .cine-cinta) .plano-cota {
+  bottom: 2.45rem;
+}
+:has(> .cine-cinta) .plano-dibujo {
+  bottom: 3.6rem;
+  height: 56%;
+}
+/* Claqueta y cinta: caracteres completos, nunca partidos. */
+.cine-claqueta {
+  flex: none;
+  white-space: nowrap;
+  line-height: 1;
+}
+.cine-claqueta > span {
+  font-variant-numeric: tabular-nums;
+}
+.cine-cinta {
+  min-height: 1.9rem;
+}

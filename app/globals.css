@@ -2511,12 +2511,12 @@ html[data-theme="dark"] .locamad-hoja-rodaje.locamad-hoja-rodaje {
    vistas (Mesa de Luz, Mapa Pro…) y la barra de acciones sobre la selección, apiladas encima, nunca tapan el pie de la última
    tarjeta. En móvil se suma al hueco de la navegación inferior y a la zona segura del dispositivo. */
 .margen-barra-flotante {
-  padding-bottom: calc(7.5rem + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(11rem + env(safe-area-inset-bottom, 0px));
 }
 
 @media (min-width: 768px) {
   .margen-barra-flotante {
-    padding-bottom: 10rem;
+    padding-bottom: 13rem;
   }
 }
 

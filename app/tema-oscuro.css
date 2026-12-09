@@ -127,6 +127,7 @@
   html[data-theme="dark"] .placeholder\:text-\[\#6B6962\]::placeholder { color: #B0AB9F; }
   html[data-theme="dark"] .ring-\[\#14362B\] { --tw-ring-color: #46B58A; }
   html[data-theme="dark"] .ring-\[\#E7E5E0\] { --tw-ring-color: #262321; }
+  html[data-theme="dark"] .text-\[\#0C0E0D\] { color: #F4F1EA; }
   html[data-theme="dark"] .text-\[\#111\] { color: #F4F1EA; }
   html[data-theme="dark"] .text-\[\#111111\] { color: #F4F1EA; }
   html[data-theme="dark"] .text-\[\#14362B\] { color: #7FDDB3; }

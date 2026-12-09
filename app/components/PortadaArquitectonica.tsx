@@ -135,16 +135,16 @@ export default function PortadaArquitectonica({ categoria, nombre, grande = fals
         {DIBUJOS[tipologia]}
       </svg>
       {/* Cota de plano: línea fina con extremos y rótulo técnico */}
-      <span className={`absolute inset-x-0 flex items-center gap-2 text-white/40 ${grande ? "bottom-5 px-6" : "bottom-3 px-3.5"}`}>
+      <span className={`plano-cota absolute inset-x-0 flex items-center gap-2 text-white/40 ${grande ? "bottom-5 px-6" : "bottom-3 px-3.5"}`}>
         <span className="h-2 w-px bg-current" />
         <span className="h-px flex-1 bg-current opacity-60" />
-        <span className="meta-tecnica plano-rec text-[8.5px] font-semibold tracking-[0.2em]">{t("Pendiente de foto")}</span>
+        <span className="meta-tecnica plano-rec plano-rotulo text-[8.5px] font-semibold tracking-[0.2em]">{t("Pendiente de foto")}</span>
         <span className="h-px w-6 bg-current opacity-60" />
         <span className="h-2 w-px bg-current" />
       </span>
       <span className={`absolute left-0 top-0 ${grande ? "p-5" : "p-3 pt-14"}`}>
         <span className="meta-tecnica block text-[9px] font-semibold tracking-[0.24em] text-[#D9B98C]">{t("LocaMAD · Localización")}</span>
-        <span className={`mt-1 line-clamp-2 block font-serif italic leading-tight text-white ${grande ? "text-3xl" : "text-xl"}`}>{categoria || t("Localización")}</span>
+        <span className={`mt-1 line-clamp-2 block pb-[0.12em] font-serif italic leading-[1.2] text-white ${grande ? "text-3xl" : "text-xl"}`}>{categoria || t("Localización")}</span>
         {coordenadas && <span className="meta-tecnica mt-1 block text-[8px] font-medium tracking-[0.18em] text-white/50">{coordenadas}</span>}
       </span>
     </span>

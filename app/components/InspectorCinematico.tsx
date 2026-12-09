@@ -8,7 +8,9 @@ import { FASES_FOTO, type FaseFoto } from "@/lib/fases-foto";
 import { clasesTonoSemaforo, type TonoSemaforo } from "@/lib/gestion-localizacion";
 import type { Led } from "@/lib/led-estado";
 import { etiquetaEncuadre, razonEncuadre, type EncuadreMesa } from "@/lib/encuadre";
+import type { Prioridad } from "@/lib/prioridad-candidato";
 import { LedEstado, VisorEncuadre } from "./CintaTecnica";
+import { InsigniaPrioridad } from "./PrioridadFicha";
 import { useIdioma } from "./IdiomaContexto";
 import ImagenSegura from "./ImagenSegura";
 import PortadaArquitectonica from "./PortadaArquitectonica";
@@ -39,6 +41,9 @@ export interface DatosInspector {
     cover: string;
     radar: string;
     notas: string[];
+    prioridad: Prioridad | "";
+    /** Avisos operativos vigentes (ZBEDEP, permiso por atender, fianza pendiente). */
+    avisos: string[];
   } | null;
 }
 
@@ -252,6 +257,7 @@ export default function InspectorCinematico({ datos, encuadre, acciones, onCerra
       {datos.leds.map((led) => (
         <LedEstado key={led.id} led={led} />
       ))}
+      {interno?.prioridad ? <InsigniaPrioridad valor={interno.prioridad} /> : null}
       {datos.epoca && <span className={`px-2 py-1 text-[10px] font-semibold ${clasesTonoSemaforo[datos.epoca.tono]}`}>{t(datos.epoca.etiqueta)}</span>}
     </div>
   );
@@ -300,6 +306,17 @@ export default function InspectorCinematico({ datos, encuadre, acciones, onCerra
 
         {interno && (
           <>
+            {interno.avisos.length > 0 && (
+              <Seccion titulo={t("Avisos activos")}>
+                <div className="flex flex-wrap gap-1.5">
+                  {interno.avisos.map((aviso) => (
+                    <span className="cine-chip" key={aviso}>
+                      <i aria-hidden="true" className="cine-led" data-pulso="true" data-tono="rojo" /> {t(aviso)}
+                    </span>
+                  ))}
+                </div>
+              </Seccion>
+            )}
             {interno.radar && (
               <Seccion titulo={t("Época y anacronismos")}>
                 <p className="text-[12px] font-semibold">{interno.radar}</p>

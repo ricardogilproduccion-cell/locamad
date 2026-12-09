@@ -495,11 +495,11 @@ describe("la Orden de Rodaje es solo para el equipo interno", () => {
 
 // ---------------------------------------------------------------- Margen inferior
 describe("margen inferior del catálogo para la barra flotante", () => {
-  test("la clase deja al menos 7,5 rem en móvil y 10 rem en escritorio, por encima de las dos barras apiladas", () => {
+  test("la clase deja al menos 11 rem en móvil y 13 rem en escritorio, por encima de las dos barras apiladas", () => {
     const css = fuente("app/globals.css");
-    assert.match(css, /\.margen-barra-flotante\s*\{\s*padding-bottom: calc\(7\.5rem \+ env\(safe-area-inset-bottom, 0px\)\);/);
-    assert.match(css, /@media \(min-width: 768px\)\s*\{\s*\.margen-barra-flotante\s*\{\s*padding-bottom: 10rem;/);
-    // La barra de selección queda a 4,75 rem del borde y mide 3 rem: su techo está a 7,75 rem, por debajo de los 10 rem de margen.
+    assert.match(css, /\.margen-barra-flotante\s*\{\s*padding-bottom: calc\(11rem \+ env\(safe-area-inset-bottom, 0px\)\);/);
+    assert.match(css, /@media \(min-width: 768px\)\s*\{\s*\.margen-barra-flotante\s*\{\s*padding-bottom: 13rem;/);
+    // La barra de selección queda a 4,75 rem del borde y mide 3 rem: su techo está a 7,75 rem, por debajo de los 13 rem de margen.
     const e = fuente("app/components/ExploradorLocalizaciones.tsx");
     assert.match(e, /md:bottom-\[4\.75rem\]/);
   });
