@@ -229,6 +229,8 @@ import GaleriaFotosLocalizacion from "./GaleriaFotosLocalizacion";
 import GestorFotos from "./GestorFotos";
 import GaleriaFases from "./GaleriaFases";
 import EpocaAnacronismos from "./EpocaAnacronismos";
+import CoverSetFicha from "./CoverSetFicha";
+import { candidatosPlanB, contextoCover, type EntradaCover } from "@/lib/cover-sets";
 import ParteLocalizaciones from "./ParteLocalizaciones";
 import TableroEstados from "./TableroEstados";
 import VisorFotos from "./VisorFotos";
@@ -2093,6 +2095,25 @@ function ExploradorInterno({
     ],
   );
 
+  // Cover Sets / Planes B (INTERNO): lo mínimo de cada ficha para resolver vínculos, distancias y estado del permiso.
+  const entradasCover = useMemo<EntradaCover[]>(
+    () =>
+      ocultarInterno
+        ? []
+        : localizacionesCatalogo.map((localizacion) => ({
+            id: localizacion.id,
+            nombre: localizacion.nombre,
+            latitud: Number(localizacion.latitud),
+            longitud: Number(localizacion.longitud),
+            sinUbicar: estaSinUbicar(gestionLocal[localizacion.id]),
+            permisoEstado: gestionLocal[localizacion.id]?.permisoEstado ?? "",
+            tramite: gestionLocal[localizacion.id]?.tramite,
+            coverSet: gestionLocal[localizacion.id]?.coverSet,
+            estado: estadosLocales[localizacion.id] ?? localizacion.estado,
+          })),
+    [localizacionesCatalogo, gestionLocal, ocultarInterno, estadosLocales],
+  );
+
   // Hoja de jornada: catálogo en formato reducido y jornada del proyecto activo.
   const catalogoJornada = useMemo<LocalizacionJornada[]>(
     () =>
@@ -2130,10 +2151,11 @@ function ExploradorInterno({
               croquis: resumenCroquisOpcional(gestionLocal[localizacion.id]?.croquis),
               secuencias: resumenSecuenciasOpcional(gestionLocal[localizacion.id]?.secuencias),
               logistica: { cargaDescarga: gestionLocal[localizacion.id]?.cargaDescarga ?? "", parkingBase: gestionLocal[localizacion.id]?.parkingBase ?? "" },
+              cover: contextoCover(localizacion.id, entradasCover),
               tieneContacto: Boolean(gestionLocal[localizacion.id]?.contacto || telefonoPrincipal(gestionLocal[localizacion.id] ?? {}) || emailPrincipal(gestionLocal[localizacion.id] ?? {}) || localizacion.contactos.length > 0),
             },
       })),
-    [localizacionesCatalogo, gestionLocal, ocultarInterno, estadosLocales],
+    [localizacionesCatalogo, gestionLocal, ocultarInterno, estadosLocales, entradasCover],
   );
   const idsProyectoJornada = useMemo(
     () =>
@@ -5718,6 +5740,19 @@ function ExploradorInterno({
                   />
                 )}
 
+                {!ocultarInterno && (
+                  <CoverSetFicha
+                    ambito={gestionLocal[localizacionActiva.id]?.ambito}
+                    candidatos={candidatosPlanB(localizacionActiva.id, entradasCover).filter((candidato) => idsProyectoJornada.includes(candidato.id) || candidato.id === gestionLocal[localizacionActiva.id]?.coverSet?.planB?.id)}
+                    contexto={contextoCover(localizacionActiva.id, entradasCover)}
+                    editable={puedeGestionar}
+                    id={localizacionActiva.id}
+                    key={`cover-${localizacionActiva.id}`}
+                    onCambiar={(cover) => actualizarGestion(localizacionActiva.id, { coverSet: cover })}
+                    valor={gestionLocal[localizacionActiva.id]?.coverSet}
+                  />
+                )}
+
                 {pestanaFichaActual === "visual" && (
                   <section className="border-t border-[#D6D3D1]/50 pt-5">
                     <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">
@@ -6483,6 +6518,7 @@ function ExploradorInterno({
             longitud: localizacion.longitud,
             sinUbicar: estaSinUbicar(gestionLocal[localizacion.id]),
             fotos: localizacion.fotos.filter((foto) => !esPlaceholder(foto)).length,
+            baseProd: localizacion.espacioBaseProd,
           }))}
           guardando={guardandoFormulario}
           onAnadirTomas={anadirTomasCaptura}

@@ -6,7 +6,7 @@ import { rumbo16 } from '@/lib/estudio-solar';
 import { TIPOS_PUNTO_CROQUIS, colorTipo, lineaPunto, type PuntoCroquis } from '@/lib/croquis-logistico';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { AlertTriangle, ChevronDown, Layers, MapPin, Route as RutaIcono } from 'lucide-react';
+import { AlertTriangle, ChevronDown, Layers, MapPin, Route as RutaIcono, Table2 } from 'lucide-react';
 import {
   ANILLO_M30,
   PERIMETRO_ZBEDEP_CENTRO,
@@ -18,6 +18,8 @@ import {
 import { RADIOS_KM, PERIMETRO_ZBEDEP_ELIPTICA, dentroDelRadio, enPlazaEliptica, etiquetaTramo, formatoDuracion, puntoAlNorte, tramosDeRuta, type RadioKm } from '@/lib/geo-mapa';
 import { formatearKm } from '@/lib/direccion';
 import FichaFlotanteMapa from './FichaFlotanteMapa';
+import MatrizDistancias from './MatrizDistancias';
+import type { PuntoMatriz } from '@/lib/matriz-distancias';
 import { useIdioma } from './IdiomaContexto';
 import { COMUNIDADES_TERRITORIO, SALTOS_CANARIAS, SIN_FILTRO_TERRITORIO, encuadreDeFiltro, type FiltroTerritorio } from '@/lib/territorio';
 
@@ -233,6 +235,26 @@ export default function MapaLocalizaciones({
     const base = bases.find((candidata) => `base:${candidata.id}` === origen);
     return base ? { id: base.id, latitud: base.latitud, longitud: base.longitud } : null;
   }, [origen, puntoReferencia, itemOrigenActiva, bases]);
+  // ---------- Matriz de distancias (INTERNO: solo con las herramientas Pro) ----------
+  const [matrizAbierta, setMatrizAbierta] = useState(false);
+  const datosMatriz = useMemo(() => {
+    if (!herramientasPro) return { basesMatriz: [] as PuntoMatriz[], candidatasMatriz: [] as PuntoMatriz[], seleccionMatriz: [] as PuntoMatriz[] };
+    const punto = (item: LocalizacionMapProps): PuntoMatriz => ({ id: item.id, nombre: item.nombre, latitud: item.latitud, longitud: item.longitud });
+    const basesMatriz = items.filter((item) => item.baseProduccion && item.id !== ID_GPS).map(punto);
+    // Bases asignadas a jornadas que no estén ya como base del catálogo (a menos de 50 m cuenta como la misma).
+    for (const ruta of rutasDisponibles ?? []) {
+      const base = ruta.base;
+      if (!base || basesMatriz.some((b) => Math.abs(b.latitud - base.latitud) < 0.0005 && Math.abs(b.longitud - base.longitud) < 0.0007)) continue;
+      basesMatriz.push({ id: `base-ruta:${ruta.id}`, nombre: base.nombre, latitud: base.latitud, longitud: base.longitud });
+    }
+    const idsBases = new Set(basesMatriz.map((b) => b.id));
+    const candidatasMatriz = items.filter((item) => item.id !== ID_GPS && !idsBases.has(item.id) && item.estadoProyecto !== 'DESCARTADA').map(punto);
+    const seleccionMatriz = rutaIds.flatMap((id) => {
+      const item = items.find((candidato) => candidato.id === id && candidato.id !== ID_GPS);
+      return item ? [punto(item)] : [];
+    });
+    return { basesMatriz, candidatasMatriz, seleccionMatriz };
+  }, [herramientasPro, items, rutasDisponibles, rutaIds]);
   const puntosConsulta = useMemo(() => items.filter((item) => item.id !== ID_GPS).map((item) => ({ id: item.id, latitud: item.latitud, longitud: item.longitud })), [items]);
   const origenRef = useRef(origen);
   useEffect(() => {
@@ -841,6 +863,9 @@ export default function MapaLocalizaciones({
                         </button>
                       ))}
                     </div>
+                    <button className="mapa-radio mt-2 flex items-center gap-1.5" data-abrir-matriz="" onClick={() => setMatrizAbierta(true)} type="button">
+                      <Table2 aria-hidden="true" size={12} /> {t('Matriz de distancias')}
+                    </button>
                     {radios.length > 0 &&
                       (centroRadios ? (
                         <ul className="mapa-radios-cuenta" role="status">
@@ -861,6 +886,19 @@ export default function MapaLocalizaciones({
           </div>
         )}
       </div>
+
+      {herramientasPro && matrizAbierta && (
+        <MatrizDistancias
+          bases={datosMatriz.basesMatriz}
+          candidatas={datosMatriz.candidatasMatriz}
+          onCerrar={() => setMatrizAbierta(false)}
+          onVer={(id) => {
+            setMatrizAbierta(false);
+            onSelect(id);
+          }}
+          seleccion={datosMatriz.seleccionMatriz}
+        />
+      )}
 
       {datosFicha && (
         <FichaFlotanteMapa

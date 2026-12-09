@@ -8,6 +8,7 @@ import type { CierreLocalizacion } from "./cierre-localizacion";
 import type { EntradaHistorial } from "./historial-ficha";
 import type { FasesFoto } from "./fases-foto";
 import type { RadarEpoca } from "./epoca-anacronismos";
+import type { CoverSet } from "./cover-sets";
 import type { PermisoEstado, PermisoTipo, TarifaEstado, TarifaUnidad } from "./propiedad-permisos";
 // Datos de gestión de una localización que solo viven en el navegador (localStorage).
 
@@ -87,6 +88,8 @@ export interface GestionLocalizacion {
   fasesFoto?: FasesFoto;
   /** Radar de anacronismos y viabilidad de época (ver lib/epoca-anacronismos.ts). INTERNO: no está en la lista blanca de privacidad. */
   anacronismos?: RadarEpoca;
+  /** Cover Set / Plan B de contingencia (ver lib/cover-sets.ts). INTERNO: no está en la lista blanca de privacidad. */
+  coverSet?: CoverSet;
   /** Notas por departamento (ver lib/tech-scout.ts). INTERNAS: nunca salen del equipo de gestión. */
   notasDepartamento?: Partial<Record<"direccion" | "fotografia" | "arte" | "produccion", string>>;
   /** Checklist de viabilidad técnica (ver lib/tech-scout.ts). INTERNO. */

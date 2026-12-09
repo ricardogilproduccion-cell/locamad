@@ -35,6 +35,7 @@ import {
 import { PERMISO_ESTADOS, PERMISO_TIPOS, enlaceLlamada, enlaceWhatsApp, mensajeContacto } from "@/lib/propiedad-permisos";
 import { fechaIsoMadrid } from "@/lib/solar";
 import { ETIQUETA_NIVEL, resumenNiveles } from "@/lib/preparacion";
+import CoverSetParada, { textoCover } from "./CoverSetParada";
 import { DatosOperativos, IndicadorPreparacion, InsigniaEstado, preparacionDe } from "./OperativaParada";
 import { InsigniaPermiso } from "./PropiedadPermisos";
 import { InsigniaTramite } from "./PermisoRodaje";
@@ -242,6 +243,11 @@ function HojaImpresa({ proyecto, jornada, paradas, resumen, enlaces, ocultarInte
                             {p.loc?.operativa?.croquis && (
                               <p data-croquis-jornada="">
                                 <b>Croquis logístico:</b> {p.loc.operativa.croquis.frase}
+                              </p>
+                            )}
+                            {p.loc?.operativa?.cover && (
+                              <p data-cover-jornada-impresa="">
+                                <b>Plan B / Cover Set:</b> {textoCover(p.loc.operativa.cover)}
                               </p>
                             )}
                             {p.loc?.operativa?.secuencias && (
@@ -720,6 +726,7 @@ export default function PlanJornada({
                                 </ul>
                               </div>
                             )}
+                            {!ocultarInterno && p.loc?.operativa?.cover && <CoverSetParada cover={p.loc.operativa.cover} />}
                             {!ocultarInterno && p.loc?.operativa && (
                               <div className="locamad-no-print mt-2">
                                 <PaseOperativo clase="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#14362B]/20 bg-white px-3.5 text-xs font-semibold text-[#14362B] transition-colors hover:bg-[#F4F1EA]" compacto datos={datosPaseDe(p, jornada, proyecto)} onCopiado={(mensaje) => avisar(mensaje, "exito")} />

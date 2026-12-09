@@ -121,6 +121,7 @@
   html[data-theme="dark"] .decoration-\[\#14362B\]\/30 { text-decoration-color: rgb(127 221 179 / 0.3); }
   html[data-theme="dark"] .decoration-\[\#14362B\]\/40 { text-decoration-color: rgb(127 221 179 / 0.4); }
   html[data-theme="dark"] .disabled\:bg-\[\#f4f1ea\]:disabled { background-color: #0D0D0C; }
+  html[data-theme="dark"] .divide-\[\#D6D3D1\]\/40 > :not(:last-child) { border-color: rgb(41 37 36 / 0.4); }
   html[data-theme="dark"] .divide-\[\#F0EEE9\] > :not(:last-child) { border-color: #1F1D1C; }
   html[data-theme="dark"] .placeholder\:text-\[\#5D645B\]::placeholder { color: #B0AB9F; }
   html[data-theme="dark"] .placeholder\:text-\[\#6B6962\]::placeholder { color: #B0AB9F; }

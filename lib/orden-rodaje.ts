@@ -7,6 +7,7 @@ import { alertasLogisticas, fechaLargaJornada, hhmm, tieneCoordenadas, type Jorn
 import { ORDEN_VACIA, type ContactoOrden, type OrdenJornada } from "./orden-jornada";
 import { calcularLuzSolar, formatoHoraMadrid, formatoTramo } from "./solar";
 import type { MemoriaTecnica } from "./documentos-rodaje";
+import type { ContextoCover } from "./cover-sets";
 
 /** Teléfono único de emergencias en España y en toda la UE. */
 export const TELEFONO_EMERGENCIAS = "112";
@@ -41,6 +42,8 @@ export interface SetOrden {
   enlaceMapa: string | null;
   secuencias: ResumenLogistico | null;
   croquis: ResumenLogistico | null;
+  /** Plan B / Cover Set del set (distancia y permiso) y, si el set es Cover de otros, de quién. */
+  cover: ResumenLogistico | null;
   /** Carga y descarga, base y acceso del set. */
   logistica: string[];
   /** Potencia y gálibo. */
@@ -119,6 +122,30 @@ function luzDelDia(fecha: string, referencia: LocalizacionJornada | null): LuzOr
   };
 }
 
+/**
+ * Plan B / Cover Set de un set para la Orden de Rodaje (la etiqueta «Plan B / Cover Set» la pone quien lo pinta): frase con la
+ * distancia y el permiso del Plan B, y líneas con las condiciones y los avisos. Si el set es Cover de otros, también lo dice.
+ */
+export function resumenCoverOrden(cover: ContextoCover | undefined): ResumenLogistico | null {
+  if (!cover) return null;
+  const lineas: string[] = [];
+  let frase: string;
+  if (cover.planB) {
+    frase = cover.planB.frase.replace(/^Plan B: /, "");
+    lineas.push(...cover.planB.avisos);
+  } else if (cover.planBPerdido) {
+    frase = "el Plan B vinculado ya no está en el catálogo";
+  } else {
+    frase = `este set es el Plan B de ${cover.esPlanBDe.map((d) => d.nombre).join(", ")}`;
+  }
+  if (cover.planB || cover.planBPerdido) {
+    for (const de of cover.esPlanBDe) lineas.push(`También es el Plan B de ${de.nombre}${de.nota ? ` (${de.nota})` : ""}.`);
+  } else {
+    for (const de of cover.esPlanBDe) if (de.nota) lineas.push(`${de.nombre}: ${de.nota}`);
+  }
+  return { frase, lineas };
+}
+
 /** Un set por parada, en orden cronológico (las llegadas fijadas a mano pueden alterar el orden de la lista). */
 function setsDe(paradas: readonly ParadaCalculada[]): SetOrden[] {
   const ordenadas = paradas.map((p, indice) => ({ p, indice })).sort((a, b) => a.p.llegada - b.p.llegada || a.indice - b.indice);
@@ -146,6 +173,7 @@ function setsDe(paradas: readonly ParadaCalculada[]): SetOrden[] {
       enlaceMapa: conGps ? enlaceMapas(loc.latitud, loc.longitud) : null,
       secuencias: o?.secuencias ? { frase: o.secuencias.frase, lineas: [...o.secuencias.lineas] } : null,
       croquis: o?.croquis ? { frase: o.croquis.frase, lineas: [...o.croquis.lineas] } : null,
+      cover: resumenCoverOrden(o?.cover),
       logistica,
       tecnica,
       avisos: unico(p.avisos.map((aviso) => aviso.texto)),
@@ -248,6 +276,7 @@ export function textoOrdenRodaje(orden: OrdenRodaje): string {
     if (s.convocatoria) l.push(`   Convocatoria: ${s.convocatoria}`);
     if (s.secuencias) l.push(`   Secuencias: ${s.secuencias.frase}`, ...s.secuencias.lineas.map((x) => `     · ${x}`));
     if (s.croquis) l.push(`   Croquis logístico: ${s.croquis.frase}`, ...s.croquis.lineas.map((x) => `     · ${x}`));
+    if (s.cover) l.push(`   Plan B / Cover Set: ${s.cover.frase}`, ...s.cover.lineas.map((x) => `     · ${x}`));
     for (const x of s.logistica) l.push(`   ${x}`);
     if (s.tecnica) l.push(`   ${s.tecnica}`);
     for (const x of s.avisos) l.push(`   ⚠ ${x}`);
@@ -299,6 +328,7 @@ export function documentoOrdenRodaje(orden: OrdenRodaje): MemoriaTecnica {
     if (s.convocatoria) filas.push(["Convocatoria", s.convocatoria]);
     if (s.secuencias) filas.push(["Secuencias", [s.secuencias.frase, ...s.secuencias.lineas].join("\n")]);
     if (s.croquis) filas.push(["Croquis logístico", [s.croquis.frase, ...s.croquis.lineas].join("\n")]);
+    if (s.cover) filas.push(["Plan B / Cover Set", [s.cover.frase, ...s.cover.lineas].join("\n")]);
     for (const x of s.logistica) {
       const corte = x.indexOf(": ");
       filas.push(corte > 0 ? [x.slice(0, corte), x.slice(corte + 2)] : ["Logística", x]);

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import dynamic from "next/dynamic";
-import { Camera, CircleAlert, CloudCheck, CloudOff, ImagePlus, LoaderCircle, LocateFixed, Mic, Square, X } from "lucide-react";
+import { Camera, CircleAlert, CloudCheck, CloudOff, ImagePlus, LoaderCircle, LocateFixed, Mic, ShieldAlert, Square, Warehouse, X } from "lucide-react";
 import { direccionDesdeCoordenadas } from "@/lib/geocodificacion";
 import { evaluarNormativaMadrid } from "@/lib/madridNormativa";
 import { subirFotoDataUrl, supabaseConfigurado } from "@/lib/supabase";
@@ -20,6 +20,16 @@ import {
   localizacionesCercanas,
   type CandidataCercana,
 } from "@/lib/captura-campo";
+import {
+  OPCIONES_ACCESO,
+  OPCIONES_EPOCA_RAPIDA,
+  SELECCION_RAPIDA_VACIA,
+  alternarSeleccion,
+  comunidadDe,
+  gestionDeSeleccionRapida,
+  proximidadBase,
+  proximidadZbedep,
+} from "@/lib/scouting-campo";
 import { ETIQUETA_SIN_UBICAR, TIPOLOGIA_POR_DEFECTO, TITULO_POR_DEFECTO, coordenadasOPorDefecto } from "@/lib/ubicacion";
 import { comprimirImagen, placeholderCategoria, type EstadoInicial, type ResultadoFormularioLocalizacion } from "./ModalFormularioLocalizacion";
 import type { CoordenadasPunto } from "./MapaPuntoLocalizacion";
@@ -83,6 +93,8 @@ const conLimite = <T,>(promesa: Promise<T>, ms: number) =>
 export interface DestinoCaptura extends CandidataCercana {
   /** Fotos reales que ya tiene (las nuevas se suman hasta el máximo de la ficha). */
   fotos: number;
+  /** Es una base de producción: sirve para medir la proximidad desde el punto de captura. */
+  baseProd?: boolean;
 }
 
 interface Props {
@@ -122,6 +134,7 @@ export default function CapturaRapida({ proyectoId, proyectos, guardando, existe
   const [proyecto, setProyecto] = useState(proyectoId ?? "");
   const [notas, setNotas] = useState("");
   const [fotos, setFotos] = useState<FotoCaptura[]>([]);
+  const [seleccion, setSeleccion] = useState(SELECCION_RAPIDA_VACIA);
   const [dictando, setDictando] = useState(false);
   const [fotoIlegible, setFotoIlegible] = useState(false);
   // «Nueva localización» o «Añadir tomas a una existente» (sugeridas por cercanía al GPS o buscadas por nombre).
@@ -281,6 +294,11 @@ export default function CapturaRapida({ proyectoId, proyectos, guardando, existe
   };
   const normativa = useMemo(() => (punto && enMadridCapital ? evaluarNormativaMadrid(punto.latitud, punto.longitud, distrito, direccion) : null), [punto, direccion, distrito, enMadridCapital]);
 
+  // Comprobación en el punto: comunidad autónoma, proximidad a la ZBEDEP y a la base de producción más cercana.
+  const comunidad = useMemo(() => (territorioElegido ? "" : comunidadDe(punto, municipio, direccion)), [territorioElegido, punto, municipio, direccion]);
+  const proximidadZona = useMemo(() => proximidadZbedep(punto, distrito, direccion), [punto, distrito, direccion]);
+  const proximidadDeBase = useMemo(() => proximidadBase(punto, existentes.filter((item) => item.baseProd)), [punto, existentes]);
+
   const subiendo = fotos.some((foto) => foto.estado === "subiendo");
   const cercanas = useMemo(() => localizacionesCercanas(punto, existentes), [punto, existentes]);
   const encontradas = useMemo(() => buscarEnCatalogo(busquedaDestino, existentes), [busquedaDestino, existentes]);
@@ -304,6 +322,8 @@ export default function CapturaRapida({ proyectoId, proyectos, guardando, existe
     const distritoFinal = distrito.trim();
     const enMadrid = enMadridCapital;
     const esZbedepCentro = !ubicacion.pendiente && enMadrid && evaluarNormativaMadrid(latitud, longitud, distritoFinal, direccionFinal).enZbedep;
+    const rapida = gestionDeSeleccionRapida(seleccion);
+    const notaFinal = rapida.accesoNota && !notas.includes(rapida.accesoNota) ? [notas.trim(), rapida.accesoNota].filter(Boolean).join("\n") : notas.trim();
     const nombreAuto = direccionFinal ? `${t("Visita")} · ${direccionFinal.split(",")[0]}` : TITULO_POR_DEFECTO;
     onGuardar({
       datos: {
@@ -328,10 +348,13 @@ export default function CapturaRapida({ proyectoId, proyectos, guardando, existe
         estimado: false,
         ubicacionPendiente: ubicacion.pendiente,
         categoriaFiscal: categoriaFiscalPorDistrito({ distritoBarrio: distritoFinal, esZbedepCentro }),
+        // Selectores de un toque (INTERNOS): adecuación de época y acceso de camiones. Solo se guardan los que se han tocado.
+        ...(rapida.anacronismos ? { anacronismos: rapida.anacronismos } : {}),
+        ...(rapida.camionesOk !== undefined ? { camionesOk: rapida.camionesOk } : {}),
       },
       estado,
       proyectoId: proyecto || null,
-      notasJefatura: notas.trim(),
+      notasJefatura: notaFinal,
     });
   };
 
@@ -451,6 +474,9 @@ export default function CapturaRapida({ proyectoId, proyectos, guardando, existe
             <p className={etiqueta}>
               {t("Fotografía")} ({fotos.length}/{limiteFotos})
             </p>
+            <p className="mt-0.5 text-[10px] text-[#6B6962]" data-captura-fase="scouting">
+              {t("Las fotos se guardan en la fase «Scouting inicial».")}
+            </p>
             <input accept="image/*" capture="environment" className="sr-only" onChange={anadirFotos} ref={camaraRef} type="file" />
             <input accept="image/*" className="sr-only" multiple onChange={anadirFotos} ref={galeriaRef} type="file" />
             <div className="mt-1.5 grid grid-cols-[2fr_1fr] gap-2">
@@ -563,6 +589,21 @@ export default function CapturaRapida({ proyectoId, proyectos, guardando, existe
                 {t("ZBEDEP detectada: se marcará automáticamente al guardar.")}
               </p>
             )}
+            {punto && (
+              <div className="space-y-1.5 rounded-xl border border-[#D6D3D1]/70 bg-white px-3 py-2.5 text-xs text-[#31382f]" data-captura-proximidad="" role="status">
+                <p className={etiqueta}>{t("Comprobación en el punto")}</p>
+                <p data-captura-comunidad="">
+                  <b>{t("Comunidad autónoma")}:</b> {comunidad || valorTerritorio.comunidad ? (comunidad || t("Asignada a mano")) : t("Sin determinar")}
+                  {municipio.trim() ? ` · ${municipio.trim()}` : ""}
+                </p>
+                <p className={`flex items-start gap-1.5 ${proximidadZona.dentro ? "font-semibold text-[#8F3A2B]" : proximidadZona.cerca ? "font-semibold text-[#7A4E14]" : ""}`} data-captura-zbedep={proximidadZona.dentro ? "dentro" : proximidadZona.cerca ? "cerca" : "fuera"}>
+                  <ShieldAlert aria-hidden="true" className="mt-px shrink-0" size={13} /> <span>{t(proximidadZona.texto)}</span>
+                </p>
+                <p className="flex items-start gap-1.5" data-captura-base="">
+                  <Warehouse aria-hidden="true" className="mt-px shrink-0" size={13} /> <span>{t(proximidadDeBase.texto)}</span>
+                </p>
+              </div>
+            )}
             {normativa && <TarjetaNormativaMadrid compacta evaluacion={normativa} />}
           </section>
 
@@ -613,6 +654,25 @@ export default function CapturaRapida({ proyectoId, proyectos, guardando, existe
                   </button>
                 ))}
               </div>
+            </div>
+            <div data-captura-rapida-selectores="">
+              <p className={etiqueta}>{t("Adecuación de época")}</p>
+              <div aria-label={t("Adecuación de época")} className="mt-1.5 grid grid-cols-3 gap-1.5" role="radiogroup">
+                {OPCIONES_EPOCA_RAPIDA.map((opcion) => (
+                  <button aria-checked={seleccion.epoca === opcion.id} className={`${pildora(seleccion.epoca === opcion.id)} h-11 px-2`} data-captura-epoca={opcion.id} key={opcion.id} onClick={() => setSeleccion((actual) => alternarSeleccion(actual, "epoca", opcion.id))} role="radio" type="button">
+                    {t(opcion.etiqueta)}
+                  </button>
+                ))}
+              </div>
+              <p className={`${etiqueta} mt-3`}>{t("Acceso logístico")}</p>
+              <div aria-label={t("Acceso logístico")} className="mt-1.5 grid grid-cols-3 gap-1.5" role="radiogroup">
+                {OPCIONES_ACCESO.map((opcion) => (
+                  <button aria-checked={seleccion.acceso === opcion.id} className={`${pildora(seleccion.acceso === opcion.id)} h-11 px-2`} data-captura-acceso={opcion.id} key={opcion.id} onClick={() => setSeleccion((actual) => alternarSeleccion(actual, "acceso", opcion.id))} role="radio" type="button">
+                    {t(opcion.etiqueta)}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-1.5 text-[10px] text-[#6B6962]">{t("Toca otra vez para quitar la opción. Se guardan como datos internos de la ficha.")}</p>
             </div>
             </>
             )}

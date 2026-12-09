@@ -123,6 +123,12 @@ export function HojaOrden({ orden }: { orden: OrdenRodaje }) {
                   {s.croquis.lineas.length > 0 && ` — ${s.croquis.lineas.join(" · ")}`}
                 </p>
               )}
+              {s.cover && (
+                <p data-orden-cover="">
+                  <b>Plan B / Cover Set:</b> {s.cover.frase}
+                  {s.cover.lineas.length > 0 && ` — ${s.cover.lineas.join(" · ")}`}
+                </p>
+              )}
               {s.logistica.map((linea) => (
                 <p key={linea}>{linea}</p>
               ))}

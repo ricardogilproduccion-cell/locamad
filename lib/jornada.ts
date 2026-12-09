@@ -10,6 +10,7 @@ import { evaluarTramite } from "./tramite-permiso";
 import type { ResumenCroquisCompacto } from "./croquis-logistico";
 import type { ResumenSecuenciasCompacto } from "./secuencias-localizacion";
 import { leerOrdenOpcional, type OrdenJornada } from "./orden-jornada";
+import type { ContextoCover } from "./cover-sets";
 
 export const DURACION_POR_DEFECTO_MIN = 45;
 export const HORA_INICIO_POR_DEFECTO = "09:00";
@@ -292,6 +293,8 @@ export interface LocalizacionJornada {
     secuencias?: ResumenSecuenciasCompacto;
     /** Logística de rodaje de la ficha, como respaldo de lo escrito en la parada (pase operativo). INTERNO. */
     logistica?: { cargaDescarga: string; parkingBase: string };
+    /** Plan B / Cover Set de la localización, con distancia y permiso (ver lib/cover-sets.ts). INTERNO. */
+    cover?: ContextoCover;
   };
 }
 
@@ -548,6 +551,13 @@ export function textoJornada(proyecto: string, jornada: Jornada, paradas: readon
       if (secuencias) {
         lineas.push(`   Secuencias: ${secuencias.frase}`);
         for (const linea of secuencias.lineas) lineas.push(`     · ${linea}`);
+      }
+      const cover = p.loc?.operativa?.cover;
+      if (cover?.planB) {
+        lineas.push(`   ${cover.planB.frase}`);
+        for (const aviso of cover.planB.avisos) lineas.push(`     · ${aviso}`);
+      } else if (cover && cover.esPlanBDe.length > 0) {
+        lineas.push(`   Cover Set de: ${cover.esPlanBDe.map((d) => d.nombre).join(", ")}`);
       }
       const croquis = p.loc?.operativa?.croquis;
       if (croquis) {
