@@ -88,9 +88,10 @@ const DIBUJOS: Record<TipologiaPortada, React.ReactNode> = {
 };
 
 /** Fondo de plano (retícula + cotas) y silueta arquitectónica de la tipología; sustituye a la foto cuando no la hay. */
-export default function PortadaArquitectonica({ categoria, nombre, grande = false }: { categoria: string; nombre?: string; grande?: boolean }) {
+export default function PortadaArquitectonica({ categoria, nombre, grande = false, latitud, longitud }: { categoria: string; nombre?: string; grande?: boolean; latitud?: number | null; longitud?: number | null }) {
   const { t } = useIdioma();
   const tipologia = tipologiaPortada(categoria, nombre);
+  const coordenadas = Number.isFinite(latitud) && Number.isFinite(longitud) ? `${Math.abs(latitud as number).toFixed(4)}° ${(latitud as number) >= 0 ? "N" : "S"} · ${Math.abs(longitud as number).toFixed(4)}° ${(longitud as number) >= 0 ? "E" : "O"}` : null;
   return (
     <span aria-hidden="true" className="portada-arq absolute inset-0 overflow-hidden bg-[#183327]" data-tipologia={tipologia}>
       <span
@@ -103,8 +104,25 @@ export default function PortadaArquitectonica({ categoria, nombre, grande = fals
         }}
       />
       <span className="absolute inset-0 bg-[radial-gradient(ellipse_at_70%_30%,rgba(217,185,140,0.10),transparent_60%)]" />
+      {/* Retícula de cámara: tercios, cruz central, marcas de encuadre y escala de coordenadas A–H / 1–6 */}
+      <svg aria-hidden="true" className="plano-camara" fill="none" preserveAspectRatio="none" stroke="currentColor" strokeWidth="1" viewBox="0 0 240 135" vectorEffect="non-scaling-stroke">
+        <path d="M80 0V135M160 0V135M0 45H240M0 90H240" strokeDasharray="2 5" vectorEffect="non-scaling-stroke" opacity="0.55" />
+        <path d="M120 62V73M114.5 67.5H125.5" vectorEffect="non-scaling-stroke" />
+        <path d="M8 20V8H20M220 8H232V20M232 115V127H220M20 127H8V115" strokeWidth="1.4" vectorEffect="non-scaling-stroke" />
+      </svg>
+      <span className="plano-barrido" />
+      {["A", "B", "C", "D", "E", "F", "G", "H"].map((letra, i) => (
+        <span className="plano-etiqueta" key={letra} style={{ left: `${6 + i * 11.8}%`, top: "2.5%" }}>
+          {letra}
+        </span>
+      ))}
+      {[1, 2, 3, 4, 5, 6].map((numero, i) => (
+        <span className="plano-etiqueta" key={numero} style={{ right: "1.5%", top: `${14 + i * 14}%` }}>
+          {numero}
+        </span>
+      ))}
       <svg
-        className={`absolute text-[#D9B98C]/70 ${grande ? "bottom-8 right-6 h-[72%]" : "bottom-6 right-3 h-[62%]"} w-auto`}
+        className={`plano-dibujo absolute text-[#D9B98C]/70 ${grande ? "bottom-8 right-6 h-[72%]" : "bottom-6 right-3 h-[62%]"} w-auto`}
         fill="none"
         preserveAspectRatio="xMaxYMax meet"
         stroke="currentColor"
@@ -120,13 +138,14 @@ export default function PortadaArquitectonica({ categoria, nombre, grande = fals
       <span className={`absolute inset-x-0 flex items-center gap-2 text-white/40 ${grande ? "bottom-5 px-6" : "bottom-3 px-3.5"}`}>
         <span className="h-2 w-px bg-current" />
         <span className="h-px flex-1 bg-current opacity-60" />
-        <span className="meta-tecnica text-[8.5px] font-semibold tracking-[0.2em]">{t("Pendiente de foto")}</span>
+        <span className="meta-tecnica plano-rec text-[8.5px] font-semibold tracking-[0.2em]">{t("Pendiente de foto")}</span>
         <span className="h-px w-6 bg-current opacity-60" />
         <span className="h-2 w-px bg-current" />
       </span>
       <span className={`absolute left-0 top-0 ${grande ? "p-5" : "p-3 pt-14"}`}>
         <span className="meta-tecnica block text-[9px] font-semibold tracking-[0.24em] text-[#D9B98C]">{t("LocaMAD · Localización")}</span>
         <span className={`mt-1 line-clamp-2 block font-serif italic leading-tight text-white ${grande ? "text-3xl" : "text-xl"}`}>{categoria || t("Localización")}</span>
+        {coordenadas && <span className="meta-tecnica mt-1 block text-[8px] font-medium tracking-[0.18em] text-white/50">{coordenadas}</span>}
       </span>
     </span>
   );

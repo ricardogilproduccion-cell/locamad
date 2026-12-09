@@ -2,6 +2,7 @@
 
 import {
   type ComponentProps,
+  type CSSProperties,
   useCallback,
   useEffect,
   useMemo,
@@ -54,6 +55,10 @@ import { DossierLujoAjustado } from "./DossierLujo";
 import EnviarAJornada, { type ResultadoEnvio } from "./EnviarAJornada";
 import TarjetaNormativaMadrid, { evaluarLocalizacion } from "./TarjetaNormativaMadrid";
 import PortadaArquitectonica from "./PortadaArquitectonica";
+import { CintaTecnica, VisorEncuadre } from "./CintaTecnica";
+import InspectorCinematico, { type DatosInspector } from "./InspectorCinematico";
+import { ledsDeLocalizacion } from "@/lib/led-estado";
+import { ENCUADRES } from "@/lib/encuadre";
 import { AJUSTES_MESA_INICIALES, BarraControlesMesa, FotoCinematografica, SelectorVista, type AjustesMesa } from "./MesaDeLuz";
 import ComparadorCaraACara, { MAX_COMPARADAS } from "./ComparadorCaraACara";
 import { useSupabaseSync, type RegistroSync } from "./useSupabaseSync";
@@ -92,7 +97,7 @@ import { CLASE_ESTADO_PLAZO, ETIQUETA_ESTADO_PLAZO, calcularPlazo, detectarCondi
 import { calcularFila, resumenCompromiso, type EntradaPresupuesto } from "@/lib/presupuesto-proyecto";
 import PermisoRodaje, { InsigniaTramite } from "./PermisoRodaje";
 import HistorialFicha from "./HistorialFicha";
-import { desgloseCoste, leerCostes } from "@/lib/costes-localizacion";
+import { desgloseCoste, importe, leerCostes } from "@/lib/costes-localizacion";
 import { tiempoTranscurrido } from "@/lib/cache-campo";
 import { useCampo } from "./useCampo";
 import { cambiosConHistorial, entradaDeEstado, entradaDeJornada, entradasDeGaleria, fusionarHistorial, gestionConEntradas, type NuevaEntrada } from "@/lib/historial-ficha";
@@ -230,7 +235,7 @@ import GestorFotos from "./GestorFotos";
 import GaleriaFases from "./GaleriaFases";
 import EpocaAnacronismos from "./EpocaAnacronismos";
 import CoverSetFicha from "./CoverSetFicha";
-import { candidatosPlanB, contextoCover, type EntradaCover } from "@/lib/cover-sets";
+import { candidatosPlanB, contextoCover, leerCoverSet, type EntradaCover } from "@/lib/cover-sets";
 import ParteLocalizaciones from "./ParteLocalizaciones";
 import TableroEstados from "./TableroEstados";
 import VisorFotos from "./VisorFotos";
@@ -239,8 +244,10 @@ import TechScout from "./TechScout";
 import { fotosTrasAnadir, notaConApunte } from "@/lib/captura-campo";
 import { construirSubset } from "@/lib/tech-scout";
 import { etiquetasPublicas, leerEtiquetas, leyendasFotos, migrarEtiquetas, podarEtiquetas, type EtiquetasFoto } from "@/lib/etiquetas-foto";
-import { asignarFase, leerFases, migrarFases, podarFases, type FasesFoto } from "@/lib/fases-foto";
-import { FILTROS_EPOCA, cumpleEpoca, type FiltroEpoca } from "@/lib/epoca-anacronismos";
+import { asignarFase, faseDe, leerFases, migrarFases, podarFases, type FasesFoto } from "@/lib/fases-foto";
+import { FILTROS_EPOCA, cumpleEpoca, resumenRadar, type FiltroEpoca } from "@/lib/epoca-anacronismos";
+import { alternarNotaMesa, leerNotasMesa } from "@/lib/mesa-contacto";
+import MesaDeLuzContacto from "./MesaDeLuzContacto";
 import { filaDeParte } from "@/lib/parte-localizaciones";
 import MapaLocalizacionesCliente from "./MapaLocalizacionesCliente";
 import CalculadoraLogistica, { categoriaFiscalPorDistrito } from "./CalculadoraLogistica";
@@ -817,6 +824,21 @@ function ExploradorInterno({
   const [idSobrevolado, setIdSobrevolado] = useState<string | null>(null);
   // Mesa de Luz: encuadre, simulador de luz y cinta de contacto (compartidos con el comparador).
   const [ajustesMesa, setAjustesMesa] = useState<AjustesMesa>(AJUSTES_MESA_INICIALES);
+  // Inspector cinemático (vista rápida): la ficha completa sigue siendo `localizacionActivaId`.
+  const [inspectorId, setInspectorId] = useState<string | null>(null);
+  const mainRef = useRef<HTMLElement>(null);
+  // Mesa de Luz: tarjetas (por defecto) u hoja de contactos 35 mm.
+  const [mesaContacto, setMesaContacto] = useState(false);
+  // Transición suave entre vistas (clase temporal sobre <main>, sin remontar el mapa).
+  useEffect(() => {
+    const el = mainRef.current;
+    if (!el) return;
+    el.classList.remove("cine-vista-transicion");
+    void el.offsetWidth;
+    el.classList.add("cine-vista-transicion");
+    const id = window.setTimeout(() => el.classList.remove("cine-vista-transicion"), 520);
+    return () => window.clearTimeout(id);
+  }, [vista]);
   const enLinea = useEnLinea();
   const atajoBuscador = useSyncExternalStore(sinSuscripcion, etiquetaAtajoCliente, etiquetaAtajoServidor);
   const buscadorCabeceraRef = useRef<HTMLInputElement | null>(null);
@@ -1840,6 +1862,7 @@ function ExploradorInterno({
   const omitirScrollListaRef = useRef(false);
 
   const seleccionarLocalizacion = useCallback((id: string) => {
+    setInspectorId(null);
     omitirScrollListaRef.current = true;
     localizacionEnfocadaRef.current = id;
     setLocalizacionActivaId(id);
@@ -2157,6 +2180,76 @@ function ExploradorInterno({
       })),
     [localizacionesCatalogo, gestionLocal, ocultarInterno, estadosLocales, entradasCover],
   );
+  // LED de la tarjeta: estado y Cover Set solo para el equipo interno; zona restringida es pública.
+  const ledsTarjeta = (localizacion: Localizacion) => {
+    const cover = ocultarInterno ? null : contextoCover(localizacion.id, entradasCover);
+    return ledsDeLocalizacion({
+      estado: estadosLocales[localizacion.id] ?? localizacion.estado,
+      esZbedepCentro: localizacion.esZbedepCentro,
+      esZbe: localizacion.esZbe,
+      cover: ocultarInterno ? null : { apta: leerCoverSet(gestionLocal[localizacion.id]?.coverSet).apta, planB: Boolean(cover?.planB || cover?.planBPerdido), esPlanBDe: (cover?.esPlanBDe.length ?? 0) > 0 },
+      interno: !ocultarInterno,
+    });
+  };
+
+  const abrirInspector = (id: string) => {
+    omitirScrollListaRef.current = true;
+    localizacionEnfocadaRef.current = id;
+    setLocalizacionEnfocadaId(id);
+    setLocalizacionResaltadaId(id);
+    setSolicitudFocoMapa((solicitud) => solicitud + 1);
+    setInspectorId(id);
+  };
+
+  const datosInspector = useMemo<DatosInspector | null>(() => {
+    const localizacion = inspectorId ? localizacionesCatalogo.find((l) => l.id === inspectorId) : undefined;
+    if (!localizacion) return null;
+    const gestion = gestionLocal[localizacion.id];
+    const fotos = localizacion.fotos.filter((foto) => !esPlaceholder(foto));
+    const fases = leerFases(gestion?.fasesFoto);
+    const epoca = OPCIONES_EPOCA.find((opcion) => opcion.id === gestion?.epoca);
+    const cover = ocultarInterno ? undefined : contextoCover(localizacion.id, entradasCover);
+    const costes = ocultarInterno ? null : leerCostes(gestion?.costes);
+    const secuencias = ocultarInterno ? undefined : resumenSecuenciasOpcional(gestion?.secuencias);
+    const radar = ocultarInterno ? "" : resumenRadar(gestion?.anacronismos).frase;
+    const sinUbicar = estaSinUbicar(gestion);
+    const logistica = [
+      localizacion.potenciaElectricaKw !== null ? { etiqueta: "Potencia", valor: `${localizacion.potenciaElectricaKw} kW` } : null,
+      localizacion.galiboCamionesM !== null ? { etiqueta: "Gálibo", valor: `${localizacion.galiboCamionesM} m` } : null,
+      { etiqueta: "Base de producción", valor: localizacion.espacioBaseProd ? "Sí" : "No" },
+      { etiqueta: "Toma de agua", valor: localizacion.tomaAgua ? "Sí" : "No" },
+      localizacion.orientacionLuz ? { etiqueta: "Orientación", valor: localizacion.orientacionLuz } : null,
+      gestion?.cargaDescarga ? { etiqueta: "Carga y descarga", valor: gestion.cargaDescarga } : null,
+      gestion?.parkingBase ? { etiqueta: "Parking de base", valor: gestion.parkingBase } : null,
+    ].filter((fila): fila is { etiqueta: string; valor: string } => fila !== null);
+    return {
+      id: localizacion.id,
+      nombre: localizacion.nombre,
+      tipo: localizacion.tipoEspacio,
+      zona: localizacion.distritoBarrio || localizacion.municipio,
+      direccion: localizacion.direccion,
+      estilo: localizacion.estilo ?? "",
+      latitud: sinUbicar ? null : localizacion.latitud,
+      longitud: sinUbicar ? null : localizacion.longitud,
+      fotos: fotos.map((url) => ({ url, fase: faseDe(fases, url) })),
+      leds: ledsTarjeta(localizacion),
+      esZbedepCentro: localizacion.esZbedepCentro,
+      esZbe: localizacion.esZbe,
+      epoca: epoca ? { etiqueta: epoca.corta, tono: epoca.tono } : null,
+      logistica,
+      interno: ocultarInterno
+        ? null
+        : {
+            coste: costes ? { tasas: importe(costes.tasas), extra: importe(costes.extra), fianza: importe(costes.fianza) } : null,
+            secuencias: secuencias?.frase ?? "",
+            cover: cover?.planB?.frase ?? (cover && cover.esPlanBDe.length > 0 ? `Plan B de: ${cover.esPlanBDe.map((v) => v.nombre).join(", ")}` : leerCoverSet(gestion?.coverSet).apta ? "Apta como Cover Set" : ""),
+            radar,
+            notas: leerNotasMesa(gestion?.notasMesa),
+          },
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inspectorId, localizacionesCatalogo, gestionLocal, ocultarInterno, entradasCover, estadosLocales]);
+
   const idsProyectoJornada = useMemo(
     () =>
       localizacionesCatalogo
@@ -3435,11 +3528,14 @@ function ExploradorInterno({
         type="file"
       />
 
-      <header className={`relative ${menuBackup || radarAbierto || gestionProyectos || resumenAbierto ? "z-[1100]" : "z-30"} flex h-16 shrink-0 items-center gap-1.5 border-b border-[#D6D3D1]/70 bg-[#FBF9F6] px-3 sm:gap-3 sm:px-4 xl:gap-5 xl:px-6`}>
+      <header className={`cine-cabecera relative ${menuBackup || radarAbierto || gestionProyectos || resumenAbierto ? "z-[1100]" : "z-30"} flex h-16 shrink-0 items-center gap-1.5 border-b border-[#D6D3D1]/70 bg-[#FBF9F6] px-3 sm:gap-3 sm:px-4 xl:gap-5 xl:px-6`}>
         {/* Izquierda: marca */}
-        <div className="flex shrink-0 items-baseline gap-2.5">
-          <p className="font-serif text-lg font-normal uppercase leading-none tracking-tight text-[#111111] sm:text-[22px]">LocaMAD</p>
-          <p className="hidden font-mono text-[10px] uppercase tracking-wider text-stone-500 min-[1850px]:block">— {t("Estudio de localizaciones")}</p>
+        <div className="flex shrink-0 items-center gap-3">
+          <p className="cine-marca uppercase">
+            <i aria-hidden="true" className="cine-marca-led" />
+            <b>LocaMAD</b>
+          </p>
+          <p className="cine-marca-sub cine-mono uppercase tracking-[0.2em]">{t("Estudio de localizaciones")}</p>
         </div>
 
         {/* Centro: buscador principal + proyecto activo */}
@@ -4085,7 +4181,43 @@ function ExploradorInterno({
         </div>
       )}
 
-      <main className={`grid min-h-[calc(100vh-64px-4rem-env(safe-area-inset-bottom,0px))] w-full grid-cols-1 md:h-auto md:min-h-0 md:flex-1 md:grid-rows-[minmax(0,1fr)] ${vista === "dividida" ? "md:grid-cols-[45%_55%]" : "md:grid-cols-1"}`}>
+      {datosInspector && !localizacionActiva && (
+        <InspectorCinematico
+          acciones={[
+            { id: "ficha", etiqueta: t("Ver ficha completa"), icono: <FileText size={14} />, principal: true, onClick: () => seleccionarLocalizacion(datosInspector.id) },
+            {
+              id: "mesa",
+              etiqueta: t("Mesa de Luz"),
+              icono: <Film size={14} />,
+              onClick: () => {
+                const id = datosInspector.id;
+                setInspectorId(null);
+                enfocarLocalizacion(id);
+                fijarVista("galeria");
+                window.setTimeout(() => document.getElementById(`localizacion-${id}`)?.scrollIntoView({ block: "center", behavior: "smooth" }), 200);
+              },
+            },
+            {
+              id: "mapa",
+              etiqueta: t("Centrar en mapa"),
+              icono: <LocateFixed size={14} />,
+              onClick: () => {
+                localizacionEnfocadaRef.current = datosInspector.id;
+                setLocalizacionEnfocadaId(datosInspector.id);
+                setSolicitudFocoMapa((solicitud) => solicitud + 1);
+                setVistaMovil("mapa");
+              },
+            },
+            ...(puedeEnviarAJornada ? [{ id: "jornada", etiqueta: t("Enviar a jornada"), icono: <CalendarPlus size={14} />, onClick: () => abrirEnvioJornada([datosInspector.id]) }] : []),
+          ]}
+          datos={datosInspector}
+          encuadre={ajustesMesa.encuadre}
+          key={datosInspector.id}
+          onCerrar={() => setInspectorId(null)}
+        />
+      )}
+
+      <main ref={mainRef} className={`grid min-h-[calc(100vh-64px-4rem-env(safe-area-inset-bottom,0px))] w-full grid-cols-1 md:h-auto md:min-h-0 md:flex-1 md:grid-rows-[minmax(0,1fr)] ${vista === "dividida" ? "md:grid-cols-[45%_55%]" : "md:grid-cols-1"}`}>
         {/* Sección de Catálogo / Filtros: Visible en desktop o si en móvil se pulsa 'Lista' */}
         <section className={`${vistaMovil === "lista" ? "flex" : "hidden"} ${vista === "mapa" ? "md:hidden" : "md:flex"} min-h-[500px] flex-col ${vista === "dividida" ? "border-r border-[#D6D3D1]/70" : ""} bg-[#F4F1EA] md:h-full md:min-h-0 md:overflow-y-auto md:overscroll-contain`}>
           <div className={`${vista === "comparador" || vista === "jornada" ? "" : vista === "tablero" ? "md:sticky md:max-h-[70vh] md:overflow-y-auto" : "sticky max-h-[70vh] overflow-y-auto"} top-0 z-10 shrink-0 border-b border-[#D6D3D1]/70 bg-[#F4F1EA] px-4 pb-3 pt-4 sm:px-6`}>
@@ -4528,6 +4660,20 @@ function ExploradorInterno({
                   // Controles de cámara y luz: en pantallas medias forman una segunda fila ordenada (no un salto accidental); con espacio, siguen en la misma línea.
                   <div className="flex flex-wrap items-center gap-2 max-xl:w-full max-xl:border-t max-xl:border-[#E7E5E0] max-xl:pt-2 xl:contents">
                     <BarraControlesMesa ajustes={ajustesMesa} onChange={setAjustesMesa} />
+                    {vista === "galeria" && (
+                      <button aria-pressed={mesaContacto} className="cine-chip cine-mono uppercase tracking-[0.1em]" onClick={() => setMesaContacto((actual) => !actual)} title={t("Hoja de contactos 35 mm")} type="button">
+                        <Film size={12} /> {t("Contactos 35 mm")}
+                      </button>
+                    )}
+                  </div>
+                )}
+                {vista !== "galeria" && vista !== "comparador" && vista !== "tablero" && vista !== "jornada" && (
+                  <div aria-label={t("Formato del visor")} className="cine-aspecto cine-mono" role="group">
+                    {ENCUADRES.map((opcion) => (
+                      <button aria-pressed={ajustesMesa.encuadre === opcion.id} key={opcion.id} onClick={() => setAjustesMesa((actual) => ({ ...actual, encuadre: opcion.id }))} title={`${t("Formato del visor")}: ${opcion.etiqueta}`} type="button">
+                        {opcion.corta}
+                      </button>
+                    ))}
                   </div>
                 )}
                 <span aria-live="polite" className={`meta-tecnica h-8 shrink-0 items-center gap-1.5 text-[10px] font-medium tracking-[0.08em] text-[#6B6962] ${buscando ? "flex" : "hidden xl:flex"}`}>
@@ -4641,7 +4787,7 @@ function ExploradorInterno({
                   comparacion?.seleccion === claveSeleccion && localizacionesSeleccionadas.length > 0 ? () => setComparacion(null) : null
                 }
                 puedeGestionar={puedeGestionarReal}
-                relleno={(localizacion) => <PortadaSinFoto categoria={localizacion.tipoEspacio} nombre={localizacion.nombre} />}
+                relleno={(localizacion) => <PortadaSinFoto categoria={localizacion.tipoEspacio} latitud={localizacion.latitud} longitud={localizacion.longitud} nombre={localizacion.nombre} />}
               />
             </div>
           ) : (
@@ -4780,6 +4926,29 @@ function ExploradorInterno({
                     </button>
                   </div>
                 </div>
+              ) : vista === "galeria" && mesaContacto ? (
+                <MesaDeLuzContacto
+                  candidatos={localizacionesSeleccionadas}
+                  encuadre={ajustesMesa.encuadre}
+                  fichas={filtradas.map((localizacion) => ({
+                    id: localizacion.id,
+                    nombre: localizacion.nombre,
+                    tipo: localizacion.tipoEspacio,
+                    fotos: localizacion.fotos.filter((foto) => !esPlaceholder(foto)),
+                    notas: ocultarInterno ? [] : leerNotasMesa(gestionLocal[localizacion.id]?.notasMesa),
+                    latitud: localizacion.latitud,
+                    longitud: localizacion.longitud,
+                  }))}
+                  onAbrir={abrirInspector}
+                  onAmpliar={(id, indice) => setVisor({ id, indice })}
+                  onCandidatos={setLocalizacionesSeleccionadas}
+                  onEncuadre={(encuadre) => setAjustesMesa((actual) => ({ ...actual, encuadre }))}
+                  onNota={
+                    puedeGestionar && !ocultarInterno
+                      ? (id, nota) => actualizarGestion(id, { notasMesa: alternarNotaMesa(leerNotasMesa(gestionLocal[id]?.notasMesa), nota) })
+                      : undefined
+                  }
+                />
               ) : (
                 <div className={`grid grid-cols-1 sm:grid-cols-2 ${vista === "galeria" ? "gap-5 lg:grid-cols-3 2xl:grid-cols-4" : "gap-x-8 gap-y-10 md:grid-cols-1 2xl:grid-cols-2"}`}>
                   {filtradas.map((localizacion, index) => {
@@ -4819,7 +4988,7 @@ function ExploradorInterno({
                       <article
                         aria-current={activa ? "true" : undefined}
                         aria-label={`Abrir ficha técnica de ${localizacion.nombre}`}
-                        className={`group tarjeta-cine flex w-full scroll-mt-48 cursor-pointer flex-col pb-2 text-left transition-all duration-300 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#14362B] ${
+                        className={`group tarjeta-cine cine-entrada flex w-full scroll-mt-48 cursor-pointer flex-col pb-2 text-left transition-all duration-300 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#14362B] ${
                           activa
                             ? "tarjeta-activa"
                             : localizacionResaltadaId === localizacion.id
@@ -4830,7 +4999,8 @@ function ExploradorInterno({
                         }`}
                         id={`localizacion-${localizacion.id}`}
                         key={localizacion.id}
-                        onClick={() => seleccionarLocalizacion(localizacion.id)}
+                        onClick={() => abrirInspector(localizacion.id)}
+                        style={{ "--i": index } as CSSProperties}
                         onMouseEnter={() => setIdSobrevolado(localizacion.id)}
                         onMouseLeave={() => setIdSobrevolado(null)}
                         onFocus={() => setIdSobrevolado(localizacion.id)}
@@ -4842,12 +5012,13 @@ function ExploradorInterno({
                           {vista === "galeria" ? (
                             <FotoCinematografica
                               ajustes={ajustesMesa}
+                              cinta={<CintaTecnica categoria={localizacion.tipoEspacio} encuadre={ajustesMesa.encuadre} escena={String(index + 1).padStart(2, "0")} leds={ledsTarjeta(localizacion)} />}
                               onAmpliar={vistaCliente ? (indice) => setVisor({ id: localizacion.id, indice }) : undefined}
                               fotos={localizacion.fotos.filter((foto) => !esPlaceholder(foto))}
                               latitud={localizacion.latitud}
                               longitud={localizacion.longitud}
                               nombre={localizacion.nombre}
-                              relleno={<PortadaSinFoto categoria={localizacion.tipoEspacio} nombre={localizacion.nombre} />}
+                              relleno={<PortadaSinFoto categoria={localizacion.tipoEspacio} latitud={localizacion.latitud} longitud={localizacion.longitud} nombre={localizacion.nombre} />}
                             >
                               {botonAnadirFoto}
                             </FotoCinematografica>
@@ -4859,7 +5030,7 @@ function ExploradorInterno({
                             const visibleAlHover =
                               "opacity-0 transition-all duration-200 group-hover:opacity-100 group-focus-within:opacity-100 [@media(hover:none)]:opacity-100";
                             return (
-                              <div className="tarjeta-foto-caja relative aspect-[3/2] overflow-hidden rounded-2xl bg-[#EDECE8]">
+                              <div className="tarjeta-foto-caja cine-visor-caja relative aspect-[3/2] overflow-hidden rounded-2xl bg-[#EDECE8]">
                                 {fotoMostrada ? (
                                   <Image
                                     alt={`Foto de ${localizacion.nombre}`}
@@ -4872,10 +5043,18 @@ function ExploradorInterno({
                                   />
                                 ) : (
                                   <span className="absolute inset-0 transition-transform duration-500 ease-out group-hover:scale-105">
-                                    <PortadaSinFoto categoria={localizacion.tipoEspacio} nombre={localizacion.nombre} />
+                                    <PortadaSinFoto categoria={localizacion.tipoEspacio} latitud={localizacion.latitud} longitud={localizacion.longitud} nombre={localizacion.nombre} />
                                   </span>
                                 )}
                                 <span aria-hidden="true" className="tarjeta-velo pointer-events-none absolute inset-0" />
+                                <span aria-hidden="true" className="cine-reticula" />
+                                <VisorEncuadre encuadre={ajustesMesa.encuadre} etiqueta={false} tercios={ajustesMesa.tercios} />
+                                <CintaTecnica
+                                  categoria={localizacion.tipoEspacio}
+                                  encuadre={ajustesMesa.encuadre}
+                                  escena={String(index + 1).padStart(2, "0")}
+                                  leds={ledsTarjeta(localizacion)}
+                                />
                                 {vistaCliente && fotosCard.length > 0 && (
                                   <button
                                     aria-label={`${t("Ampliar fotografía")} · ${localizacion.nombre}`}
@@ -4890,7 +5069,7 @@ function ExploradorInterno({
                                 {botonAnadirFoto}
 
                                 {fotosCard.length > 1 && (
-                                  <span className={`absolute bottom-2 left-2 flex max-w-[60%] gap-1 [@media(pointer:coarse)]:max-w-[88%] ${visibleAlHover}`}>
+                                  <span className={`absolute bottom-9 left-2 z-[3] flex max-w-[60%] gap-1 [@media(pointer:coarse)]:max-w-[88%] ${visibleAlHover}`}>
                                     {fotosCard.slice(0, 5).map((foto, indice) => (
                                       <button
                                         aria-label={`Ver foto ${indice + 1} de ${localizacion.nombre}`}
@@ -5324,6 +5503,9 @@ function ExploradorInterno({
                 titulo={localizacionActiva.nombre}
                 vacio={
                   <>
+                    <div className="relative mx-auto mb-3 aspect-video w-full max-w-xl overflow-hidden rounded-xl">
+                      <PortadaSinFoto categoria={localizacionActiva.tipoEspacio} grande latitud={localizacionActiva.latitud} longitud={localizacionActiva.longitud} nombre={localizacionActiva.nombre} />
+                    </div>
                     <p>{localizacionActiva.tipoEspacio} · {t("Pendiente de foto")}</p>
                     {puedeGestionar && (
                       <button className="es-boton-principal" onClick={() => abrirSubidaFoto(localizacionActiva.id)} type="button">
@@ -6394,7 +6576,7 @@ function ExploradorInterno({
       {/* Barra de navegación inferior móvil fija (Bottom Navigation Bar) */}
       <nav
         aria-label={t("Navegación móvil")}
-        className={`fixed bottom-0 left-0 right-0 z-50 grid items-end border-t border-[#294236] bg-[#142921] px-2 pb-[env(safe-area-inset-bottom,0px)] text-white shadow-xl md:hidden ${
+        className={`cine-nav-movil fixed bottom-0 left-0 right-0 z-50 grid items-end border-t border-[#294236] bg-[#142921] px-2 pb-[env(safe-area-inset-bottom,0px)] text-white shadow-xl md:hidden ${
           puedeGestionar ? "grid-cols-[1fr_auto_1fr]" : "grid-cols-2"
         }`}
       >
@@ -7057,8 +7239,8 @@ function Detail({
 }
 
 // Portada editorial para localizaciones sin fotografía: plano arquitectónico según el tipo de espacio.
-function PortadaSinFoto({ categoria, nombre, grande = false }: { categoria: string; nombre?: string; grande?: boolean }) {
-  return <PortadaArquitectonica categoria={categoria} grande={grande} nombre={nombre} />;
+function PortadaSinFoto({ categoria, nombre, grande = false, latitud, longitud }: { categoria: string; nombre?: string; grande?: boolean; latitud?: number | null; longitud?: number | null }) {
+  return <PortadaArquitectonica categoria={categoria} grande={grande} latitud={latitud} longitud={longitud} nombre={nombre} />;
 }
 
 /** Editor de nota con borrador local: guarda al perder el foco, al cerrar la ficha o con el botón rápido. */

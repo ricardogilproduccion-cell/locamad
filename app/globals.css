@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f4f1ea;
+  --background: #F5F3EE;
   --foreground: #111111;
 }
 
@@ -17,7 +17,7 @@
 /* Modo "Sala Oscura" (grafito): se activa con data-theme="dark" en <html> (botón de la cabecera).
    Las clases de color de los componentes se adaptan en tema-oscuro.css (generado). */
 :root[data-theme="dark"] {
-  --background: #0D0D0C;
+  --background: #0C0E0D;
   --foreground: #F4F1EA;
   color-scheme: dark;
 }

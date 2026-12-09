@@ -90,6 +90,8 @@ export interface GestionLocalizacion {
   anacronismos?: RadarEpoca;
   /** Cover Set / Plan B de contingencia (ver lib/cover-sets.ts). INTERNO: no está en la lista blanca de privacidad. */
   coverSet?: CoverSet;
+  /** Notas técnicas rápidas de la Mesa de Luz (ver lib/mesa-contacto.ts). INTERNO: no está en la lista blanca de privacidad. */
+  notasMesa?: string[];
   /** Notas por departamento (ver lib/tech-scout.ts). INTERNAS: nunca salen del equipo de gestión. */
   notasDepartamento?: Partial<Record<"direccion" | "fotografia" | "arte" | "produccion", string>>;
   /** Checklist de viabilidad técnica (ver lib/tech-scout.ts). INTERNO. */

@@ -8,6 +8,7 @@ import "./presentacion.css";
 import "./jornada.css";
 import "./lookbook.css";
 import "./estudio.css";
+import "./cinematic.css";
 import RegistroServiceWorker from "./components/RegistroServiceWorker";
 
 const geistSans = Geist({
