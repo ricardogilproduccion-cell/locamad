@@ -5,10 +5,10 @@ import { clienteServicio } from "@/lib/supabase-servidor";
 import { documentoDePlan, fusionarPlanes, leerPlan, planDesdeFila, planDesdeHojaAntigua, planVacio, DURACION_POR_DEFECTO_MIN, type PlanProyecto } from "@/lib/jornada";
 import { fechaIsoMadrid } from "@/lib/solar";
 import { planDeConsulta } from "@/lib/privacidad";
+import { MAX_BYTES_SINCRONIZACION } from "@/lib/lotes-sync";
 import { esDelEspacio, escribeEnEspacio, espacioDeSesion, MENSAJE_SIN_ACCESO, puedeLeerProyecto } from "@/lib/espacio";
 import { ambitoDeSesionServidor } from "@/lib/espacio-servidor";
 
-const MAX_BYTES = 400_000;
 const MAX_PROYECTOS = 25;
 const TABLA_JORNADAS = "hojas_jornada";
 const ID_VALIDO = /^[A-Za-z0-9_-]{1,100}$/;
@@ -50,7 +50,7 @@ export async function POST(request: Request) {
   if (!supabase) return Response.json({ ok: false, motivo: "sin-supabase" }, { status: 503 });
 
   const texto = await request.text();
-  if (texto.length > MAX_BYTES) return Response.json({ error: "La petición es demasiado grande." }, { status: 413 });
+  if (texto.length > MAX_BYTES_SINCRONIZACION) return Response.json({ error: "La petición es demasiado grande." }, { status: 413 });
   let cuerpo: { items?: unknown };
   try {
     cuerpo = JSON.parse(texto) as { items?: unknown };

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { primerLote } from "@/lib/lotes-sync";
 
 export interface ElementoSync {
   clave: string;
@@ -62,8 +63,9 @@ export function useSyncRemota({ activo, items, endpoint, claveFirmas, alFallarEs
   const enviar = useCallback(
     async (lista: readonly ElementoSync[]): Promise<number> => {
       let enviados = 0;
-      for (let i = 0; i < lista.length; i += LOTE) {
-        const lote = lista.slice(i, i + LOTE);
+      for (let i = 0; i < lista.length; ) {
+        const lote = primerLote(lista.slice(i), (elemento) => elemento.payload, LOTE);
+        i += lote.length;
         try {
           const respuesta = await fetch(endpoint, {
             method: "POST",

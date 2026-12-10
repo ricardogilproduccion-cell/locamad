@@ -1,6 +1,7 @@
 import type { Localizacion } from "@/app/components/ExploradorLocalizaciones";
 import { CHECKLIST_SCOUTING, nivelVerificacion, type GestionLocalizacion } from "./gestion-localizacion";
 import { PREFIJO_FOTOS_SUPABASE } from "./supabase";
+import { MAX_EXTRA_CARACTERES } from "./lotes-sync";
 import { leerValoraciones } from "./valoracion-cliente";
 
 /** Fila de la tabla `locations` de Supabase (ver supabase/schema.sql). */
@@ -243,8 +244,6 @@ const numero = (valor: unknown, min: number, max: number): number | null | undef
   if (valor === null || valor === undefined) return null;
   return typeof valor === "number" && Number.isFinite(valor) && valor >= min && valor <= max ? valor : undefined;
 };
-
-const MAX_EXTRA_CARACTERES = 20000;
 
 /** Valida una fila procedente del cliente antes de escribirla con la clave de servicio. */
 export function validarFila(bruto: unknown): FilaLocation | null {

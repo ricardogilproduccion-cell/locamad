@@ -4,6 +4,7 @@ import { puedeGestionarLocalizaciones } from "@/lib/roles";
 import { clienteServicio } from "@/lib/supabase-servidor";
 import { TABLA_LOCALIZACIONES } from "@/lib/supabase";
 import { validarFila, type FilaLocation } from "@/lib/supabase-mapeo";
+import { MAX_BYTES_SINCRONIZACION, MAX_FILAS_LOTE } from "@/lib/lotes-sync";
 import { conservarEconomia } from "@/lib/economia";
 import { esFilaPortadora } from "@/lib/valoracion-cliente";
 import { conservarValoracion } from "@/lib/valoracion-registro";
@@ -11,9 +12,6 @@ import { filaDeConsulta } from "@/lib/privacidad";
 import { leerEliminadas, registrarEliminadasServidor } from "@/lib/eliminadas-servidor";
 import { ESPACIO_PRINCIPAL, esDelEspacio, escribeEnEspacio, espacioDeSesion, puedeLeerLocalizacion, marcaDeEspacio } from "@/lib/espacio";
 import { ambitoDeSesionServidor } from "@/lib/espacio-servidor";
-
-const MAX_FILAS = 25;
-const MAX_BYTES = 1_000_000;
 
 /** Lee el catálogo de Supabase para usuarios con sesión (la clave anónima no tiene permiso de lectura). */
 export async function GET() {
@@ -68,7 +66,7 @@ export async function POST(request: Request) {
   }
 
   const texto = await request.text();
-  if (texto.length > MAX_BYTES) return Response.json({ error: "La petición es demasiado grande." }, { status: 413 });
+  if (texto.length > MAX_BYTES_SINCRONIZACION) return Response.json({ error: "La petición es demasiado grande." }, { status: 413 });
 
   let cuerpo: unknown;
   try {
@@ -77,13 +75,25 @@ export async function POST(request: Request) {
     return Response.json({ error: "No se pudo leer la petición." }, { status: 400 });
   }
   const bruto = (cuerpo as { filas?: unknown })?.filas;
-  if (!Array.isArray(bruto) || bruto.length === 0 || bruto.length > MAX_FILAS) {
-    return Response.json({ error: `Envía entre 1 y ${MAX_FILAS} filas.` }, { status: 400 });
+  if (!Array.isArray(bruto) || bruto.length === 0 || bruto.length > MAX_FILAS_LOTE) {
+    return Response.json({ error: `Envía entre 1 y ${MAX_FILAS_LOTE} filas.` }, { status: 400 });
   }
-  const todas = bruto.map(validarFila).filter((fila): fila is FilaLocation => fila !== null);
-  if (todas.length !== bruto.length) {
-    return Response.json({ error: "Alguna localización no es válida." }, { status: 400 });
+  // Una fila que no pasa la validación no bloquea a las demás: se guardan las buenas y se responde 422 con sus ids.
+  const todas: FilaLocation[] = [];
+  const invalidas: string[] = [];
+  for (const una of bruto) {
+    const fila = validarFila(una);
+    if (fila) todas.push(fila);
+    else {
+      const id = (una as { id?: unknown } | null)?.id;
+      invalidas.push(typeof id === "string" ? id.slice(0, 100) : "");
+    }
   }
+  const responder = (guardadas: number, eliminadas: string[], ajenas: string[]) =>
+    invalidas.length > 0
+      ? Response.json({ error: "Alguna localización no es válida.", invalidas, guardadas, eliminadas, ajenas }, { status: 422 })
+      : Response.json({ ok: true, guardadas, eliminadas, ajenas });
+  if (todas.length === 0) return responder(0, [], []);
   // Solo se escribe en el propio espacio (y sin colgar la ficha de un proyecto ajeno): lo demás se rechaza y se avisa.
   const espacio = espacioDeSesion(sesion.user);
   const ajenas = todas.filter((fila) => !escribeEnEspacio(espacio, fila.id) || (fila.project_id !== null && !escribeEnEspacio(espacio, fila.project_id))).map((fila) => fila.id);
@@ -95,7 +105,7 @@ export async function POST(request: Request) {
   const eliminadas = new Set(await leerEliminadas());
   const filas = validas.filter((fila) => !eliminadas.has(fila.id));
   const descartadas = validas.filter((fila) => eliminadas.has(fila.id)).map((fila) => fila.id);
-  if (filas.length === 0) return Response.json({ ok: true, guardadas: 0, eliminadas: descartadas, ajenas });
+  if (filas.length === 0) return responder(0, descartadas, ajenas);
 
   // Sin leer lo guardado no se escribe: podrían perderse tarifas o valoraciones del cliente.
   const { data: guardadas, error: errorLectura } = await supabase.from(TABLA_LOCALIZACIONES).select("id,extra").in("id", filas.map((fila) => fila.id));
@@ -111,13 +121,13 @@ export async function POST(request: Request) {
   const { error } = await supabase.from(TABLA_LOCALIZACIONES).upsert(completas, { onConflict: "id" });
   if (error) {
     console.error("Supabase: no se pudo guardar el catálogo.", error.code, error.message);
-    // 42703 / PGRST204: falta una columna en la tabla (esquema desactualizado). Ver supabase_schema_update.sql.
+    // 42703 / PGRST204: falta una columna en la tabla (esquema desactualizado). Ver supabase/sync_schema.sql.
     if (error.code === "42703" || error.code === "PGRST204") {
       return Response.json({ error: "Faltan columnas en Supabase.", codigo: "esquema" }, { status: 409 });
     }
     return Response.json({ error: "No se pudo guardar en Supabase." }, { status: 502 });
   }
-  return Response.json({ ok: true, guardadas: filas.length, eliminadas: descartadas, ajenas });
+  return responder(filas.length, descartadas, ajenas);
 }
 
 /** Borra localizaciones de Supabase (al eliminar un proyecto cuyas localizaciones eran solo suyas). */

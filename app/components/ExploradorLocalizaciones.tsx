@@ -1455,7 +1455,7 @@ function ExploradorInterno({
       });
       const resultado = (await respuesta.json().catch(() => ({}))) as { ok?: boolean; motivo?: string };
       if (respuesta.ok && resultado.ok) return "Invitaciones guardadas y sincronizadas con Supabase.";
-      if (resultado.motivo === "sin-columna") return "Guardado en este navegador. Falta la columna invited_members en projects: ejecuta supabase_schema_update.sql.";
+      if (resultado.motivo === "sin-columna") return "Guardado en este navegador. Falta la columna invited_members en projects: ejecuta supabase/sync_schema.sql.";
       if (resultado.motivo === "sin-tabla") return "Guardado en este navegador. Falta crear la tabla projects en Supabase (sección 6 de supabase/schema.sql).";
     } catch {
       // Sin conexión: se mantiene la copia local.

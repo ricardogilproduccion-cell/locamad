@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ErrorSubida, getSupabase, subirFotoDataUrl, supabaseConfigurado } from "@/lib/supabase";
 import { esFotoDataUrl, filaDesdeSupabase, firmaFila, type FilaLocation } from "@/lib/supabase-mapeo";
 import { CLAVE_FIRMAS_SUPABASE, CLAVE_PENDIENTES } from "@/lib/limpieza-navegador";
+import { MAX_FILAS_LOTE, primerLote } from "@/lib/lotes-sync";
 
 /**
  * Estado de la sincronización:
@@ -63,6 +64,8 @@ export function useSupabaseSync(opciones: Opciones) {
   const avisadoEsquema = useRef(false);
   const estadoPrevio = useRef<EstadoSync>(estado);
   const cacheFotos = useRef(new Map<string, string>());
+  // Fichas que el servidor no admite (id → huella): no se reenvían hasta que cambien, para no atascar a las demás.
+  const rechazadas = useRef(new Map<string, string>());
   // Huellas de la última lectura del servidor, para detectar cambios y borrados.
   const vistas = useRef<Map<string, string> | null>(null);
   // Filas recién aplicadas desde Supabase: cuando el estado local las refleje, se da por sincronizada su vista local.
@@ -97,6 +100,15 @@ export function useSupabaseSync(opciones: Opciones) {
     (id: string) => {
       const registro = ultimas.current.registros.find((r) => r.id === id);
       return Boolean(registro) && firmasActuales().get(id) !== firmaFila(registro!.fila);
+    },
+    [firmasActuales],
+  );
+
+  /** Pendiente de enviar: con cambios sin confirmar y sin que el servidor haya rechazado ya esa misma versión. */
+  const porEnviar = useCallback(
+    (registro: RegistroSync) => {
+      const firma = firmaFila(registro.fila);
+      return firmasActuales().get(registro.id) !== firma && rechazadas.current.get(registro.id) !== firma;
     },
     [firmasActuales],
   );
@@ -244,7 +256,7 @@ export function useSupabaseSync(opciones: Opciones) {
     const supabase = getSupabase();
     if (!supabase || !opciones.activo || !opciones.puedeEscribir || soloLectura) return;
 
-    const pendientes = opciones.registros.filter((r) => firmasActuales().get(r.id) !== firmaFila(r.fila));
+    const pendientes = opciones.registros.filter(porEnviar);
     if (pendientes.length === 0) return;
 
     const temporizador = window.setTimeout(async () => {
@@ -253,7 +265,7 @@ export function useSupabaseSync(opciones: Opciones) {
       setSubiendo(true);
       try {
         const filas: FilaLocation[] = [];
-        for (const { id, fila } of ultimas.current.registros.filter((r) => firmasActuales().get(r.id) !== firmaFila(r.fila))) {
+        for (const { id, fila } of ultimas.current.registros.filter(porEnviar)) {
           let photos = fila.photos;
           if (photos.some(esFotoDataUrl)) {
             photos = await Promise.all(
@@ -270,10 +282,11 @@ export function useSupabaseSync(opciones: Opciones) {
           filas.push({ ...fila, photos });
         }
 
+        const lote = primerLote(filas, (fila) => fila, MAX_FILAS_LOTE);
         const respuesta = await fetch("/api/supabase/localizaciones", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ filas: filas.slice(0, 25) }),
+          body: JSON.stringify({ filas: lote }),
         });
         if (respuesta.status === 401 || respuesta.status === 403 || respuesta.status === 503) {
           setEstado("solo-lectura");
@@ -283,23 +296,32 @@ export function useSupabaseSync(opciones: Opciones) {
           // Faltan columnas en Supabase: no es un fallo de red. Se avisa una vez y los datos siguen a salvo en local.
           if (!avisadoEsquema.current) {
             avisadoEsquema.current = true;
-            ultimas.current.avisar("Faltan columnas en Supabase: ejecuta supabase_schema_update.sql en el SQL Editor. Tus datos siguen guardados en este navegador.", "aviso");
+            ultimas.current.avisar("Faltan columnas en Supabase: ejecuta supabase/sync_schema.sql en el SQL Editor. Tus datos siguen guardados en este navegador.", "aviso");
           }
           setEstado("sin-conexion");
           return;
         }
-        if (!respuesta.ok) throw new Error(`HTTP ${respuesta.status}`);
-        const resultado = (await respuesta.json().catch(() => ({}))) as { eliminadas?: unknown };
+        const resultado = (await respuesta.json().catch(() => ({}))) as { eliminadas?: unknown; invalidas?: unknown };
+        // 422: el resto del lote sí se ha guardado.
+        const invalidas = respuesta.status === 422 && Array.isArray(resultado.invalidas) ? new Set(resultado.invalidas) : null;
+        if (!respuesta.ok && !invalidas) throw new Error(`HTTP ${respuesta.status}`);
         avisarEliminadas(resultado.eliminadas);
 
-        for (const fila of filas.slice(0, 25)) firmasActuales().set(fila.id, firmaFila(fila));
+        let algunaNueva = false;
+        for (const fila of lote) {
+          if (invalidas?.has(fila.id)) {
+            rechazadas.current.set(fila.id, firmaFila(fila));
+            algunaNueva = true;
+          } else firmasActuales().set(fila.id, firmaFila(fila));
+        }
+        if (algunaNueva) {
+          ultimas.current.avisar("Una localización no se ha podido sincronizar porque supera los límites de la nube. Sigue guardada en este navegador.", "error");
+        }
         guardarFirmas();
         setEstado("conectado");
-        // Otra vuelta si quedan pendientes: más de 25, o cambios hechos mientras este envío estaba en curso (su
-        // temporizador se descartó al encontrarlo ocupado y, sin esto, no se enviarían hasta el siguiente cambio).
-        if (filas.length > 25 || ultimas.current.registros.some((r) => firmasActuales().get(r.id) !== firmaFila(r.fila))) {
-          setIntento((n) => n + 1);
-        }
+        // Otra vuelta si quedan pendientes: los que no cabían en el lote, o cambios hechos mientras este envío estaba en
+        // curso (su temporizador se descartó al encontrarlo ocupado y, sin esto, esperarían al siguiente cambio).
+        if (ultimas.current.registros.some(porEnviar)) setIntento((n) => n + 1);
       } catch (error) {
         setEstado(error instanceof ErrorSubida && [401, 403, 503].includes(error.status) ? "solo-lectura" : "sin-conexion");
       } finally {
@@ -309,7 +331,7 @@ export function useSupabaseSync(opciones: Opciones) {
     }, RETARDO_ENVIO_MS);
 
     return () => window.clearTimeout(temporizador);
-  }, [opciones.activo, opciones.puedeEscribir, opciones.registros, soloLectura, intento, firmasActuales, guardarFirmas, avisarEliminadas]);
+  }, [opciones.activo, opciones.puedeEscribir, opciones.registros, soloLectura, intento, firmasActuales, guardarFirmas, avisarEliminadas, porEnviar]);
 
   // ---------- Reintentos al volver la red o cada 30 s mientras no haya conexión ----------
   useEffect(() => {
