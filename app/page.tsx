@@ -155,6 +155,7 @@ async function CatalogoLocalizaciones({ searchParams }: { searchParams: Parametr
         nombre: session.user.name || session.user.email || "Usuario",
         rol: session.user.rol,
         espacio: ambito.espacio,
+        sesionCaduca: session.caduca ?? null,
       } : null}
     />
   );

@@ -9,7 +9,7 @@ import { diagnosticoEntorno } from "@/lib/entorno-rodaje";
 import { ORIENTACIONES } from "@/lib/luz-solar";
 import { DIAS_PLAZO, ETIQUETA_MOTIVO, calcularPlazo, fechaMadridIso, motivoPlazo } from "@/lib/plazos-tramitacion";
 import type { Localizacion } from "./ExploradorLocalizaciones";
-import { esPlaceholder } from "./ModalFormularioLocalizacion";
+import { esPlaceholder } from "./imagenesLocalizacion";
 import { resolverSunTrack } from "./SunTrack";
 import { useIdioma } from "./IdiomaContexto";
 

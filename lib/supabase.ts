@@ -1,4 +1,4 @@
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 /**
  * Cliente de Supabase para el navegador (clave anónima: solo se usa para subir fotos con URL firmada).
@@ -41,9 +41,11 @@ export class ErrorSubida extends Error {
 
 let cliente: SupabaseClient | null = null;
 
-export function getSupabase(): SupabaseClient | null {
+/** El SDK se descarga la primera vez que hace falta (subir una foto): no pesa en el arranque. */
+export async function getSupabase(): Promise<SupabaseClient | null> {
   if (!supabaseConfigurado || !URL_SUPABASE || !CLAVE_ANONIMA) return null;
   if (!cliente) {
+    const { createClient } = await import("@supabase/supabase-js");
     cliente = createClient(URL_SUPABASE, CLAVE_ANONIMA, {
       // La autenticación es de NextAuth: Supabase solo se usa como base de datos y almacenamiento.
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
@@ -55,7 +57,7 @@ export function getSupabase(): SupabaseClient | null {
 
 /** Sube una imagen (data URL) a Supabase Storage con una URL firmada del servidor y devuelve su URL pública. */
 export async function subirFotoDataUrl(dataUrl: string): Promise<string> {
-  const supabase = getSupabase();
+  const supabase = await getSupabase();
   if (!supabase) throw new Error("Supabase no está configurado.");
 
   const blob = await (await fetch(dataUrl)).blob();

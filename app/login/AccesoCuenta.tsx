@@ -3,6 +3,7 @@
 import { useId, useState, type FormEvent } from "react";
 import { signIn } from "next-auth/react";
 import { CircleCheck, LoaderCircle, LogIn, MailCheck, UserPlus } from "lucide-react";
+import { mensajeDeBloqueo } from "@/lib/limite-acceso";
 import { MAX_NOMBRE, MIN_CONTRASENA, destinoSeguro, validarRegistro, type DatosRegistro } from "@/lib/espacio";
 
 type Modo = "acceso" | "registro";
@@ -67,7 +68,8 @@ function FormularioAcceso({ destino, idBase }: { destino: () => string; idBase: 
     try {
       const resultado = await signIn("credentials", { email, password, redirect: false, callbackUrl: adonde });
       if (!resultado || resultado.error) {
-        setFallo(resultado?.error === "EMAIL_SIN_CONFIRMAR" ? "Todavía no has confirmado tu correo. Abre el enlace que te enviamos y vuelve a intentarlo." : "Correo o contraseña incorrectos.");
+        const bloqueo = mensajeDeBloqueo(resultado?.error);
+        setFallo(bloqueo ?? (resultado?.error === "EMAIL_SIN_CONFIRMAR" ? "Todavía no has confirmado tu correo. Abre el enlace que te enviamos y vuelve a intentarlo." : "Correo o contraseña incorrectos."));
         return;
       }
       window.location.assign(adonde);

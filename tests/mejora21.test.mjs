@@ -264,7 +264,7 @@ describe("Panel y Pack son internos", () => {
 
   test("quién importa cada módulo", () => {
     const todos = [...ficherosDe("app"), ...ficherosDe("lib")];
-    const importadores = (nombre) => todos.filter((f) => new RegExp(`from "[^"]*[/]${nombre}"`).test(fuente(f))).sort();
+    const importadores = (nombre) => todos.filter((f) => new RegExp(`(?:from |import\\()"[^"]*[/]${nombre}"`).test(fuente(f))).sort();
     assert.deepEqual(importadores("PanelEjecutivo"), ["app/components/ExploradorLocalizaciones.tsx"]);
     assert.deepEqual(importadores("pack-operativo"), ["app/components/PanelEjecutivo.tsx"]);
     assert.deepEqual(importadores("panel-ejecutivo"), ["app/components/ExploradorLocalizaciones.tsx", "app/components/PanelEjecutivo.tsx", "lib/pack-operativo.ts"]);

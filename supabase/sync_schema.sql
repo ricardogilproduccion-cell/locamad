@@ -10,6 +10,7 @@
 --   tabla  public.projects        proyectos (+ invitaciones)
 --   Ninguna tabla se puede leer con la clave anónima: todo pasa por el servidor.
 --   tabla  public.hojas_jornada   hojas de jornada (franjas, orden de paradas y notas)
+--   tabla  public.intentos_acceso freno de inicios de sesión fallidos
 --   bucket locamad-photos         fotos de las localizaciones
 --
 -- Cuentas propias (registro con confirmación de correo): NO requieren cambios en este esquema ni en RLS.
@@ -55,6 +56,7 @@ create table if not exists public.locations (
 );
 
 -- Si la tabla venía de una versión anterior, se añaden las columnas que falten.
+alter table public.locations add column if not exists title               text;
 alter table public.locations add column if not exists category            text;
 alter table public.locations add column if not exists district            text;
 alter table public.locations add column if not exists address             text;
@@ -229,5 +231,17 @@ drop policy if exists "locamad_photos_lectura_publica" on storage.objects;
 -- públicas de las fotos y la fecha): no se guarda nada nuevo en el servidor ni ninguna clave o sesión.
 -- RLS no se toca: las tres tablas siguen con RLS activada y sin políticas para anon/authenticated.
 
--- 5) Refresca la caché de esquema de PostgREST para que la API vea lo nuevo ----------------
+-- 5) Intentos de inicio de sesión fallidos (freno contra fuerza bruta, ver lib/limite-acceso.ts) ------
+-- Las claves son huellas HMAC del correo y de la IP: no se guarda ninguno de los dos en claro.
+-- Sin esta tabla la app sigue frenando los intentos, pero solo en la memoria de cada instancia del servidor.
+create table if not exists public.intentos_acceso (
+  clave           text primary key,
+  fallos          integer     not null default 0,
+  bloqueado_hasta timestamptz,
+  ultimo          timestamptz not null default now()
+);
+alter table public.intentos_acceso enable row level security;
+revoke all on public.intentos_acceso from anon, authenticated;
+
+-- 6) Refresca la caché de esquema de PostgREST para que la API vea lo nuevo ----------------
 notify pgrst, 'reload schema';

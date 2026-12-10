@@ -2,7 +2,6 @@
 
 import Image from "next/image";
 import { ChangeEvent, DragEvent, useEffect, useRef, useState } from "react";
-import { upload } from "@vercel/blob/client";
 import { ImagePlus, LoaderCircle, Star, UploadCloud, X } from "lucide-react";
 import VisorFotos from "./VisorFotos";
 
@@ -68,6 +67,7 @@ export default function SelectorFotos({
       }
 
       if (modo.storage === "blob") {
+        const { upload } = await import("@vercel/blob/client");
         for (const file of archivos) {
           const resultado = await upload(
             `scouting/${crypto.randomUUID()}.${allowedTypes[file.type]}`,

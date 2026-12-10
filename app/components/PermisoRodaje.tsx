@@ -3,6 +3,7 @@
 import { useId } from "react";
 import { ArrowUpRight, CircleAlert, FileCheck2, FileText } from "lucide-react";
 import { useIdioma } from "./IdiomaContexto";
+import { claseNivel } from "./InsigniaTramite";
 import { BotonTramitarPermiso, type ContextoVentanilla } from "./VentanillaPermisos";
 import { BotonFilmCommissions } from "./FilmCommissions";
 import ChecklistDocumentacion from "./ChecklistDocumentacion";
@@ -28,37 +29,9 @@ import {
   conTramite,
   evaluarTramite,
   leerTramite,
-  type NivelAlertaTramite,
 } from "@/lib/tramite-permiso";
 import { CLASE_SEMAFORO_EXPEDIENTE, ETIQUETA_SEMAFORO, PRESETS_PLAZO, evaluarExpediente } from "@/lib/expediente-plazos";
 import { conCoste } from "@/lib/costes-localizacion";
-
-const claseNivel: Record<NivelAlertaTramite, string> = {
-  sin_datos: "bg-[#eceee9] text-[#31382f]",
-  ok: "bg-[#e1f0e5] text-[#2c6b44]",
-  pendiente: "bg-[#fbf0d2] text-[#8a6410]",
-  urgente: "bg-[#f8e6cf] text-[#8a4a10]",
-  vencido: "bg-[#f1e3e0] text-[#9a4338]",
-};
-
-/** Aviso corto de un permiso pendiente o fuera de plazo (nada si está concedido o sin datos). Solo equipo interno. */
-export function InsigniaTramite({ tramite, compacta = false }: { tramite: unknown; compacta?: boolean }) {
-  const { t } = useIdioma();
-  const alerta = evaluarTramite(tramite);
-  if (!alerta.requiereAtencion) return null;
-  const estado = leerTramite(tramite).estado;
-  const corto =
-    estado === "denegado" ? "Permiso denegado" : alerta.nivel === "vencido" ? "Permiso fuera de plazo" : estado === "subsanacion" ? "Subsanación" : alerta.nivel === "urgente" ? "Permiso urgente" : "Permiso pendiente";
-  return (
-    <span
-      className={`inline-flex items-center gap-1 rounded-full px-2 font-mono text-[10px] font-semibold uppercase tracking-wider ${compacta ? "h-5" : "h-6"} ${claseNivel[alerta.nivel]}`}
-      data-tramite-insignia={alerta.nivel}
-      title={t(alerta.texto)}
-    >
-      <CircleAlert aria-hidden="true" size={compacta ? 10 : 12} /> {t(corto)}
-    </span>
-  );
-}
 
 const campo = "mt-1 h-10 w-full border border-[#dfe3db] bg-white px-2.5 text-sm font-normal normal-case tracking-normal text-[#111111] outline-none focus:border-[#718a72] disabled:bg-[#f4f1ea]";
 const rotulo = "block text-[11px] font-semibold text-[#31382f]";

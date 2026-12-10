@@ -4,6 +4,8 @@ import type { NextAuthOptions } from "next-auth";
 import { prisma } from "@/lib/prisma";
 import { ESPACIO_PRINCIPAL, espacioDeSesion } from "@/lib/espacio";
 import { accederConSupabase } from "@/lib/supabase-auth";
+import { errorDeBloqueo, ipDeCabeceras } from "@/lib/limite-acceso";
+import { abrirIntentoDeAcceso } from "@/lib/limite-acceso-servidor";
 
 const secret = process.env.NEXTAUTH_SECRET ?? process.env.AUTH_SECRET;
 
@@ -22,18 +24,26 @@ export const authOptions: NextAuthOptions = {
         email: { label: "Correo electrónico", type: "email" },
         password: { label: "Contraseña", type: "password" },
       },
-      async authorize(credentials) {
-        const email = String(credentials?.email ?? "").trim().toLowerCase();
+      async authorize(credentials, peticion) {
+        const email = String(credentials?.email ?? "").trim().toLowerCase().slice(0, 254);
         const password = String(credentials?.password ?? "");
         if (!email || !password) return null;
 
-        const user = await prisma.usuario.findUnique({ where: { email } });
+        // Freno a la fuerza bruta: durante un bloqueo no se llega a comprobar la contraseña, exista o no la cuenta.
+        const intento = await abrirIntentoDeAcceso(email, ipDeCabeceras(peticion?.headers));
+        if (intento.espera > 0) throw new Error(errorDeBloqueo(intento.espera));
+
+        const user = await prisma.usuario.findUnique({ where: { email } }).catch(async (error: unknown) => {
+          await intento.anular();
+          throw error;
+        });
         if (user) {
           // Cuenta del equipo (creada por administración): contraseña con hash bcrypt, como siempre.
           // Un correo que ya existe aquí NUNCA se valida contra Supabase: nadie puede quedarse con una cuenta del equipo registrándola fuera.
           if (!user.password) return null;
           const validPassword = await compare(password, user.password);
           if (!validPassword) return null;
+          await intento.acierto();
           return {
             id: user.id,
             email: user.email,
@@ -47,9 +57,14 @@ export const authOptions: NextAuthOptions = {
         const acceso = await accederConSupabase(email, password);
         if (!acceso.ok) {
           // El texto llega al formulario: «sin confirmar» solo se dice a quien ya acertó con la contraseña.
-          if (acceso.motivo === "sin-confirmar") throw new Error("EMAIL_SIN_CONFIRMAR");
+          if (acceso.motivo === "sin-confirmar") {
+            await intento.acierto();
+            throw new Error("EMAIL_SIN_CONFIRMAR");
+          }
+          if (acceso.motivo === "no-disponible") await intento.anular();
           return null;
         }
+        await intento.acierto();
         return { id: acceso.cuenta.id, email: acceso.cuenta.email, name: acceso.cuenta.nombre, rol: "LOCALIZACIONES", espacio: acceso.cuenta.espacio };
       },
     }),
@@ -64,6 +79,8 @@ export const authOptions: NextAuthOptions = {
       return token;
     },
     async session({ session, token }) {
+      // Hora real de caducidad de la cookie: el navegador la usa para saber cuándo soltar su copia local.
+      if (typeof token.exp === "number") session.caduca = token.exp * 1000;
       if (session.user) {
         session.user.id = token.sub ?? "";
         session.user.rol = token.rol ?? "INVITADO";

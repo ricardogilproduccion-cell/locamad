@@ -4,7 +4,7 @@ import { useState, type DragEvent } from "react";
 import { GripVertical, ImageOff, Trash2 } from "lucide-react";
 import ImagenSegura from "./ImagenSegura";
 import { InsigniaPermiso } from "./PropiedadPermisos";
-import { esPlaceholder } from "./ModalFormularioLocalizacion";
+import { esPlaceholder } from "./imagenesLocalizacion";
 import type { Localizacion } from "./ExploradorLocalizaciones";
 import { diagnosticoEntorno } from "@/lib/entorno-rodaje";
 import type { GestionLocalizacion } from "@/lib/gestion-localizacion";

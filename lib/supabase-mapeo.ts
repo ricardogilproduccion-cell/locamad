@@ -4,7 +4,7 @@ import { PREFIJO_FOTOS_SUPABASE } from "./supabase";
 import { MAX_EXTRA_CARACTERES } from "./lotes-sync";
 import { leerValoraciones } from "./valoracion-cliente";
 
-/** Fila de la tabla `locations` de Supabase (ver supabase/schema.sql). */
+/** Fila de la tabla `locations` de Supabase (ver supabase/sync_schema.sql). */
 export interface FilaLocation {
   id: string;
   title: string;

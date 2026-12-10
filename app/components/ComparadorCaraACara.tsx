@@ -3,7 +3,7 @@
 import { Fragment, type CSSProperties, type ReactNode } from "react";
 import { Check, ExternalLink, ListChecks, Plus, Trophy, X } from "lucide-react";
 import type { Localizacion } from "./ExploradorLocalizaciones";
-import { esPlaceholder } from "./ModalFormularioLocalizacion";
+import { esPlaceholder } from "./imagenesLocalizacion";
 import { FotoCinematografica, horaDoradaTarde, type AjustesMesa } from "./MesaDeLuz";
 import { AvisosEntorno } from "./EntornoRodaje";
 import { InsigniaPermiso } from "./PropiedadPermisos";
@@ -16,8 +16,8 @@ import { PERMISO_TIPOS } from "@/lib/propiedad-permisos";
 import { formatoEuros } from "@/lib/gestion-localizacion";
 import type { DesgloseCoste } from "@/lib/costes-localizacion";
 import { evaluarTramite } from "@/lib/tramite-permiso";
+import { MAX_COMPARADAS } from "@/lib/comparador";
 
-export const MAX_COMPARADAS = 3;
 
 /** Datos calculados por el explorador para una columna. */
 export interface DatosColumna {

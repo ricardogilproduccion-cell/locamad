@@ -13,6 +13,8 @@ export const CLAVE_FIRMAS_JORNADAS = "locamad-supabase-firmas-rutas-v1";
 export const CLAVE_FIRMAS_SUPABASE = "locamad-supabase-firmas-v1";
 /** Ids de las localizaciones con cambios que Supabase aún no ha confirmado. */
 export const CLAVE_PENDIENTES = "locamad-pendientes-v1";
+/** Ids de los proyectos cuyo presupuesto objetivo aún no ha confirmado el servidor. */
+export const CLAVE_PRESUPUESTOS_PENDIENTES = "locamad-presupuestos-pendientes-v1";
 /** Clave del Asistente IA (BYOK): solo vive en este navegador y se borra al cerrar sesión o abrir la vista de cliente. */
 export const CLAVE_ASISTENTE_IA = "locamad-asistente-ia-v1";
 /** Se toca al cerrar sesión para que las demás pestañas abiertas suelten los datos. */
@@ -65,6 +67,29 @@ export function purgarAlmacen(datos: Registro, pendientes: readonly string[] | n
   return salida;
 }
 
+/**
+ * Tras purgar: devuelve los presupuestos que no llegaron al servidor y las invitaciones que no constan como enviadas.
+ * Se usa cuando caduca la sesión: quien la tenía es dueño de ese trabajo y no debe perderlo.
+ */
+export function conservarSinSubir(original: Registro, limpio: Registro, presupuestosPendientes: readonly string[], firmasProyectos: Registro): Registro {
+  const presupuestos = { ...objeto(limpio.presupuestos) };
+  for (const id of presupuestosPendientes) {
+    const valor = objeto(original.presupuestos)[id];
+    if (valor !== undefined) presupuestos[id] = valor;
+  }
+  const invitaciones = { ...objeto(limpio.invitaciones) };
+  for (const [id, miembros] of Object.entries(objeto(original.invitaciones))) {
+    let enviados: unknown;
+    try {
+      enviados = objeto(JSON.parse(String(firmasProyectos[id] ?? "null"))).miembros;
+    } catch {
+      enviados = undefined;
+    }
+    if (JSON.stringify(enviados) !== JSON.stringify(miembros)) invitaciones[id] = miembros;
+  }
+  return { ...limpio, presupuestos, invitaciones };
+}
+
 export const leerJson = (clave: string): unknown => {
   try {
     return JSON.parse(window.localStorage.getItem(clave) ?? "null") as unknown;
@@ -96,7 +121,7 @@ function limpiarSesionDelNavegador() {
  * Limpieza automática. Con `soloSelecciones` (alguien con sesión de gestión abre la vista de cliente) las fichas se
  * quedan: puede necesitarlas sin conexión.
  */
-export function limpiarResiduos({ soloSelecciones = false }: { soloSelecciones?: boolean } = {}) {
+export function limpiarResiduos({ soloSelecciones = false, caducada = false }: { soloSelecciones?: boolean; caducada?: boolean } = {}) {
   try {
     limpiarSesionDelNavegador();
     window.localStorage.removeItem(CLAVE_PRESUPUESTO_ANTIGUA);
@@ -104,7 +129,11 @@ export function limpiarResiduos({ soloSelecciones = false }: { soloSelecciones?:
     const guardado = leerJson(CLAVE_ALMACEN);
     if (guardado === null) return;
     const datos = objeto(guardado);
-    const limpio = soloSelecciones ? { ...datos, seleccion: [] } : purgarAlmacen(datos, leerPendientes(), objeto(leerJson(CLAVE_FIRMAS_JORNADAS)));
+    let limpio = soloSelecciones ? { ...datos, seleccion: [] } : purgarAlmacen(datos, leerPendientes(), objeto(leerJson(CLAVE_FIRMAS_JORNADAS)));
+    if (caducada && !soloSelecciones) {
+      const pendientes = leerJson(CLAVE_PRESUPUESTOS_PENDIENTES);
+      limpio = conservarSinSubir(datos, limpio, Array.isArray(pendientes) ? pendientes.map(String) : [], objeto(leerJson(CLAVE_FIRMAS_PROYECTOS)));
+    }
     window.localStorage.setItem(CLAVE_ALMACEN, JSON.stringify(limpio));
   } catch {
     // Sin almacenamiento (modo privado, bloqueado): no hay nada que limpiar.
@@ -124,7 +153,7 @@ export function aislarNavegadorPorEspacio(espacio: string): boolean {
     const previo = window.localStorage.getItem(CLAVE_ESPACIO) ?? ESPACIO_PRINCIPAL;
     window.localStorage.setItem(CLAVE_ESPACIO, espacio);
     if (previo === espacio) return false;
-    for (const clave of [CLAVE_ALMACEN, CLAVE_PRESUPUESTO_ANTIGUA, CLAVE_FIRMAS_SUPABASE, CLAVE_FIRMAS_PROYECTOS, CLAVE_FIRMAS_JORNADAS, CLAVE_PENDIENTES, CLAVE_ASISTENTE_IA, ...CLAVES_PRODUCTORA, ...CLAVES_VALORACION]) {
+    for (const clave of [CLAVE_ALMACEN, CLAVE_PRESUPUESTO_ANTIGUA, CLAVE_FIRMAS_SUPABASE, CLAVE_FIRMAS_PROYECTOS, CLAVE_FIRMAS_JORNADAS, CLAVE_PENDIENTES, CLAVE_PRESUPUESTOS_PENDIENTES, CLAVE_ASISTENTE_IA, ...CLAVES_PRODUCTORA, ...CLAVES_VALORACION]) {
       window.localStorage.removeItem(clave);
     }
     limpiarSesionDelNavegador();
@@ -137,7 +166,7 @@ export function aislarNavegadorPorEspacio(espacio: string): boolean {
 /** Cierre de sesión: no queda nada del trabajo en este navegador (idioma, tema y vista elegida se mantienen). */
 export function borrarTodoElTrabajo() {
   try {
-    for (const clave of [CLAVE_ALMACEN, CLAVE_PRESUPUESTO_ANTIGUA, CLAVE_FIRMAS_SUPABASE, CLAVE_FIRMAS_PROYECTOS, CLAVE_FIRMAS_JORNADAS, CLAVE_PENDIENTES, CLAVE_ASISTENTE_IA, ...CLAVES_PRODUCTORA, ...CLAVES_VALORACION]) {
+    for (const clave of [CLAVE_ALMACEN, CLAVE_PRESUPUESTO_ANTIGUA, CLAVE_FIRMAS_SUPABASE, CLAVE_FIRMAS_PROYECTOS, CLAVE_FIRMAS_JORNADAS, CLAVE_PENDIENTES, CLAVE_PRESUPUESTOS_PENDIENTES, CLAVE_ASISTENTE_IA, ...CLAVES_PRODUCTORA, ...CLAVES_VALORACION]) {
       window.localStorage.removeItem(clave);
     }
     limpiarSesionDelNavegador();

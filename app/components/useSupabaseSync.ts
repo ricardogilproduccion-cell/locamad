@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ErrorSubida, getSupabase, subirFotoDataUrl, supabaseConfigurado } from "@/lib/supabase";
+import { ErrorSubida, subirFotoDataUrl, supabaseConfigurado } from "@/lib/supabase";
 import { esFotoDataUrl, filaDesdeSupabase, firmaFila, type FilaLocation } from "@/lib/supabase-mapeo";
 import { CLAVE_FIRMAS_SUPABASE, CLAVE_PENDIENTES } from "@/lib/limpieza-navegador";
 import { MAX_FILAS_LOTE, primerLote } from "@/lib/lotes-sync";
+import { avisarSesionRechazada } from "./sesionLocal";
 
 /**
  * Estado de la sincronización:
@@ -182,6 +183,7 @@ export function useSupabaseSync(opciones: Opciones) {
         const respuesta = await fetch("/api/supabase/localizaciones", { cache: "no-store" });
         const cuerpo = (await respuesta.json().catch(() => ({}))) as { filas?: unknown[]; eliminadas?: unknown; error?: string };
         if (!vigente) return;
+        if (respuesta.status === 401) avisarSesionRechazada();
         if (!respuesta.ok || !Array.isArray(cuerpo.filas)) {
           fallo(cuerpo.error ?? `HTTP ${respuesta.status}`);
           return;
@@ -253,8 +255,7 @@ export function useSupabaseSync(opciones: Opciones) {
 
   // ---------- Envío de cambios locales (con subida de fotos a Storage) ----------
   useEffect(() => {
-    const supabase = getSupabase();
-    if (!supabase || !opciones.activo || !opciones.puedeEscribir || soloLectura) return;
+    if (!supabaseConfigurado || !opciones.activo || !opciones.puedeEscribir || soloLectura) return;
 
     const pendientes = opciones.registros.filter(porEnviar);
     if (pendientes.length === 0) return;
@@ -288,6 +289,7 @@ export function useSupabaseSync(opciones: Opciones) {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ filas: lote }),
         });
+        if (respuesta.status === 401) avisarSesionRechazada();
         if (respuesta.status === 401 || respuesta.status === 403 || respuesta.status === 503) {
           setEstado("solo-lectura");
           return;

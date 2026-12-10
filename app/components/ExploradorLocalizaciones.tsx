@@ -48,11 +48,12 @@ import { useTemaOscuro } from "./TemaContexto";
 import { useVistaPantalla } from "./useVistaPantalla";
 import { useEnLinea } from "./useEnLinea";
 import { limpiarPaginasOffline } from "./RegistroServiceWorker";
+import { borrarCachesSensibles } from "./sesionLocal";
+import { useCaducidadSesion } from "./useCaducidadSesion";
+import SesionCaducada from "./SesionCaducada";
 import { ESPACIO_PRINCIPAL, escribeEnEspacio, idEnEspacio } from "@/lib/espacio";
-import CapturaRapida from "./CapturaRapida";
-import DossierEditorial, { type AlcanceDossier, type TemaDossier } from "./DossierEditorial";
-import { DossierLujoAjustado } from "./DossierLujo";
-import EnviarAJornada, { type ResultadoEnvio } from "./EnviarAJornada";
+import type { AlcanceDossier, TemaDossier } from "./DossierEditorial";
+import type { ResultadoEnvio } from "./EnviarAJornada";
 import TarjetaNormativaMadrid, { evaluarLocalizacion } from "./TarjetaNormativaMadrid";
 import PortadaArquitectonica from "./PortadaArquitectonica";
 import { CintaTecnica, VisorEncuadre } from "./CintaTecnica";
@@ -60,7 +61,10 @@ import InspectorCinematico, { type DatosInspector } from "./InspectorCinematico"
 import { ledsDeLocalizacion } from "@/lib/led-estado";
 import { ENCUADRES } from "@/lib/encuadre";
 import { AJUSTES_MESA_INICIALES, BarraControlesMesa, FotoCinematografica, SelectorVista, type AjustesMesa } from "./MesaDeLuz";
-import ComparadorCaraACara, { MAX_COMPARADAS } from "./ComparadorCaraACara";
+import { MAX_COMPARADAS } from "@/lib/comparador";
+import { CargandoModal, CargandoVista, falloCarga, usePrecarga } from "./diferido";
+import FechaPrevistaRodaje from "./FechaPrevistaRodaje";
+import { InsigniaTramite } from "./InsigniaTramite";
 import { useSupabaseSync, type RegistroSync } from "./useSupabaseSync";
 import DialogoCierreSesion from "./DialogoCierreSesion";
 import {
@@ -92,12 +96,9 @@ import { SunTrackImpresion } from "./SunTrack";
 import SetPlotter, { SetPlotterImpresion } from "./SetPlotter";
 import dynamic from "next/dynamic";
 import VentanaMeteo from "./VentanaMeteo";
-import PanelControlProyecto, { FechaPrevistaRodaje } from "./PanelControlProyecto";
-import PanelEjecutivo from "./PanelEjecutivo";
 import type { DatosPanel } from "@/lib/panel-ejecutivo";
 import { CLASE_ESTADO_PLAZO, DIAS_PLAZO, ETIQUETA_ESTADO_PLAZO, calcularPlazo, detectarCondiciones, fechaMadridIso, motivoPlazo } from "@/lib/plazos-tramitacion";
 import { calcularFila, resumenCompromiso, type EntradaPresupuesto } from "@/lib/presupuesto-proyecto";
-import PermisoRodaje, { InsigniaTramite } from "./PermisoRodaje";
 import HistorialFicha from "./HistorialFicha";
 import { desgloseCoste, importe, leerCostes } from "@/lib/costes-localizacion";
 import { tiempoTranscurrido } from "@/lib/cache-campo";
@@ -109,7 +110,6 @@ import SelectorValoracion from "./SelectorValoracion";
 import type { CanalValoracion } from "./useMisValoraciones";
 import { useFirmaCliente } from "./useFirmaCliente";
 import { historialDesdeServidor } from "@/lib/valoracion-registro";
-import { descargarBytes, generarPackProduccion } from "./packProduccion";
 import CostesLocalizacion from "./CostesLocalizacion";
 import { leerPlanta } from "@/lib/set-plotter";
 import { cambiarPunto, leerCroquis, resumenCroquis, resumenCroquisOpcional } from "@/lib/croquis-logistico";
@@ -197,18 +197,16 @@ import { ETIQUETA_SIN_UBICAR, coordenadasOPorDefecto, estaSinUbicar } from "@/li
 import ConfirmarEliminarLocalizacion from "./ConfirmarEliminarLocalizacion";
 import { CLAVE_ELIMINADAS, CLAVE_ELIMINADAS_PENDIENTES, leerLista, limpiarValoraciones, registrarEliminada, resolverPendiente, sinEliminadas } from "@/lib/eliminadas";
 import { anotacionesPublicas, conAnotaciones, leerAnotaciones, migrarAnotaciones, podarAnotaciones, type Anotacion } from "@/lib/anotaciones";
-import PaletaComandos, { type AccionPaleta } from "./PaletaComandos";
-import RadarLuz, { type PuntoRadar } from "./RadarLuz";
-import PlanJornada from "./PlanJornada";
-import Lookbook, { type Diapositiva } from "./Lookbook";
+import type { AccionPaleta } from "./PaletaComandos";
+import type { PuntoRadar } from "./RadarLuz";
+import type { Diapositiva } from "./Lookbook";
 import { construirPresentacion } from "@/lib/presentacion-cliente";
 import { PERMISO_ESTADOS } from "@/lib/propiedad-permisos";
 import BarraPresupuesto from "./BarraPresupuesto";
 import ResumenEconomico from "./ResumenEconomico";
 import { usePresupuestoRemoto } from "./usePresupuestoRemoto";
 import { detectarZbedep } from "@/lib/zbedep";
-import ImportarListado, { type FilaLista } from "./ImportarListado";
-import AsistenteIAConfig from "./AsistenteIAConfig";
+import type { FilaLista } from "./ImportarListado";
 import PopoverBarra from "./PopoverBarra";
 import { useAsistenteIA } from "./useAsistenteIA";
 import { decodificarTexto, descargarArchivo, generarCsv, nombreDeArchivo } from "@/lib/csv";
@@ -216,14 +214,8 @@ import { recortarAlmacen } from "@/lib/respaldo";
 import { tablaDeLocalizaciones } from "@/lib/tabla-localizaciones";
 import { quitarLocalizacionDePlan, documentoDePlan, fusionarPlanes, leerPlan, leerPlanes, mismoPlan, planDesdeHojaAntigua, planVacio, tieneCoordenadas, type LocalizacionJornada, type PlanProyecto } from "@/lib/jornada";
 import { ORIENTACIONES, orientacionEstimada, type Orientacion } from "@/lib/luz-solar";
-import GeneradorDocumentosRodaje, { type PestanaGenerador } from "./GeneradorDocumentosRodaje";
-import {
-  ConfirmarEliminarProyecto,
-  ModalDuplicarProyecto,
-  ModalEditarProyecto,
-  ModalGestionProyectos,
-  type DatosProyectoEditables,
-} from "./GestionProyectos";
+import type { PestanaGenerador } from "./GeneradorDocumentosRodaje";
+import type { DatosProyectoEditables } from "./GestionProyectos";
 import { actualizarProyecto as actualizarProyectoEnServidor } from "../actions/actualizarProyecto";
 import { eliminarProyecto as eliminarProyectoEnServidor } from "../actions/eliminarProyecto";
 import type { DatosLocalizacionDoc } from "@/lib/documentos-rodaje";
@@ -233,11 +225,8 @@ import ImagenSegura from "./ImagenSegura";
 import { MAX_FOTOS_LOCALIZACION, verificarUrlImagen } from "@/lib/fotos-url";
 import { ModalInvitaciones, ResumenInvitacion } from "./InvitacionesProyecto";
 import { enlaceRevision, leerInvitados, type MiembroInvitado } from "@/lib/invitaciones";
-import PlanificadorRuta from "./PlanificadorRuta";
-import ModalFormularioLocalizacion, {
-  comprimirImagen,
-  esPlaceholder,
-  type ResultadoFormularioLocalizacion, placeholderCategoria } from "./ModalFormularioLocalizacion";
+import type { ResultadoFormularioLocalizacion } from "./ModalFormularioLocalizacion";
+import { comprimirImagen, esPlaceholder, placeholderCategoria } from "./imagenesLocalizacion";
 import { guardarAsignacionProyecto } from "../actions/proyectos";
 import GaleriaFotosLocalizacion from "./GaleriaFotosLocalizacion";
 import GestorFotos from "./GestorFotos";
@@ -245,9 +234,6 @@ import GaleriaFases from "./GaleriaFases";
 import EpocaAnacronismos from "./EpocaAnacronismos";
 import CoverSetFicha from "./CoverSetFicha";
 import { candidatosPlanB, contextoCover, leerCoverSet, type EntradaCover } from "@/lib/cover-sets";
-import ParteLocalizaciones from "./ParteLocalizaciones";
-import TableroEstados from "./TableroEstados";
-import VisorFotos from "./VisorFotos";
 import { migrarPies, podarPies, type PiesFoto } from "@/lib/pies-foto";
 import TechScout from "./TechScout";
 import { fotosTrasAnadir, notaConApunte } from "@/lib/captura-campo";
@@ -259,13 +245,10 @@ import { alternarNotaMesa, leerNotasMesa } from "@/lib/mesa-contacto";
 import { FILTROS_RAPIDOS, avisosActivos, cumpleRapidos, type FiltroRapido } from "@/lib/filtros-rapidos";
 import { PRIORIDADES, leerPrioridad, type Prioridad } from "@/lib/prioridad-candidato";
 import PrioridadFicha, { InsigniaPrioridad } from "./PrioridadFicha";
-import MesaDeLuzContacto from "./MesaDeLuzContacto";
 import { filaDeParte } from "@/lib/parte-localizaciones";
 import MapaLocalizacionesCliente from "./MapaLocalizacionesCliente";
-import CalculadoraLogistica, { categoriaFiscalPorDistrito } from "./CalculadoraLogistica";
-import { ModalVentanilla } from "./VentanillaPermisos";
-import { ModalFilmCommissions } from "./FilmCommissions";
-import DocumentacionOperativa, { type PestanaDocumento } from "./DocumentacionOperativa";
+import { categoriaFiscalPorDistrito } from "@/lib/tasas-madrid";
+import type { PestanaDocumento } from "./DocumentacionOperativa";
 import type { CorteDocumento, DatosDocumento } from "@/lib/documentacion-operativa";
 import { actualizarLogisticaLocalizacion } from "../actions/logisticaLocalizacion";
 import { actualizarEstadoLocalizacion } from "../actions/estadoLocalizacion";
@@ -276,6 +259,46 @@ import {
   type DesgloseVehiculos,
 } from "@/lib/logistica-localizacion";
 
+
+// Carga diferida: modales, paneles, vistas alternativas y exportadores se descargan al abrirlos, no con el catálogo.
+const ModalFormularioLocalizacion = dynamic(() => import("./ModalFormularioLocalizacion").catch(falloCarga), { ssr: false, loading: CargandoModal });
+const CapturaRapida = dynamic(() => import("./CapturaRapida").catch(falloCarga), { ssr: false, loading: CargandoModal });
+const PaletaComandos = dynamic(() => import("./PaletaComandos").catch(falloCarga), { ssr: false, loading: CargandoModal });
+const VisorFotos = dynamic(() => import("./VisorFotos").catch(falloCarga), { ssr: false, loading: CargandoModal });
+const Lookbook = dynamic(() => import("./Lookbook").catch(falloCarga), { ssr: false, loading: CargandoModal });
+const PlanificadorRuta = dynamic(() => import("./PlanificadorRuta").catch(falloCarga), { ssr: false, loading: CargandoModal });
+const EnviarAJornada = dynamic(() => import("./EnviarAJornada").catch(falloCarga), { ssr: false, loading: CargandoModal });
+const RadarLuz = dynamic(() => import("./RadarLuz").catch(falloCarga), { ssr: false, loading: CargandoModal });
+const ImportarListado = dynamic(() => import("./ImportarListado").catch(falloCarga), { ssr: false, loading: CargandoModal });
+const AsistenteIAConfig = dynamic(() => import("./AsistenteIAConfig").catch(falloCarga), { ssr: false, loading: CargandoModal });
+const ParteLocalizaciones = dynamic(() => import("./ParteLocalizaciones").catch(falloCarga), { ssr: false, loading: CargandoModal });
+const GeneradorDocumentosRodaje = dynamic(() => import("./GeneradorDocumentosRodaje").catch(falloCarga), { ssr: false, loading: CargandoModal });
+const DocumentacionOperativa = dynamic(() => import("./DocumentacionOperativa").catch(falloCarga), { ssr: false, loading: CargandoModal });
+const CalculadoraLogistica = dynamic(() => import("./CalculadoraLogistica").catch(falloCarga), { ssr: false, loading: CargandoModal });
+const PanelControlProyecto = dynamic(() => import("./PanelControlProyecto").catch(falloCarga), { ssr: false, loading: CargandoModal });
+const PanelEjecutivo = dynamic(() => import("./PanelEjecutivo").catch(falloCarga), { ssr: false, loading: CargandoModal });
+const ModalVentanilla = dynamic(() => import("./VentanillaPermisos").then((m) => m.ModalVentanilla).catch(falloCarga), { ssr: false, loading: CargandoModal });
+const ModalFilmCommissions = dynamic(() => import("./FilmCommissions").then((m) => m.ModalFilmCommissions).catch(falloCarga), { ssr: false, loading: CargandoModal });
+const ModalGestionProyectos = dynamic(() => import("./GestionProyectos").then((m) => m.ModalGestionProyectos).catch(falloCarga), { ssr: false, loading: CargandoModal });
+const ModalEditarProyecto = dynamic(() => import("./GestionProyectos").then((m) => m.ModalEditarProyecto).catch(falloCarga), { ssr: false, loading: CargandoModal });
+const ModalDuplicarProyecto = dynamic(() => import("./GestionProyectos").then((m) => m.ModalDuplicarProyecto).catch(falloCarga), { ssr: false, loading: CargandoModal });
+const ConfirmarEliminarProyecto = dynamic(() => import("./GestionProyectos").then((m) => m.ConfirmarEliminarProyecto).catch(falloCarga), { ssr: false, loading: CargandoModal });
+const PermisoRodaje = dynamic(() => import("./PermisoRodaje").catch(falloCarga), { ssr: false, loading: CargandoVista });
+const TableroEstados = dynamic(() => import("./TableroEstados").catch(falloCarga), { ssr: false, loading: CargandoVista });
+const PlanJornada = dynamic(() => import("./PlanJornada").catch(falloCarga), { ssr: false, loading: CargandoVista });
+const ComparadorCaraACara = dynamic(() => import("./ComparadorCaraACara").catch(falloCarga), { ssr: false, loading: CargandoVista });
+const MesaDeLuzContacto = dynamic(() => import("./MesaDeLuzContacto").catch(falloCarga), { ssr: false, loading: CargandoVista });
+const DossierEditorial = dynamic(() => import("./DossierEditorial").catch(falloCarga), { ssr: false, loading: CargandoVista });
+const DossierLujoAjustado = dynamic(() => import("./DossierLujo").then((m) => m.DossierLujoAjustado).catch(falloCarga), { ssr: false, loading: CargandoVista });
+
+// Lo más usado en campo se trae en cuanto el navegador queda libre.
+const PRECARGA_FRECUENTE = [
+  () => import("./ModalFormularioLocalizacion"),
+  () => import("./CapturaRapida"),
+  () => import("./PaletaComandos"),
+  () => import("./VisorFotos"),
+  () => import("./PermisoRodaje"),
+];
 
 // Leaflet solo existe en el navegador: el croquis se carga sin render en servidor.
 const CroquisLogistico = dynamic(() => import("./CroquisLogistico"), {
@@ -613,7 +636,7 @@ function ExploradorInterno({
 }: {
   localizaciones: Localizacion[];
   proyectos: ProyectoCatalogo[];
-  usuario: { nombre: string; rol: string; espacio?: string } | null;
+  usuario: { nombre: string; rol: string; espacio?: string; sesionCaduca?: number | null } | null;
 }) {
   const router = useRouter();
   const { t, idioma, setIdioma, locale } = useIdioma();
@@ -636,6 +659,7 @@ function ExploradorInterno({
   const [jornadaFoco, setJornadaFoco] = useState<{ id: string; clave: number } | null>(null);
   const [pestanaFormulario, setPestanaFormulario] = useState<"A" | "B" | "C">("A");
   const [cerrandoSesion, setCerrandoSesion] = useState(false);
+  usePrecarga(PRECARGA_FRECUENTE);
   const [avisoCierre, setAvisoCierre] = useState<string[] | null>(null);
 
   // Estados de vista móvil y utilidades en campo
@@ -1456,7 +1480,7 @@ function ExploradorInterno({
       const resultado = (await respuesta.json().catch(() => ({}))) as { ok?: boolean; motivo?: string };
       if (respuesta.ok && resultado.ok) return "Invitaciones guardadas y sincronizadas con Supabase.";
       if (resultado.motivo === "sin-columna") return "Guardado en este navegador. Falta la columna invited_members en projects: ejecuta supabase/sync_schema.sql.";
-      if (resultado.motivo === "sin-tabla") return "Guardado en este navegador. Falta crear la tabla projects en Supabase (sección 6 de supabase/schema.sql).";
+      if (resultado.motivo === "sin-tabla") return "Guardado en este navegador. Falta crear la tabla projects en Supabase: ejecuta supabase/sync_schema.sql.";
     } catch {
       // Sin conexión: se mantiene la copia local.
     }
@@ -2467,8 +2491,8 @@ function ExploradorInterno({
     // El trabajo de otra persona que haya en el equipo no lo borra quien solo consulta.
     if (puedeGestionarReal) borrarTodoElTrabajo();
     else limpiarResiduos();
-    limpiarPaginasOffline();
-    void signOut({ callbackUrl: "/login" });
+    // Fotos guardadas y marca de caducidad, antes de salir.
+    void Promise.allSettled([limpiarPaginasOffline(), borrarCachesSensibles()]).then(() => signOut({ callbackUrl: "/login" }));
   };
 
   const pedirCierre = () => {
@@ -2703,12 +2727,16 @@ function ExploradorInterno({
 
   const exportarDossierPdf = () => {
     // Una foto o una tesela del mapa de situación que no responde no debe bloquear la exportación.
-    void Promise.race([
-      Promise.all(
-        Array.from(document.querySelectorAll<HTMLImageElement>(".locamad-dossier-print img, .dsr-raiz img")).map((imagen) => imagen.decode().catch(() => undefined)),
-      ),
-      new Promise((resolver) => window.setTimeout(resolver, 8000)),
-    ]).then(() => {
+    // Antes de imprimir, el código del dossier ha de estar cargado y pintado.
+    void Promise.allSettled([import("./DossierEditorial"), import("./DossierLujo")])
+      .then(() => new Promise((resolver) => window.requestAnimationFrame(() => window.requestAnimationFrame(resolver))))
+      .then(() =>
+        Promise.race([
+          Promise.all(Array.from(document.querySelectorAll<HTMLImageElement>(".locamad-dossier-print img, .dsr-raiz img")).map((imagen) => imagen.decode().catch(() => undefined))),
+          new Promise((resolver) => window.setTimeout(resolver, 8000)),
+        ]),
+      )
+      .then(() => {
       const tituloPrevio = document.title;
       const nombre = tituloDossier.trim() || proyectos.find((proyecto) => proyecto.id === proyectoActivoId)?.nombre || dossierVisibles?.[0]?.nombre || "Localizaciones";
       document.title = `Dossier - ${nombre} - ${fechaMadridIso()}`;
@@ -3441,6 +3469,7 @@ function ExploradorInterno({
     setGenerandoPack(true);
     try {
       // El Dossier y las imágenes salen de la lista blanca de cliente; el CSV es la ficha interna de producción.
+      const { descargarBytes, generarPackProduccion } = await import("./packProduccion");
       const resultado = await generarPackProduccion({
         proyecto: proyecto?.nombre ?? "Proyecto",
         cliente: proyecto?.productora ?? "",
@@ -8198,11 +8227,17 @@ function llevarTarjetaALaVista(tarjeta: HTMLElement) {
 }
 
 export default function ExploradorLocalizaciones(props: ComponentProps<typeof ExploradorInterno>) {
+  // Con la sesión caducada la app se desmonta entera: nada vuelve a escribir en el dispositivo mientras se limpia.
+  const caducada = useCaducidadSesion(props.usuario?.sesionCaduca ?? null);
   return (
     <IdiomaProvider>
-      <ToastProvider>
-        <ExploradorInterno {...props} />
-      </ToastProvider>
+      {caducada ? (
+        <SesionCaducada />
+      ) : (
+        <ToastProvider>
+          <ExploradorInterno {...props} />
+        </ToastProvider>
+      )}
     </IdiomaProvider>
   );
 }

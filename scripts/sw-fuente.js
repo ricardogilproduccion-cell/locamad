@@ -17,6 +17,7 @@ import { registerRoute, setCatchHandler } from "workbox-routing";
 import { NetworkFirst, Strategy } from "workbox-strategies";
 import { ExpirationPlugin } from "workbox-expiration";
 import { CacheableResponsePlugin } from "workbox-cacheable-response";
+import { CACHE_SESION, URL_MARCA_CADUCIDAD, sesionVencida } from "../lib/sesion-local";
 
 const TREINTA_DIAS = 30 * 24 * 60 * 60;
 
@@ -76,6 +77,12 @@ registerRoute(
   }),
 );
 
+/** La app anota hasta cuándo vale la sesión: pasada esa hora, las copias de páginas con sesión ya no se sirven. */
+const copiaVencida = async () => {
+  const marca = await (await caches.open(CACHE_SESION)).match(URL_MARCA_CADUCIDAD);
+  return marca ? sesionVencida(await marca.text(), Date.now()) : false;
+};
+
 // Páginas: con red, siempre la versión fresca; sin red (o con red muy lenta), la última guardada.
 // No se guardan redirecciones: el navegador no las acepta como respuesta de una navegación.
 registerRoute(
@@ -85,6 +92,13 @@ registerRoute(
     networkTimeoutSeconds: 4,
     plugins: [
       { cacheWillUpdate: async ({ response }) => (response && response.status === 200 && !response.redirected ? response : null) },
+      {
+        cachedResponseWillBeUsed: async ({ cachedResponse }) => {
+          if (!cachedResponse || !(await copiaVencida())) return cachedResponse;
+          await caches.delete("locamad-paginas");
+          return null;
+        },
+      },
       new ExpirationPlugin({ maxEntries: 10, maxAgeSeconds: TREINTA_DIAS }),
     ],
   }),

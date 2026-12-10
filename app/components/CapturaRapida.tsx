@@ -31,7 +31,8 @@ import {
   proximidadZbedep,
 } from "@/lib/scouting-campo";
 import { ETIQUETA_SIN_UBICAR, TIPOLOGIA_POR_DEFECTO, TITULO_POR_DEFECTO, coordenadasOPorDefecto } from "@/lib/ubicacion";
-import { comprimirImagen, placeholderCategoria, type EstadoInicial, type ResultadoFormularioLocalizacion } from "./ModalFormularioLocalizacion";
+import type { EstadoInicial, ResultadoFormularioLocalizacion } from "./ModalFormularioLocalizacion";
+import { comprimirImagen, placeholderCategoria } from "./imagenesLocalizacion";
 import type { CoordenadasPunto } from "./MapaPuntoLocalizacion";
 import { useIdioma } from "./IdiomaContexto";
 import { SelectorTerritorio } from "./SelectorTerritorio";

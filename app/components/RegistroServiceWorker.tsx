@@ -2,16 +2,28 @@
 
 import { useEffect } from "react";
 import { CACHE_PAGINAS } from "@/lib/cache-campo";
+import { limpiarResiduos } from "@/lib/limpieza-navegador";
+import { sesionPerdida, sesionVencida } from "@/lib/sesion-local";
 import { limpiarCampo } from "./cacheCampo";
+import { borrarCachesSensibles, caducidadAnotada, consultarSesion } from "./sesionLocal";
 
 /** Borra las páginas y las fotos guardadas para uso sin conexión (se llama al cerrar sesión, para no dejar datos en el dispositivo). */
-export function limpiarPaginasOffline() {
+export async function limpiarPaginasOffline() {
   limpiarCampo();
   try {
-    if (typeof caches !== "undefined") void caches.delete(CACHE_PAGINAS);
+    if (typeof caches !== "undefined") await caches.delete(CACHE_PAGINAS);
   } catch {
     // Sin Cache API: no hay nada que borrar.
   }
+}
+
+/**
+ * La sesión ha caducado o ya no autoriza: se borra todo lo que el servidor puede volver a dar (fichas, páginas y fotos).
+ * Lo que solo existe aquí, sin sincronizar, se conserva (ver lib/limpieza-navegador.ts).
+ */
+export async function purgarCopiaSensible() {
+  limpiarResiduos({ caducada: true });
+  await Promise.allSettled([limpiarPaginasOffline(), borrarCachesSensibles()]);
 }
 
 /**
@@ -19,6 +31,14 @@ export function limpiarPaginasOffline() {
  * cuando una versión nueva toma el control se recarga la página, sin interrumpir un diálogo abierto.
  */
 export default function RegistroServiceWorker() {
+  // Al abrir cualquier página con una sesión ya caducada (la app estaba cerrada cuando venció) se suelta la copia local.
+  useEffect(() => {
+    if (!sesionVencida(caducidadAnotada(), Date.now())) return;
+    void consultarSesion().then((estado) => {
+      if (sesionPerdida(estado, true)) void purgarCopiaSensible();
+    });
+  }, []);
+
   useEffect(() => {
     if (process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator)) return;
 

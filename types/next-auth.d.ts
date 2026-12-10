@@ -3,6 +3,8 @@ import type { DefaultSession } from "next-auth";
 
 declare module "next-auth" {
   interface Session {
+    /** Instante (ms) en que caduca la cookie de sesión. */
+    caduca?: number;
     user: {
       id: string;
       rol: RolUsuario;

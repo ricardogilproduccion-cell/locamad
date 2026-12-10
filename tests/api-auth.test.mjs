@@ -25,6 +25,7 @@ const ROL_GESTION = "PRODUCCION";
  * contexto: segundo argumento de los manejadores con parámetros de ruta.
  */
 const RUTAS = [
+  { archivo: "sesion/route.ts", url: "/api/sesion", metodos: { GET: { rol: "sesion" } } },
   { archivo: "geo/resolver/route.ts", url: "/api/geo/resolver", metodos: { POST: { rol: "gestion" } } },
   { archivo: "localizaciones/route.ts", url: "/api/localizaciones", metodos: { GET: { rol: "sesion" }, POST: { rol: "gestion" } } },
   { archivo: "localizaciones/[id]/route.ts", url: "/api/localizaciones/x", metodos: { DELETE: { rol: "gestion", contexto: { params: Promise.resolve({ id: "x" }) } } } },

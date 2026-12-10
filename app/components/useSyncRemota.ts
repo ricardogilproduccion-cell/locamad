@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { primerLote } from "@/lib/lotes-sync";
+import { avisarSesionRechazada } from "./sesionLocal";
 
 export interface ElementoSync {
   clave: string;
@@ -72,6 +73,7 @@ export function useSyncRemota({ activo, items, endpoint, claveFirmas, alFallarEs
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ items: lote.map((elemento) => elemento.payload) }),
           });
+          if (respuesta.status === 401) avisarSesionRechazada();
           const resultado = (await respuesta.json().catch(() => ({}))) as { ok?: boolean; motivo?: string };
           if (respuesta.ok && resultado.ok) {
             for (const elemento of lote) firmasActuales().set(elemento.clave, JSON.stringify(elemento.payload));

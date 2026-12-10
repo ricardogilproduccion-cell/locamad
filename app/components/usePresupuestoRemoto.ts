@@ -1,8 +1,23 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { CLAVE_PRESUPUESTOS_PENDIENTES, leerJson } from "@/lib/limpieza-navegador";
+import { avisarSesionRechazada } from "./sesionLocal";
 
 const RETARDO_MS = 800;
+
+/** Anota qué presupuestos siguen sin confirmar: la limpieza por sesión caducada no los borra. */
+function marcarPendiente(id: string, pendiente: boolean) {
+  const previo = leerJson(CLAVE_PRESUPUESTOS_PENDIENTES);
+  const ids = new Set(Array.isArray(previo) ? previo.map(String) : []);
+  if (pendiente) ids.add(id);
+  else ids.delete(id);
+  try {
+    window.localStorage.setItem(CLAVE_PRESUPUESTOS_PENDIENTES, JSON.stringify([...ids]));
+  } catch {
+    // Sin almacenamiento no queda nada que proteger.
+  }
+}
 
 const direccion = (proyectoId: string) => `/api/proyectos/${encodeURIComponent(proyectoId)}/presupuesto`;
 
@@ -38,13 +53,16 @@ export function usePresupuestoRemoto({
 
   const enviar = useCallback((id: string, maximo: number | null) => {
     window.clearTimeout(pendientes.current.get(id));
+    marcarPendiente(id, true);
     // El panel guarda con cada pulsación: se envía cuando se deja de escribir.
     pendientes.current.set(
       id,
       window.setTimeout(async () => {
         try {
           const respuesta = await fetch(direccion(id), { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ maximo }) });
+          if (respuesta.status === 401) avisarSesionRechazada();
           if (!respuesta.ok) throw new Error(String(respuesta.status));
+          marcarPendiente(id, false);
           setEnProyecto(id);
         } catch {
           setEnProyecto(null);

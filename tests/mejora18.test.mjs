@@ -209,7 +209,7 @@ describe("Privacidad, esquema y RLS", () => {
 
   test("quién importa cada componente nuevo", () => {
     assert.deepEqual(importadoresDe(/from "[^"]*[/]InspectorCinematico"/, ""), ["app/components/ExploradorLocalizaciones.tsx"]);
-    assert.deepEqual(importadoresDe(/from "[^"]*[/]MesaDeLuzContacto"/, ""), ["app/components/ExploradorLocalizaciones.tsx"]);
+    assert.deepEqual(importadoresDe(/(?:from |import\()"[^"]*[/]MesaDeLuzContacto"/, ""), ["app/components/ExploradorLocalizaciones.tsx"]);
     assert.deepEqual(importadoresDe(/from "[^"]*[/]CintaTecnica"/, ""), [
       "app/components/ExploradorLocalizaciones.tsx",
       "app/components/InspectorCinematico.tsx",

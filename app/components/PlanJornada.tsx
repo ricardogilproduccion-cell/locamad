@@ -38,7 +38,7 @@ import { ETIQUETA_NIVEL, resumenNiveles } from "@/lib/preparacion";
 import CoverSetParada, { textoCover } from "./CoverSetParada";
 import { DatosOperativos, IndicadorPreparacion, InsigniaEstado, preparacionDe } from "./OperativaParada";
 import { InsigniaPermiso } from "./PropiedadPermisos";
-import { InsigniaTramite } from "./PermisoRodaje";
+import { InsigniaTramite } from "./InsigniaTramite";
 import { etiquetaOrganismo, evaluarTramite, leerTramite } from "@/lib/tramite-permiso";
 import { BotonTramitarPermiso } from "./VentanillaPermisos";
 import { useToast } from "./ToastContext";

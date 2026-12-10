@@ -417,7 +417,7 @@ describe("parte de localizaciones", () => {
 describe("el parte de localizaciones es solo para el equipo interno", () => {
   test("solo lo importa el Explorador y solo se abre con ocultarInterno apagado y permiso de gestión", () => {
     const todos = [...ficherosDe("app"), ...ficherosDe("lib")];
-    assert.deepEqual(todos.filter((f) => /from "[^"]*[/]ParteLocalizaciones"/.test(fuente(f))), ["app/components/ExploradorLocalizaciones.tsx"]);
+    assert.deepEqual(todos.filter((f) => /(?:from |import\()"[^"]*[/]ParteLocalizaciones"/.test(fuente(f))), ["app/components/ExploradorLocalizaciones.tsx"]);
     assert.deepEqual(todos.filter((f) => /from "[^"]*[/]parte-localizaciones"/.test(fuente(f)) && f !== "lib/parte-localizaciones.ts").sort(), ["app/components/ExploradorLocalizaciones.tsx", "app/components/ParteLocalizaciones.tsx"]);
     const e = fuente("app/components/ExploradorLocalizaciones.tsx");
     assert.match(e, /\{parteAbierto && !ocultarInterno && puedeGestionarReal && \(\s*<ParteLocalizaciones/);
