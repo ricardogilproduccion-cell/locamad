@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { leerEliminadas } from "@/lib/eliminadas-servidor";
 import { cargarPresentacion } from "@/lib/presentacion-servidor";
 import { clienteServicio } from "@/lib/supabase-servidor";
+import { firmaValida } from "@/lib/firma-cliente";
 import { localizacionDeConsulta } from "@/lib/privacidad";
 import { esDelEspacio, filtroLocalizaciones, filtroProyectos, puedeLeerProyecto } from "@/lib/espacio";
 import { ambitoDeSesionServidor } from "@/lib/espacio-servidor";
@@ -50,9 +51,12 @@ async function CatalogoLocalizaciones({ searchParams }: { searchParams: Parametr
     // La sesión no cambia lo que se muestra; solo decide cuánto se limpia de este navegador.
     const revisor = await getServerSession(authOptions);
     const datos = await cargarPresentacion(proyectoPedido, soloIds);
-    // Las valoraciones se guardan en Supabase: sin la clave de servicio no se ofrece el selector.
-    const proyectoValorable = datos && clienteServicio() ? proyectoPedido : null;
-    return <PresentacionCliente datos={datos} proyectoValorable={proyectoValorable} sesionDeGestion={puedeGestionarLocalizaciones(revisor?.user?.rol)} />;
+    // Las valoraciones llegan a producción con la firma del enlace (o con sesión en el proyecto) y si el servidor tiene la
+    // clave de servicio. Si no, se quedan en el navegador de quien revisa.
+    const firma = typeof parametros.firma === "string" ? parametros.firma.slice(0, 64) : "";
+    const autorizado = firmaValida(proyectoPedido, firma) || Boolean(revisor && puedeLeerProyecto(await ambitoDeSesionServidor(revisor), proyectoPedido));
+    const canal = datos ? { proyecto: proyectoPedido, firma, envio: Boolean(clienteServicio()) && autorizado } : null;
+    return <PresentacionCliente canal={canal} datos={datos} sesionDeGestion={puedeGestionarLocalizaciones(revisor?.user?.rol)} />;
   }
   const session = await getServerSession(authOptions);
   if (!session) {

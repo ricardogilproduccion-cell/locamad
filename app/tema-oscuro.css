@@ -6,6 +6,7 @@
   html[data-theme="dark"] .bg-\[\#14362B\] { background-color: #26805D; }
   html[data-theme="dark"] .bg-\[\#14362B\]\/5 { background-color: rgb(38 128 93 / 0.05); }
   html[data-theme="dark"] .bg-\[\#183d32\]\/90 { background-color: rgb(38 128 93 / 0.9); }
+  html[data-theme="dark"] .bg-\[\#2c6b44\] { background-color: #26805D; }
   html[data-theme="dark"] .bg-\[\#315d48\] { background-color: #26805D; }
   html[data-theme="dark"] .bg-\[\#cfd5cb\] { background-color: #3d413a; }
   html[data-theme="dark"] .bg-\[\#CFD5CB\] { background-color: #3d413a; }
@@ -29,6 +30,7 @@
   html[data-theme="dark"] .bg-\[\#e8f0e9\] { background-color: #273229; }
   html[data-theme="dark"] .bg-\[\#E8F2EA\] { background-color: #253328; }
   html[data-theme="dark"] .bg-\[\#EAF1EC\] { background-color: #27302a; }
+  html[data-theme="dark"] .bg-\[\#ece9e0\] { background-color: #37332a; }
   html[data-theme="dark"] .bg-\[\#ececea\] { background-color: #1B1B19; }
   html[data-theme="dark"] .bg-\[\#eceee9\] { background-color: #1B1B19; }
   html[data-theme="dark"] .bg-\[\#EDECE8\] { background-color: #20201E; }
@@ -155,6 +157,7 @@
   html[data-theme="dark"] .text-\[\#4A4842\] { color: #D9D5CB; }
   html[data-theme="dark"] .text-\[\#4A4F48\] { color: #D9D5CB; }
   html[data-theme="dark"] .text-\[\#4B4A45\] { color: #D9D5CB; }
+  html[data-theme="dark"] .text-\[\#4d5249\] { color: #D9D5CB; }
   html[data-theme="dark"] .text-\[\#4f4c46\] { color: #D9D5CB; }
   html[data-theme="dark"] .text-\[\#50594f\] { color: #D9D5CB; }
   html[data-theme="dark"] .text-\[\#596158\] { color: #B0AB9F; }
@@ -214,6 +217,7 @@
   html[data-theme="dark"] .hover\:bg-\[\#244b39\]:hover { background-color: #26805D; }
   html[data-theme="dark"] .hover\:bg-\[\#E7E5E0\]:hover { background-color: #20201E; }
   html[data-theme="dark"] .hover\:bg-\[\#edf3ec\]:hover { background-color: #273025; }
+  html[data-theme="dark"] .hover\:bg-\[\#F0EEE9\]:hover { background-color: #1B1B19; }
   html[data-theme="dark"] .hover\:bg-\[\#f0f2ed\]:hover { background-color: #1B1B19; }
   html[data-theme="dark"] .hover\:bg-\[\#f0f4ef\]:hover { background-color: #1B1B19; }
   html[data-theme="dark"] .hover\:bg-\[\#f0f5ef\]:hover { background-color: #252e24; }

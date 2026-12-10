@@ -1,25 +1,18 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type PointerEvent, type WheelEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent, type WheelEvent } from "react";
 import { createPortal } from "react-dom";
-import { Ban, ChevronLeft, ChevronRight, ClipboardList, Columns2, GalleryThumbnails, Maximize2, MessageSquare, Minimize2, Star, X } from "lucide-react";
+import { Ban, ChevronLeft, ChevronRight, ClipboardList, Columns2, GalleryThumbnails, Maximize2, MessageSquare, Minimize2, Star, ThumbsUp, X } from "lucide-react";
 import ImagenSegura from "./ImagenSegura";
 import VisorFotos from "./VisorFotos";
 import { useIdioma } from "./IdiomaContexto";
 import { etiquetaEpoca, zonaCompleta } from "./FichaPresentacion";
 import ComparadorTomas from "./ComparadorTomas";
+import { EstadoEnvioValoracion } from "./SelectorValoracion";
+import { cambiarValoracion, useMisValoraciones, useVaciarPendientes, type CanalValoracion } from "./useMisValoraciones";
 import { pieDe } from "@/lib/pies-foto";
-import {
-  ETIQUETAS_RAPIDAS,
-  MAX_COMENTARIO,
-  VALORACIONES_VACIAS,
-  alternarDescartada,
-  alternarEtiqueta,
-  fijarComentario,
-  leerValoraciones,
-  resumenDeReunion,
-  type Valoraciones,
-} from "@/lib/valoraciones-lookbook";
+import { ETIQUETAS_RAPIDAS, MAX_NOTA_CLIENTE, type ValorCliente } from "@/lib/valoracion-cliente";
+import { SIN_VALORAR, alternarReaccion, miValoracion, resumenDeReunion } from "@/lib/mis-valoraciones";
 import type { LocalizacionPresentacion } from "@/lib/presentacion-cliente";
 
 /**
@@ -39,23 +32,6 @@ const NIVELES: ReadonlyArray<readonly [Nivel, string]> = [
 const SECUNDARIAS = 3;
 const ESPERA_CONTROLES_MS = 2800;
 const PAUSA_RUEDA_MS = 650;
-
-const leerFavoritas = (clave: string): string[] => {
-  try {
-    const guardado = JSON.parse(window.sessionStorage.getItem(clave) ?? "[]") as unknown;
-    return Array.isArray(guardado) ? guardado.filter((id): id is string => typeof id === "string") : [];
-  } catch {
-    return [];
-  }
-};
-
-const leerValoracionesGuardadas = (clave: string): Valoraciones => {
-  try {
-    return leerValoraciones(JSON.parse(window.sessionStorage.getItem(clave) ?? "null") as unknown);
-  } catch {
-    return VALORACIONES_VACIAS;
-  }
-};
 
 const par = (n: number) => String(n).padStart(2, "0");
 
@@ -122,20 +98,25 @@ function FichaTecnica({ l }: { l: Diapositiva }) {
 export default function Lookbook({
   titulo,
   diapositivas,
-  claveFavoritas,
+  canalDe,
+  firmante = "",
   onCerrar,
 }: {
   titulo: string;
   diapositivas: readonly Diapositiva[];
-  /** Las preseleccionadas duran lo que la sesión del navegador. */
-  claveFavoritas: string;
+  /** Dónde se guarda y a dónde se envía la valoración de cada localización: el mismo esquema que las tarjetas y la ficha. */
+  canalDe: (localizacionId: string) => CanalValoracion;
+  firmante?: string;
   onCerrar: () => void;
 }) {
   const { t } = useIdioma();
-  const almacen = `locamad-favoritas:${claveFavoritas}`;
-  const [favoritas, setFavoritas] = useState<string[]>(() => (typeof window === "undefined" ? [] : leerFavoritas(almacen)));
-  const almacenValoraciones = `locamad-valoraciones:${claveFavoritas}`;
-  const [valoraciones, setValoraciones] = useState<Valoraciones>(() => (typeof window === "undefined" ? VALORACIONES_VACIAS : leerValoracionesGuardadas(almacenValoraciones)));
+  const todas = useMisValoraciones();
+  // Mi valoración de cada diapositiva, resuelta de una vez para todo el render.
+  const mias = useMemo(() => new Map(diapositivas.map((d) => [d.id, miValoracion(todas, canalDe(d.id).proyecto, d.id)])), [todas, diapositivas, canalDe]);
+  const mia = (id: string) => mias.get(id) ?? SIN_VALORAR;
+  const favoritas = useMemo(() => diapositivas.filter((d) => mias.get(d.id)?.valor === "favorita").map((d) => d.id), [diapositivas, mias]);
+  const canales = useMemo(() => [...new Map(diapositivas.map((d) => canalDe(d.id)).map((c) => [c.proyecto, c])).values()], [diapositivas, canalDe]);
+  useVaciarPendientes(canales, firmante);
   const [comparando, setComparando] = useState(false);
   const [comentando, setComentando] = useState(false);
   const [resumenAbierto, setResumenAbierto] = useState(false);
@@ -163,7 +144,10 @@ export default function Lookbook({
   const indice = Math.max(0, lista.findIndex((d) => d.id === actualId));
   const actual = lista[indice];
   const esFavorita = actual ? favoritas.includes(actual.id) : false;
-  const esDescartada = actual ? valoraciones.descartadas.includes(actual.id) : false;
+  const valorActual = actual ? mia(actual.id) : null;
+  const esDescartada = valorActual?.valor === "descartada";
+  const esPosible = valorActual?.valor === "posible";
+  const hayComentario = Boolean(valorActual?.nota || valorActual?.reacciones.length);
   const fotos = actual?.fotos ?? [];
   const fotoActual = Math.min(foto, Math.max(0, fotos.length - 1));
 
@@ -181,58 +165,26 @@ export default function Lookbook({
   );
   const avanzar = useCallback((paso: number) => irA(indice + paso), [irA, indice]);
 
-  const guardarValoraciones = useCallback(
-    (siguientes: Valoraciones) => {
-      setValoraciones(siguientes);
-      try {
-        window.sessionStorage.setItem(almacenValoraciones, JSON.stringify(siguientes));
-      } catch {
-        // Sin almacenamiento: las valoraciones duran lo que la presentación abierta.
-      }
-    },
-    [almacenValoraciones],
-  );
-
-  const alternarFavorita = useCallback(() => {
+  // Favorita, posible y descartada son el mismo valor: marcar una quita las otras, y repetirla la retira.
+  const marcar = useCallback((valor: ValorCliente) => {
     if (!actual) return;
-    // Preseleccionar una localización descartada la rescata.
-    if (!favoritas.includes(actual.id) && valoraciones.descartadas.includes(actual.id)) guardarValoraciones(alternarDescartada(valoraciones, actual.id));
-    const siguientes = favoritas.includes(actual.id) ? favoritas.filter((id) => id !== actual.id) : [...favoritas, actual.id];
+    const siguiente = mias.get(actual.id)?.valor === valor ? "" : valor;
     // Quitar la actual mientras solo se ven favoritas lleva a la vecina.
-    if (soloFavoritas && !siguientes.includes(actual.id)) {
+    if (soloFavoritas && siguiente !== "favorita") {
       const vecina = lista[indice + 1] ?? lista[indice - 1];
       if (vecina) setActualId(vecina.id);
-      if (siguientes.length === 0) setSoloFavoritas(false);
+      if (!favoritas.some((id) => id !== actual.id)) setSoloFavoritas(false);
       setFoto(0);
     }
-    setFavoritas(siguientes);
-    try {
-      window.sessionStorage.setItem(almacen, JSON.stringify(siguientes));
-    } catch {
-      // Sin almacenamiento: las marcas duran lo que la presentación abierta.
-    }
-  }, [actual, favoritas, soloFavoritas, lista, indice, almacen, valoraciones, guardarValoraciones]);
-
-  const descartarActual = useCallback(() => {
-    if (!actual) return;
-    const marcando = !valoraciones.descartadas.includes(actual.id);
-    guardarValoraciones(alternarDescartada(valoraciones, actual.id));
-    // Descartar una favorita le quita la estrella.
-    if (marcando && favoritas.includes(actual.id)) {
-      const siguientes = favoritas.filter((id) => id !== actual.id);
-      setFavoritas(siguientes);
-      if (soloFavoritas && siguientes.length === 0) setSoloFavoritas(false);
-      try {
-        window.sessionStorage.setItem(almacen, JSON.stringify(siguientes));
-      } catch {
-        // Sin almacenamiento: las marcas duran lo que la presentación abierta.
-      }
-    }
-  }, [actual, valoraciones, favoritas, soloFavoritas, almacen, guardarValoraciones]);
+    cambiarValoracion(canalDe(actual.id), actual.id, { valor: siguiente }, firmante);
+  }, [actual, mias, soloFavoritas, lista, indice, favoritas, canalDe, firmante]);
+  const alternarFavorita = useCallback(() => marcar("favorita"), [marcar]);
+  const descartarActual = useCallback(() => marcar("descartada"), [marcar]);
 
   const textoResumen = resumenAbierto
-    ? resumenDeReunion(titulo, diapositivas, favoritas, valoraciones, {
+    ? resumenDeReunion(titulo, diapositivas, mia, {
         favoritas: t("Favoritas"),
+        posibles: t("Posibles"),
         descartadas: t("Descartadas"),
         comentarios: t("Comentarios"),
         sinValoraciones: t("Sin valoraciones todavía."),
@@ -423,6 +375,11 @@ export default function Lookbook({
       {t(esFavorita ? "Favorita de la reunión" : "Preseleccionar")}
     </button>
   );
+  const botonPosible = (
+    <button aria-pressed={esPosible} className="lb-boton lb-posible" onClick={() => marcar("posible")} type="button">
+      <ThumbsUp aria-hidden="true" size={13} /> {t("Posible")}
+    </button>
+  );
   const botonDescartar = (
     <button aria-pressed={esDescartada} className="lb-descartar" onClick={descartarActual} title="D" type="button">
       <Ban aria-hidden="true" size={14} />
@@ -554,35 +511,37 @@ export default function Lookbook({
               {actual.nota && <p className="lb-nota">{actual.nota}</p>}
               <div className="lb-texto-acciones">
                 {botonFavorita}
+                {botonPosible}
                 {botonDescartar}
                 <button aria-expanded={comentando} className="lb-boton" onClick={() => setComentando((abierto) => !abierto)} type="button">
                   <MessageSquare aria-hidden="true" size={13} /> {t("Comentar")}
-                  {(valoraciones.comentarios[actual.id] || valoraciones.etiquetas[actual.id]?.length) && <span aria-hidden="true" className="lb-punto" />}
+                  {hayComentario && <span aria-hidden="true" className="lb-punto" />}
                 </button>
                 {botonComparar}
                 <button aria-expanded={nivel === "tecnica"} className="lb-boton" onClick={() => setNivel(nivel === "tecnica" ? "notas" : "tecnica")} title="T" type="button">
                   {t("Ficha técnica")}
                 </button>
               </div>
+              <EstadoEnvioValoracion canal={canalDe(actual.id)} className="lb-estado" firmante={firmante} localizacionId={actual.id} />
               {comentando && (
                 <div className="lb-comentario">
                   <div aria-label={t("Reacciones rápidas")} className="lb-chips" role="group">
                     {ETIQUETAS_RAPIDAS.map((etiqueta) => (
-                      <button aria-pressed={valoraciones.etiquetas[actual.id]?.includes(etiqueta) ?? false} key={etiqueta} onClick={() => guardarValoraciones(alternarEtiqueta(valoraciones, actual.id, etiqueta))} type="button">
+                      <button aria-pressed={mia(actual.id).reacciones.includes(etiqueta)} key={etiqueta} onClick={() => cambiarValoracion(canalDe(actual.id), actual.id, { reacciones: alternarReaccion(mia(actual.id).reacciones, etiqueta) }, firmante)} type="button">
                         {t(etiqueta)}
                       </button>
                     ))}
                   </div>
                   <textarea
                     aria-label={t("Comentario sobre esta localización")}
-                    maxLength={MAX_COMENTARIO}
-                    onChange={(evento) => guardarValoraciones(fijarComentario(valoraciones, actual.id, evento.target.value))}
+                    maxLength={MAX_NOTA_CLIENTE}
+                    onChange={(evento) => cambiarValoracion(canalDe(actual.id), actual.id, { nota: evento.target.value }, firmante)}
                     placeholder={t("Un comentario visual: qué te gusta, qué cambiarías…")}
                     rows={3}
-                    value={valoraciones.comentarios[actual.id] ?? ""}
+                    value={mia(actual.id).nota}
                   />
                   <p>
-                    {(valoraciones.comentarios[actual.id] ?? "").length}/{MAX_COMENTARIO} · {t("Solo se guarda en esta sesión de tu navegador. No incluyas datos personales ni económicos.")}
+                    {mia(actual.id).nota.length}/{MAX_NOTA_CLIENTE} · {t(canalDe(actual.id).envio ? "Lo verá el equipo de producción. No incluyas datos personales ni económicos." : "Solo se guarda en este navegador. No incluyas datos personales ni económicos.")}
                   </p>
                 </div>
               )}
@@ -610,6 +569,7 @@ export default function Lookbook({
       {sala ? (
         <div className="lb-mando">
           {botonFavorita}
+          {botonPosible}
           {botonDescartar}
           {botonComparar}
           <div aria-label={t("Información en pantalla")} className="lb-segmento" role="group">
@@ -642,7 +602,7 @@ export default function Lookbook({
             <ul aria-label={t("Miniaturas")} className="lb-tira" ref={tiraRef}>
               {lista.map((d, i) => (
                 <li key={d.id}>
-                  <button aria-current={d.id === actual.id} data-descartada={valoraciones.descartadas.includes(d.id)} onClick={() => irA(i)} type="button">
+                  <button aria-current={d.id === actual.id} data-descartada={mia(d.id).valor === "descartada"} onClick={() => irA(i)} type="button">
                     {d.fotos[0] ? <ImagenSegura alt="" draggable={false} loading="lazy" src={d.fotos[0]} /> : <span className="lb-tira-hueco" />}
                     <span>
                       {favoritas.includes(d.id) && <Star aria-label={t("Favorita")} fill="currentColor" size={10} />} {d.nombre}
@@ -660,7 +620,7 @@ export default function Lookbook({
           <div>
             <h3>{t("Resumen de la reunión")}</h3>
             <pre>{textoResumen}</pre>
-            <p>{t("Se queda en tu navegador: nada de esto se envía a nadie.")}</p>
+            <p>{t(canales.some((c) => c.envio) ? "Tus marcas ya se envían a producción; este resumen es para copiarlo y compartirlo." : "Se queda en tu navegador: nada de esto se envía a nadie.")}</p>
             <div>
               <button className="lb-boton" onClick={() => void copiarResumen()} type="button">
                 {copiado ? t("Copiado") : t("Copiar resumen")}

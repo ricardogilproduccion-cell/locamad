@@ -93,6 +93,8 @@ import SetPlotter, { SetPlotterImpresion } from "./SetPlotter";
 import dynamic from "next/dynamic";
 import VentanaMeteo from "./VentanaMeteo";
 import PanelControlProyecto, { FechaPrevistaRodaje } from "./PanelControlProyecto";
+import PanelEjecutivo from "./PanelEjecutivo";
+import type { DatosPanel } from "@/lib/panel-ejecutivo";
 import { CLASE_ESTADO_PLAZO, DIAS_PLAZO, ETIQUETA_ESTADO_PLAZO, calcularPlazo, detectarCondiciones, fechaMadridIso, motivoPlazo } from "@/lib/plazos-tramitacion";
 import { calcularFila, resumenCompromiso, type EntradaPresupuesto } from "@/lib/presupuesto-proyecto";
 import PermisoRodaje, { InsigniaTramite } from "./PermisoRodaje";
@@ -104,6 +106,8 @@ import { cambiosConHistorial, entradaDeEstado, entradaDeJornada, entradasDeGaler
 import { esFilaPortadora, resumenValoraciones } from "@/lib/valoracion-cliente";
 import ValoracionRecibida, { InsigniaValoracion } from "./ValoracionRecibida";
 import SelectorValoracion from "./SelectorValoracion";
+import type { CanalValoracion } from "./useMisValoraciones";
+import { useFirmaCliente } from "./useFirmaCliente";
 import { historialDesdeServidor } from "@/lib/valoracion-registro";
 import { descargarBytes, generarPackProduccion } from "./packProduccion";
 import CostesLocalizacion from "./CostesLocalizacion";
@@ -130,6 +134,7 @@ import {
   ClipboardCopy,
   Calculator,
   CalendarClock,
+  LayoutDashboard,
   CalendarPlus,
   Copy,
   ChevronDown,
@@ -190,7 +195,7 @@ import EstudioSolar, { type ConoSolar } from "./EstudioSolar";
 import EstudioFotografico from "./EstudioFotografico";
 import { ETIQUETA_SIN_UBICAR, coordenadasOPorDefecto, estaSinUbicar } from "@/lib/ubicacion";
 import ConfirmarEliminarLocalizacion from "./ConfirmarEliminarLocalizacion";
-import { CLAVE_ELIMINADAS, CLAVE_ELIMINADAS_PENDIENTES, leerLista, limpiarFavoritas, registrarEliminada, resolverPendiente, sinEliminadas } from "@/lib/eliminadas";
+import { CLAVE_ELIMINADAS, CLAVE_ELIMINADAS_PENDIENTES, leerLista, limpiarValoraciones, registrarEliminada, resolverPendiente, sinEliminadas } from "@/lib/eliminadas";
 import { anotacionesPublicas, conAnotaciones, leerAnotaciones, migrarAnotaciones, podarAnotaciones, type Anotacion } from "@/lib/anotaciones";
 import PaletaComandos, { type AccionPaleta } from "./PaletaComandos";
 import RadarLuz, { type PuntoRadar } from "./RadarLuz";
@@ -824,6 +829,7 @@ function ExploradorInterno({
   const [modalVentanilla, setModalVentanilla] = useState(false);
   const [modalFilmCommissions, setModalFilmCommissions] = useState(false);
   const [modalPanelProyecto, setModalPanelProyecto] = useState(false);
+  const [modalEjecutivo, setModalEjecutivo] = useState(false);
   const [importandoListado, setImportandoListado] = useState(false);
   const [lookbookAbierto, setLookbookAbierto] = useState(false);
   const [resumenAbierto, setResumenAbierto] = useState(false);
@@ -859,6 +865,8 @@ function ExploradorInterno({
   const setNotificacion = useCallback((mensaje: string) => avisar(mensaje), [avisar]);
   const { oscuro, fijarOscuro } = useTemaOscuro();
   const [proyectoActivoId, setProyectoActivoId] = useState("todos");
+  // La firma del enlace de cliente del proyecto activo (solo la recibe quien gestiona).
+  const firmaCliente = useFirmaCliente(proyectoActivoId, puedeGestionarReal && proyectoActivoId !== "todos");
   const [localizacionesSeleccionadas, setLocalizacionesSeleccionadas] = useState<string[]>([]);
   const [almacenCargado, setAlmacenCargado] = useState(false);
   const [dossierLocalizaciones, setDossierLocalizaciones] = useState<Localizacion[] | null>(null);
@@ -1725,7 +1733,7 @@ function ExploradorInterno({
     setDossierDelProyecto((actuales) => actuales.filter((localizacion) => localizacion.id !== id));
     const externo = externoDeRef.current[id];
     if (externo) setIdsAñadidos((actuales) => actuales.filter((añadido) => añadido !== externo));
-    limpiarFavoritas(id);
+    limpiarValoraciones(id);
   };
 
   const eliminarLocalizacionConfirmada = async (id: string) => {
@@ -2165,6 +2173,38 @@ function ExploradorInterno({
           })),
     [localizacionesCatalogo, gestionLocal, ocultarInterno, estadosLocales],
   );
+
+  // Panel Ejecutivo y Pack de Producción (INTERNO): las localizaciones y jornadas del proyecto activo.
+  const datosPanel = (): DatosPanel => ({
+    proyectoId: proyectoActivoId,
+    hoy: fechaMadridIso(),
+    objetivo: presupuestosPrevistos[proyectoActivoId] ?? null,
+    catalogoCover: entradasCover,
+    jornadas: (proyectoActivoId === "todos" ? Object.values(rutas).flatMap((plan) => plan.jornadas) : (rutas[proyectoActivoId] ?? planVacio()).jornadas).map((jornada) => ({
+      titulo: jornada.titulo,
+      fecha: jornada.fecha,
+      localizaciones: jornada.paradas.map((parada) => parada.id),
+    })),
+    sets: localizacionesCatalogo
+      .filter((localizacion) => proyectoActivoId === "todos" || localizacion.asignaciones.some((asignacion) => asignacion.proyectoId === proyectoActivoId))
+      .map((localizacion) => {
+        const gestion = gestionLocal[localizacion.id];
+        const sinUbicar = estaSinUbicar(gestion);
+        return {
+          entrada: entradaPresupuesto(localizacion),
+          estadoScouting: localizacion.asignaciones.find((asignacion) => asignacion.proyectoId === proyectoActivoId)?.estadoScouting ?? "",
+          gestion,
+          direccion: localizacion.direccion,
+          municipio: localizacion.municipio ?? "",
+          latitud: sinUbicar ? null : Number(localizacion.latitud),
+          longitud: sinUbicar ? null : Number(localizacion.longitud),
+          potenciaKw: localizacion.potenciaElectricaKw,
+          tomaAgua: localizacion.tomaAgua,
+          galiboM: localizacion.galiboCamionesM,
+          contactos: localizacion.contactos.map((c) => ({ nombre: c.nombre, rol: c.rolCargo ?? "", telefono: c.telefono ?? "", email: c.email ?? "" })),
+        };
+      }),
+  });
 
   // Hoja de jornada: catálogo en formato reducido y jornada del proyecto activo.
   const catalogoJornada = useMemo<LocalizacionJornada[]>(
@@ -2702,6 +2742,7 @@ function ExploradorInterno({
       const hayModalEncima =
         modalRuta ||
         modalPanelProyecto ||
+        modalEjecutivo ||
         importandoListado ||
         lookbookAbierto ||
         capturaRapida ||
@@ -2741,6 +2782,7 @@ function ExploradorInterno({
     modalNuevaLocalizacion,
     modalNuevoProyecto,
     modalPanelProyecto,
+    modalEjecutivo,
     importandoListado,
     lookbookAbierto,
     modalRuta,
@@ -3090,6 +3132,14 @@ function ExploradorInterno({
       return construirPresentacion([{ ...localizacion, estado }], [localizacionAFila(localizacion, gestionLocal[localizacion.id], estado, undefined)], proyectoActivoId);
     });
 
+  // Dónde va la valoración propia de una localización: al proyecto activo o, sin él, al primero que la tiene asignada.
+  const canalValoracion = (id: string): CanalValoracion => {
+    const asignadas = localizacionesCatalogo.find((localizacion) => localizacion.id === id)?.asignaciones ?? [];
+    const proyecto = (asignadas.find((a) => a.proyectoId === proyectoActivoId) ?? asignadas[0])?.proyectoId;
+    // Un proyecto que solo existe en este navegador no tiene a dónde enviar.
+    return proyecto ? { proyecto, envio: supabaseConfigurado && haySesion && !proyectosLocales.some((p) => p.id === proyecto) } : { proyecto: "local", envio: false };
+  };
+
   const cambiarEstado = async (localizacion: Localizacion, nuevoEstado: string) => {
     const anterior = estadoActual(localizacion);
     setMenuEstadoId(null);
@@ -3174,7 +3224,7 @@ function ExploradorInterno({
     }
     // Un enlace con demasiados identificadores deja de ser manejable.
     const conFiltro = recortado && aLaVista.length <= MAX_EN_ENLACE;
-    const enlace = enlaceRevision(window.location.origin, proyectoActivoId) + (conFiltro ? `&loc=${aLaVista.map((localizacion) => localizacion.id).join(".")}` : "");
+    const enlace = enlaceRevision(window.location.origin, proyectoActivoId, firmaCliente) + (conFiltro ? `&loc=${aLaVista.map((localizacion) => localizacion.id).join(".")}` : "");
     try {
       await navigator.clipboard.writeText(enlace);
     } catch {
@@ -3187,7 +3237,8 @@ function ExploradorInterno({
       : recortado
         ? ` · ${t("completo: hay demasiadas localizaciones filtradas")}`
         : "";
-    avisar(`${t("Enlace de presentación copiado")}${detalle}`, "exito");
+    const sinFirma = firmaCliente ? "" : ` · ${t("sin firma: quien lo abra no podrá enviar valoraciones")}`;
+    avisar(`${t("Enlace de presentación copiado")}${detalle}${sinFirma}`, "exito");
   };
 
   const marcarDesdeComparador = (localizacion: Localizacion, estado: "APROBADA" | "DESCARTADA") => {
@@ -3882,6 +3933,20 @@ function ExploradorInterno({
                   )}
                   {!vistaCliente && (
                     <>
+                  {puedeGestionarReal && (
+                  <button
+                    className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F4F1EA]"
+                    data-abrir-panel-ejecutivo=""
+                    onClick={() => {
+                      setMenuBackup(false);
+                      setModalEjecutivo(true);
+                    }}
+                    role="menuitem"
+                    type="button"
+                  >
+                    <LayoutDashboard size={15} className="text-[#14362B]" /> {t("Panel Ejecutivo de Proyecto")}
+                  </button>
+                  )}
                   {puedeGestionarReal && (
                   <button
                     className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F4F1EA]"
@@ -5857,10 +5922,10 @@ function ExploradorInterno({
               {(() => {
                 // Invitados de consulta (y lo compartido desde otro espacio): pueden valorar, sin ver las valoraciones ajenas.
                 const consulta = !vistaCliente && supabaseConfigurado && (!puedeGestionarReal || !escribeEnEspacio(espacioPropio, localizacionActiva.id));
-                const proyecto = (localizacionActiva.asignaciones.find((a) => a.proyectoId === proyectoActivoId) ?? localizacionActiva.asignaciones[0])?.proyectoId;
-                return consulta && proyecto ? (
+                const canal = canalValoracion(localizacionActiva.id);
+                return consulta && canal.envio ? (
                   <div className="mt-3">
-                    <SelectorValoracion key={`${proyecto}-${localizacionActiva.id}`} localizacionId={localizacionActiva.id} nombre={localizacionActiva.nombre} proyectoId={proyecto} />
+                    <SelectorValoracion canal={canal} firmante={usuario?.nombre} key={`${canal.proyecto}-${localizacionActiva.id}`} localizacionId={localizacionActiva.id} nombre={localizacionActiva.nombre} />
                   </div>
                 ) : null;
               })()}
@@ -6908,6 +6973,7 @@ function ExploradorInterno({
               },
               puedeGestionar && { id: "captura", etiqueta: t("Captura rápida"), claves: "foto calle gps scouting movil", icono: <Camera size={16} />, ejecutar: () => setCapturaRapida(true) },
               !ocultarInterno && { id: "tablero", etiqueta: t("Abrir Tablero"), claves: "kanban estados columnas produccion", icono: <SquareKanban size={16} />, ejecutar: () => fijarVista("tablero") },
+              !ocultarInterno && { id: "panel-ejecutivo", etiqueta: t("Panel Ejecutivo de Proyecto"), claves: "resumen global embudo pack produccion exportar direccion", icono: <LayoutDashboard size={16} />, ejecutar: () => setModalEjecutivo(true) },
               { id: "mesa", etiqueta: t("Abrir Mesa de Luz"), claves: "galeria grid fotos", icono: <Film size={16} />, ejecutar: () => fijarVista("galeria") },
               { id: "comparador", etiqueta: t("Abrir Comparador"), claves: "comparar cara a cara", icono: <SlidersHorizontal size={16} />, ejecutar: () => fijarVista("comparador") },
               puedeGestionar && !vistaCliente && proyectoActivoId !== "todos" && { id: "enlace-cliente", etiqueta: t("Copiar enlace cliente"), claves: "presentacion compartir direccion arte url", icono: <Link2 size={16} />, ejecutar: () => void copiarEnlaceCliente() },
@@ -7049,7 +7115,8 @@ function ExploradorInterno({
 
       {lookbookAbierto && (
         <Lookbook
-          claveFavoritas={proyectoActivoId}
+          canalDe={canalValoracion}
+          firmante={usuario?.nombre}
           diapositivas={diapositivas()}
           onCerrar={() => setLookbookAbierto(false)}
           titulo={proyectos.find((proyecto) => proyecto.id === proyectoActivoId)?.nombre ?? t("Todos los proyectos")}
@@ -7112,6 +7179,23 @@ function ExploradorInterno({
           onClose={() => setModalPanelProyecto(false)}
           onNotificar={setNotificacion}
           proyectoId={proyectoActivoId}
+        />
+      )}
+
+      {modalEjecutivo && !ocultarInterno && (
+        <PanelEjecutivo
+          datos={datosPanel()}
+          nombreProyecto={proyectos.find((proyecto) => proyecto.id === proyectoActivoId)?.nombre ?? null}
+          onAbrirLocalizacion={(id) => {
+            setModalEjecutivo(false);
+            seleccionarLocalizacion(id);
+          }}
+          onAbrirMando={() => {
+            setModalEjecutivo(false);
+            setModalPanelProyecto(true);
+          }}
+          onClose={() => setModalEjecutivo(false)}
+          onNotificar={setNotificacion}
         />
       )}
 

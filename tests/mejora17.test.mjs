@@ -438,6 +438,9 @@ describe("Cover Sets, scouting de campo y matriz son internos", () => {
       "lib/historial-ficha.ts",
       "lib/jornada.ts",
       "lib/orden-rodaje.ts",
+      // Panel Ejecutivo y Pack de Producción (internos): cobertura de planes B.
+      "lib/pack-operativo.ts",
+      "lib/panel-ejecutivo.ts",
     ]);
     assert.deepEqual(importadoresDe(/from ["'][^"']*[/]MatrizDistancias["']/, ""), ["app/components/MapaLocalizaciones.tsx"]);
     assert.deepEqual(importadoresDe(/from "[^"]*[/]scouting-campo"/, "lib/scouting-campo.ts"), ["app/components/CapturaRapida.tsx"]);

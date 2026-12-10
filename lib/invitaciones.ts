@@ -76,15 +76,16 @@ export interface EnlacesInvitacion {
 }
 
 export const enlaceProyecto = (origen: string, proyectoId: string) => `${origen}/?proyecto=${encodeURIComponent(proyectoId)}`;
-export const enlaceRevision = (origen: string, proyectoId: string) => `${enlaceProyecto(origen, proyectoId)}&vista=cliente`;
+/** Con `firma` (la entrega /api/valoracion/firma al equipo) quien abra el enlace puede enviar sus valoraciones. */
+export const enlaceRevision = (origen: string, proyectoId: string, firma = "") => `${enlaceProyecto(origen, proyectoId)}&vista=cliente${firma ? `&firma=${encodeURIComponent(firma)}` : ""}`;
 
 /** Registro con destino: tras confirmar el correo e iniciar sesión se entra al proyecto (solo se admiten destinos internos). */
 export const enlaceRegistro = (origen: string, proyectoId: string) =>
   `${origen}/login?modo=registro&destino=${encodeURIComponent(`/?proyecto=${encodeURIComponent(proyectoId)}`)}`;
 
-export const enlacesProyecto = (origen: string, proyectoId: string): EnlacesInvitacion => ({
+export const enlacesProyecto = (origen: string, proyectoId: string, firma = ""): EnlacesInvitacion => ({
   equipo: enlaceProyecto(origen, proyectoId),
-  revision: enlaceRevision(origen, proyectoId),
+  revision: enlaceRevision(origen, proyectoId, firma),
   registro: enlaceRegistro(origen, proyectoId),
 });
 

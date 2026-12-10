@@ -14,6 +14,7 @@ import Lookbook from "./Lookbook";
 import { limpiarPaginasOffline } from "./RegistroServiceWorker";
 import { limpiarResiduos } from "@/lib/limpieza-navegador";
 import SelectorValoracion from "./SelectorValoracion";
+import { useVaciarPendientes, type CanalValoracion } from "./useMisValoraciones";
 
 type Vista = "galeria" | "mapa";
 
@@ -29,12 +30,12 @@ const sinAccion = () => undefined;
 export default function PresentacionCliente({
   datos,
   sesionDeGestion = false,
-  proyectoValorable = null,
+  canal = null,
 }: {
   datos: DatosPresentacion | null;
   sesionDeGestion?: boolean;
-  /** Proyecto sobre el que se pueden enviar valoraciones; null si el servidor no puede guardarlas. */
-  proyectoValorable?: string | null;
+  /** Dónde guarda y envía sus valoraciones quien revisa; null si el enlace no apunta a un proyecto. */
+  canal?: CanalValoracion | null;
 }) {
   // En un equipo compartido no debe quedar nada de quien lo usó antes.
   useEffect(() => {
@@ -44,7 +45,7 @@ export default function PresentacionCliente({
 
   return (
     <IdiomaProvider>
-      <Presentacion datos={datos} proyectoValorable={proyectoValorable} />
+      <Presentacion canal={canal} datos={datos} />
     </IdiomaProvider>
   );
 }
@@ -86,7 +87,9 @@ function Pildoras({
   );
 }
 
-function Presentacion({ datos, proyectoValorable }: { datos: DatosPresentacion | null; proyectoValorable: string | null }) {
+function Presentacion({ datos, canal }: { datos: DatosPresentacion | null; canal: CanalValoracion | null }) {
+  // Lo que quedó sin enviar en una visita anterior sale ahora.
+  useVaciarPendientes(canal ? [canal] : []);
   const { t, idioma, setIdioma } = useIdioma();
   const { oscuro, fijarOscuro } = useTemaOscuro();
   const [vista, setVista] = useState<Vista>("galeria");
@@ -313,7 +316,7 @@ function Presentacion({ datos, proyectoValorable }: { datos: DatosPresentacion |
                   <button className="pr-enlace" onClick={() => setFichaId(l.id)} type="button">
                     {t("Ver ficha")} →
                   </button>
-                  {proyectoValorable && <SelectorValoracion compacto localizacionId={l.id} nombre={l.nombre} proyectoId={proyectoValorable} />}
+                  {canal && <SelectorValoracion canal={canal} compacto localizacionId={l.id} nombre={l.nombre} />}
                 </div>
               </li>
             ))}
@@ -326,7 +329,7 @@ function Presentacion({ datos, proyectoValorable }: { datos: DatosPresentacion |
           localizacion={ficha}
           onAmpliar={(indice) => setVisor({ id: ficha.id, indice })}
           onCerrar={() => setFichaId(null)}
-          valoracion={proyectoValorable && <SelectorValoracion key={ficha.id} localizacionId={ficha.id} nombre={ficha.nombre} proyectoId={proyectoValorable} />}
+          valoracion={canal && <SelectorValoracion canal={canal} key={ficha.id} localizacionId={ficha.id} nombre={ficha.nombre} />}
         />
       )}
 
@@ -334,7 +337,7 @@ function Presentacion({ datos, proyectoValorable }: { datos: DatosPresentacion |
         <VisorFotos fotos={enVisor.fotos} inicio={visor?.indice ?? 0} key={`${visor?.id}-${visor?.indice}`} onCerrar={() => setVisor(null)} pies={enVisor.pies} titulo={enVisor.nombre} />
       )}
 
-      {lookbook && visibles.length > 0 && <Lookbook claveFavoritas={`cliente:${titulo}`} diapositivas={visibles} onCerrar={() => setLookbook(false)} titulo={titulo} />}
+      {lookbook && visibles.length > 0 && <Lookbook canalDe={() => canal ?? { proyecto: "local", envio: false }} diapositivas={visibles} onCerrar={() => setLookbook(false)} titulo={titulo} />}
 
       {dossierAbierto && <DossierPresentacion localizaciones={visibles} onCerrar={() => setDossierAbierto(false)} titulo={titulo} />}
     </div>

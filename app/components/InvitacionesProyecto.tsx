@@ -11,6 +11,7 @@ import {
   textoParaCopiar,
   type MiembroInvitado,
 } from "@/lib/invitaciones";
+import { useFirmaCliente } from "./useFirmaCliente";
 
 const campo = "h-10 rounded-md border border-[#D6D3D1]/70 bg-white px-3 text-sm text-[#111111] outline-none focus:border-[#14362B]";
 
@@ -176,7 +177,7 @@ export function ResumenInvitacion({
   onCerrar: () => void;
 }) {
   const [copiado, setCopiado] = useState(false);
-  const enlaces = enlacesProyecto(window.location.origin, proyectoId);
+  const enlaces = enlacesProyecto(window.location.origin, proyectoId, useFirmaCliente(proyectoId));
   const mensaje = textoParaCopiar(nombreProyecto, miembros, enlaces);
 
   const copiar = async () => {

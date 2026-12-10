@@ -28,6 +28,7 @@ const RUTAS = [
   { archivo: "geo/resolver/route.ts", url: "/api/geo/resolver", metodos: { POST: { rol: "gestion" } } },
   { archivo: "localizaciones/route.ts", url: "/api/localizaciones", metodos: { GET: { rol: "sesion" }, POST: { rol: "gestion" } } },
   { archivo: "localizaciones/[id]/route.ts", url: "/api/localizaciones/x", metodos: { DELETE: { rol: "gestion", contexto: { params: Promise.resolve({ id: "x" }) } } } },
+  { archivo: "valoracion/firma/route.ts", url: "/api/valoracion/firma?proyecto=p1", metodos: { GET: { rol: "gestion" } } },
   { archivo: "proyectos/route.ts", url: "/api/proyectos", metodos: { GET: { rol: "sesion" }, POST: { rol: "gestion" } } },
   { archivo: "proyectos/[proyectoId]/localizaciones/route.ts", url: "/api/proyectos/p1/localizaciones", metodos: { POST: { rol: "gestion", contexto: { params: Promise.resolve({ proyectoId: "p1" }) } } } },
   {

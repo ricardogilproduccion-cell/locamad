@@ -2,7 +2,7 @@
 // siga ahí, nada de lo que llegue después (catálogo del servidor, filas de Supabase, copias restauradas, almacén
 // local) la vuelve a meter en pantalla. `…_pendientes` son las que aún no se han podido borrar del servidor.
 import { quitarLocalizacionDePlan, type PlanProyecto } from "./jornada";
-import { leerValoraciones, quitarLocalizacion } from "./valoraciones-lookbook";
+import { CLAVE_MIS_VALORACIONES, leerMisValoraciones, quitarLocalizacion } from "./mis-valoraciones";
 
 export const CLAVE_ELIMINADAS = "deleted_location_ids";
 export const CLAVE_ELIMINADAS_PENDIENTES = "deleted_location_ids_pendientes";
@@ -72,20 +72,12 @@ export function sinEliminadas<T extends ConDatosDeLocalizaciones>(datos: T, ids:
   return salida as T;
 }
 
-/** Quita la ficha de las favoritas y valoraciones del Lookbook (sessionStorage). */
-export function limpiarFavoritas(id: string) {
+/** Quita la ficha de las valoraciones propias guardadas en este navegador (Lookbook, tarjetas y ficha). */
+export function limpiarValoraciones(id: string) {
   try {
-    for (const clave of Object.keys(window.sessionStorage)) {
-      if (clave.startsWith("locamad-valoraciones:")) {
-        const valoraciones = leerValoraciones(JSON.parse(window.sessionStorage.getItem(clave) ?? "null") as unknown);
-        window.sessionStorage.setItem(clave, JSON.stringify(quitarLocalizacion(valoraciones, id)));
-        continue;
-      }
-      if (!clave.startsWith("locamad-favoritas:")) continue;
-      const lista = JSON.parse(window.sessionStorage.getItem(clave) ?? "[]") as unknown;
-      if (Array.isArray(lista) && lista.includes(id)) window.sessionStorage.setItem(clave, JSON.stringify(lista.filter((favorita) => favorita !== id)));
-    }
+    const guardado = window.localStorage.getItem(CLAVE_MIS_VALORACIONES);
+    if (guardado) window.localStorage.setItem(CLAVE_MIS_VALORACIONES, JSON.stringify(quitarLocalizacion(leerMisValoraciones(JSON.parse(guardado) as unknown), id)));
   } catch {
-    // Sin sessionStorage no hay favoritas que limpiar.
+    // Sin almacenamiento no hay nada que limpiar.
   }
 }

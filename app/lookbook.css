@@ -1040,3 +1040,24 @@
     transition: none;
   }
 }
+
+.lb-posible[aria-pressed="true"] {
+  border-color: var(--lb-verde);
+  background: var(--lb-verde);
+  color: var(--lb-sobre-verde);
+}
+
+.lb-estado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-height: 1em;
+  color: var(--lb-suave);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.lb-estado .vc-reintentar {
+  text-decoration: underline;
+}

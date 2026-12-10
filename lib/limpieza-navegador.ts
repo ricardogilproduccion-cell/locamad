@@ -4,6 +4,7 @@
 //  - Cierre de sesión: borra todo, después de avisar de lo que solo está aquí.
 import { documentoDePlan, type PlanProyecto } from "./jornada";
 import { ESPACIO_PRINCIPAL } from "./espacio";
+import { CLAVE_MIS_VALORACIONES, CLAVE_NOMBRE_REVISOR, CLAVE_REVISOR } from "./mis-valoraciones";
 
 export const CLAVE_ALMACEN = "locamad-explorador-v1";
 export const CLAVE_PRESUPUESTO_ANTIGUA = "locamad-presupuesto-objetivo-v1";
@@ -17,10 +18,11 @@ export const CLAVE_ASISTENTE_IA = "locamad-asistente-ia-v1";
 /** Se toca al cerrar sesión para que las demás pestañas abiertas suelten los datos. */
 export const CLAVE_CIERRE = "locamad-cierre-sesion";
 const CLAVES_PRODUCTORA = ["locamad_productora_config", "locamad-jefatura-v1"];
-/** Las favoritas que marca quien revisa el enlace de cliente son suyas: no se tocan. */
-const FAVORITAS_CLIENTE = "locamad-favoritas:cliente:";
-/** Lo mismo para las valoraciones (descartadas, reacciones y comentarios) de quien revisa el enlace de cliente. */
-const VALORACIONES_CLIENTE = "locamad-valoraciones:cliente:";
+/**
+ * Valoraciones propias y su firma. La limpieza automática de la vista de cliente las respeta (son de quien revisa);
+ * cerrar sesión o cambiar de cuenta las borra.
+ */
+const CLAVES_VALORACION = [CLAVE_MIS_VALORACIONES, CLAVE_REVISOR, CLAVE_NOMBRE_REVISOR];
 
 type Registro<T = unknown> = Record<string, T>;
 
@@ -86,7 +88,7 @@ export const hayDatosDeProductora = () => {
 
 function limpiarSesionDelNavegador() {
   for (const clave of Object.keys(window.sessionStorage)) {
-    if (clave.startsWith("locamad") && !clave.startsWith(FAVORITAS_CLIENTE) && !clave.startsWith(VALORACIONES_CLIENTE)) window.sessionStorage.removeItem(clave);
+    if (clave.startsWith("locamad")) window.sessionStorage.removeItem(clave);
   }
 }
 
@@ -122,7 +124,7 @@ export function aislarNavegadorPorEspacio(espacio: string): boolean {
     const previo = window.localStorage.getItem(CLAVE_ESPACIO) ?? ESPACIO_PRINCIPAL;
     window.localStorage.setItem(CLAVE_ESPACIO, espacio);
     if (previo === espacio) return false;
-    for (const clave of [CLAVE_ALMACEN, CLAVE_PRESUPUESTO_ANTIGUA, CLAVE_FIRMAS_SUPABASE, CLAVE_FIRMAS_PROYECTOS, CLAVE_FIRMAS_JORNADAS, CLAVE_PENDIENTES, CLAVE_ASISTENTE_IA, ...CLAVES_PRODUCTORA]) {
+    for (const clave of [CLAVE_ALMACEN, CLAVE_PRESUPUESTO_ANTIGUA, CLAVE_FIRMAS_SUPABASE, CLAVE_FIRMAS_PROYECTOS, CLAVE_FIRMAS_JORNADAS, CLAVE_PENDIENTES, CLAVE_ASISTENTE_IA, ...CLAVES_PRODUCTORA, ...CLAVES_VALORACION]) {
       window.localStorage.removeItem(clave);
     }
     limpiarSesionDelNavegador();
@@ -135,7 +137,7 @@ export function aislarNavegadorPorEspacio(espacio: string): boolean {
 /** Cierre de sesión: no queda nada del trabajo en este navegador (idioma, tema y vista elegida se mantienen). */
 export function borrarTodoElTrabajo() {
   try {
-    for (const clave of [CLAVE_ALMACEN, CLAVE_PRESUPUESTO_ANTIGUA, CLAVE_FIRMAS_SUPABASE, CLAVE_FIRMAS_PROYECTOS, CLAVE_FIRMAS_JORNADAS, CLAVE_PENDIENTES, CLAVE_ASISTENTE_IA, ...CLAVES_PRODUCTORA]) {
+    for (const clave of [CLAVE_ALMACEN, CLAVE_PRESUPUESTO_ANTIGUA, CLAVE_FIRMAS_SUPABASE, CLAVE_FIRMAS_PROYECTOS, CLAVE_FIRMAS_JORNADAS, CLAVE_PENDIENTES, CLAVE_ASISTENTE_IA, ...CLAVES_PRODUCTORA, ...CLAVES_VALORACION]) {
       window.localStorage.removeItem(clave);
     }
     limpiarSesionDelNavegador();

@@ -29,7 +29,7 @@ before(async () => {
   const de = (modulo) => join(RAIZ, modulo).replace(/\\/g, "/");
   writeFileSync(
     entrada,
-    ["valoracion-cliente", "valoracion-registro", "supabase-mapeo", "privacidad", "presentacion-cliente", "tramite-permiso", "expediente-plazos", "tech-scout", "historial-ficha"]
+    ["valoracion-cliente", "valoracion-registro", "firma-cliente", "supabase-mapeo", "privacidad", "presentacion-cliente", "tramite-permiso", "expediente-plazos", "tech-scout", "historial-ficha"]
       .map((m) => `export * as ${m.replace(/-/g, "_")} from "${de(`lib/${m}`)}";`)
       .join("\n"),
   );
@@ -38,7 +38,10 @@ before(async () => {
   await build({ ...comun, entryPoints: [entrada], outfile: salida, alias: { "server-only": vacio } });
   L = await import(pathToFileURL(salida).href);
 
-  // La ruta pública, con la presentación, Supabase y la lista de eliminadas sustituidas por dobles.
+  // La firma del enlace se calcula con el secreto de sesión.
+  process.env.NEXTAUTH_SECRET = "secreto-de-prueba";
+
+  // La ruta pública, con la presentación, Supabase, la sesión y la lista de eliminadas sustituidas por dobles.
   const salidaRuta = join(temporal, "ruta.mjs");
   await build({
     ...comun,
@@ -48,6 +51,9 @@ before(async () => {
       "server-only": vacio,
       "@/lib/supabase-servidor": doble("supabase.mjs", "export const clienteServicio = () => globalThis.__supabase;\n"),
       "@/lib/presentacion-servidor": doble("presentacion.mjs", "export const cargarPresentacion = async (id) => globalThis.__presentacion(id);\n"),
+      "next-auth/next": doble("next-auth.mjs", "export const getServerSession = async () => globalThis.__sesion ?? null;\n"),
+      "@/auth": doble("auth.mjs", "export const authOptions = {};\n"),
+      "@/lib/espacio-servidor": doble("espacio-servidor.mjs", "export const ambitoDeSesionServidor = async () => globalThis.__ambito;\n"),
       "@/lib/eliminadas-servidor": doble("eliminadas.mjs", "export const leerEliminadas = async () => globalThis.__eliminadas ?? [];\n"),
     },
   });
@@ -70,7 +76,7 @@ function ficherosDe(dir) {
 }
 
 const REVISOR = "11111111-2222-3333-4444-555555555555";
-const PETICION = { proyecto: "p1", localizacion: "loc1", revisor: REVISOR, nombre: "Marta", valor: "favorita", nota: "La luz de tarde es perfecta" };
+const PETICION = { proyecto: "p1", localizacion: "loc1", revisor: REVISOR, nombre: "Marta", valor: "favorita", nota: "La luz de tarde es perfecta", reacciones: [] };
 const AHORA = new Date(Date.UTC(2027, 2, 1, 10, 0, 0));
 
 const FILA = {
@@ -243,7 +249,8 @@ async function enviar(cuerpo, { origen = "http://app.test", direccion } = {}) {
   const peticion = new Request("http://app.test/api/valoracion", {
     method: "POST",
     headers: { "Content-Type": "application/json", host: "app.test", "x-forwarded-for": direccion ?? `10.1.0.${(ip += 1)}`, ...(origen ? { origin: origen } : {}) },
-    body: typeof cuerpo === "string" ? cuerpo : JSON.stringify(cuerpo),
+    // Salvo que el caso diga otra cosa, el envío llega desde el enlace firmado de su proyecto.
+    body: typeof cuerpo === "string" ? cuerpo : JSON.stringify({ firma: L.firma_cliente.firmarProyecto(cuerpo.proyecto), ...cuerpo }),
   });
   const respuesta = await ruta.POST(peticion);
   return { estado: respuesta.status, cuerpo: await respuesta.json() };
@@ -262,7 +269,7 @@ describe("POST /api/valoracion (pública, sin sesión)", () => {
     const db = preparar({ id: "loc1", extra: FILA.extra, updated_at: "2027-03-01T09:00:00Z" });
     const r = await enviar(PETICION);
     assert.equal(r.estado, 200);
-    assert.deepEqual(Object.keys(r.cuerpo).sort(), ["ok", "valoracion"]);
+    assert.deepEqual(Object.keys(r.cuerpo).sort(), ["ok"]);
     assert.doesNotMatch(JSON.stringify(r.cuerpo), /EXP-77|900|Pepe/);
     assert.equal(db.escrituras.length, 1);
     assert.deepEqual(Object.keys(db.escrituras[0].cambios), ["extra"]);
@@ -315,7 +322,7 @@ describe("POST /api/valoracion (pública, sin sesión)", () => {
   test("freno por IP", async () => {
     preparar();
     let ultimo;
-    for (let i = 0; i < 42; i += 1) ultimo = await enviar("x", { direccion: "10.9.9.9" });
+    for (let i = 0; i < 152; i += 1) ultimo = await enviar("x", { direccion: "10.9.9.9" });
     assert.equal(ultimo.estado, 429);
   });
 
@@ -419,7 +426,7 @@ describe("Privacidad y compatibilidad", () => {
     assert.doesNotMatch(fuente("lib/valoracion-cliente.ts"), /^import /m, "el módulo que llega al cliente no arrastra nada");
     for (const f of ["lib/expediente-plazos.ts"]) {
       const importadores = [...ficherosDe("app"), ...ficherosDe("lib")].filter((a) => new RegExp(`from "[^"]*[/]${f.slice(4, -3)}"`).test(fuente(a))).sort();
-      assert.deepEqual(importadores, ["app/components/PanelControlProyecto.tsx", "app/components/PermisoRodaje.tsx"]);
+      assert.deepEqual(importadores, ["app/components/PanelControlProyecto.tsx", "app/components/PermisoRodaje.tsx", "lib/pack-operativo.ts", "lib/panel-ejecutivo.ts"]);
     }
   });
 

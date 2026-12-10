@@ -2,7 +2,7 @@
 // app/api/valoracion; al sincronizar, el equipo no puede inventarla ni borrarla. Lógica pura, sin acceso a datos.
 import type { FilaLocation } from "./supabase-mapeo";
 import { fusionarHistorial, leerHistorial, registrarEntrada, type EntradaHistorial } from "./historial-ficha";
-import { VALORES_CLIENTE, conValoracion, leerValoraciones, type PeticionValoracion, type ValoracionCliente } from "./valoracion-cliente";
+import { VALORES_CLIENTE, conValoracion, leerValoraciones, valoracionVacia, type PeticionValoracion, type ValoracionCliente } from "./valoracion-cliente";
 
 /** Las valoraciones no pueden desplazar el historial del equipo: como mucho estas entradas suyas. */
 export const MAX_HISTORIAL_CLIENTE = 8;
@@ -29,7 +29,8 @@ export function extraConValoracion(extra: unknown, peticion: PeticionValoracion,
   const nueva: ValoracionCliente = { proyecto: peticion.proyecto, revisor: peticion.revisor, valor: peticion.valor, t: ahora.toISOString() };
   if (peticion.nombre) nueva.nombre = peticion.nombre;
   if (peticion.nota) nueva.nota = peticion.nota;
-  const corta = VALORES_CLIENTE.find((v) => v.id === peticion.valor)!.corta;
+  if (peticion.reacciones.length > 0) nueva.reacciones = peticion.reacciones;
+  const corta = valoracionVacia(nueva) ? "retirada" : (VALORES_CLIENTE.find((v) => v.id === peticion.valor)?.corta ?? "comentario");
   const historial = registrarEntrada(gestion.historial, { tipo: "cliente", texto: `Valoración de ${peticion.nombre || "cliente / dirección"}: ${corta}`, campo: `cliente:${peticion.revisor}`.slice(0, 40) }, { ahora });
   return { ...base, clienteFeedback: conValoracion(base.clienteFeedback, nueva), gestion: { ...gestion, historial: acotarCliente(historial) } };
 }

@@ -11,14 +11,20 @@ export const VALORES_CLIENTE = [
 
 export type ValorCliente = (typeof VALORES_CLIENTE)[number]["id"];
 
+/** Reacciones visuales de un toque (Lookbook y selector); se combinan con la valoración y la nota. */
+export const ETIQUETAS_RAPIDAS = ["Me encanta la luz", "Demasiado moderna", "Quiero ver más fotos", "Buscar alternativa"] as const;
+export type Reaccion = (typeof ETIQUETAS_RAPIDAS)[number];
+
 export interface ValoracionCliente {
   /** Proyecto cuyo enlace (o invitación) se usó. */
   proyecto: string;
   /** Identificador aleatorio del navegador que valora: cada uno tiene una sola valoración por proyecto. */
   revisor: string;
   nombre?: string;
-  valor: ValorCliente;
+  /** Vacío cuando solo se ha dejado un comentario o una reacción. */
+  valor: ValorCliente | "";
   nota?: string;
+  reacciones?: Reaccion[];
   t: string;
 }
 
@@ -44,6 +50,12 @@ const limpiar = (valor: unknown, max: number) =>
         .slice(0, max)
     : "";
 
+/** Solo reacciones conocidas, sin repetir y en el orden del catálogo. */
+export const leerReacciones = (valor: unknown): Reaccion[] => (Array.isArray(valor) ? ETIQUETAS_RAPIDAS.filter((etiqueta) => valor.includes(etiqueta)) : []);
+
+/** ¿No dice nada? (sin valor, nota ni reacciones): equivale a no haber valorado. */
+export const valoracionVacia = (v: { valor?: unknown; nota?: unknown; reacciones?: unknown }) => !v.valor && !(typeof v.nota === "string" && v.nota.trim()) && leerReacciones(v.reacciones).length === 0;
+
 export const esValorCliente = (valor: unknown): valor is ValorCliente => typeof valor === "string" && VALORES.has(valor);
 export const etiquetaValorCliente = (valor: unknown) => VALORES_CLIENTE.find((v) => v.id === valor)?.etiqueta ?? "";
 
@@ -52,7 +64,7 @@ export function leerValoraciones(valor: unknown): ValoracionCliente[] {
   if (!Array.isArray(valor)) return [];
   const salida: ValoracionCliente[] = [];
   for (const bruta of valor) {
-    if (!esObjeto(bruta) || !esValorCliente(bruta.valor)) continue;
+    if (!esObjeto(bruta) || !(bruta.valor === "" || esValorCliente(bruta.valor))) continue;
     if (typeof bruta.proyecto !== "string" || !ID_PROYECTO.test(bruta.proyecto)) continue;
     if (typeof bruta.revisor !== "string" || !ID_REVISOR.test(bruta.revisor)) continue;
     if (typeof bruta.t !== "string" || Number.isNaN(Date.parse(bruta.t))) continue;
@@ -61,12 +73,14 @@ export function leerValoraciones(valor: unknown): ValoracionCliente[] {
     if (nombre) entrada.nombre = nombre;
     const nota = limpiar(bruta.nota, MAX_NOTA_CLIENTE);
     if (nota) entrada.nota = nota;
-    salida.push(entrada);
+    const reacciones = leerReacciones(bruta.reacciones);
+    if (reacciones.length > 0) entrada.reacciones = reacciones;
+    if (!valoracionVacia(entrada)) salida.push(entrada);
   }
   return salida.sort((a, b) => Date.parse(a.t) - Date.parse(b.t)).slice(-MAX_VALORACIONES);
 }
 
-/** Una valoración por navegador y proyecto: la nueva sustituye a la anterior. */
+/** Una valoración por navegador y proyecto: la nueva sustituye a la anterior, y una vacía la retira. */
 export function conValoracion(actual: unknown, nueva: ValoracionCliente): ValoracionCliente[] {
   const resto = leerValoraciones(actual).filter((v) => !(v.proyecto === nueva.proyecto && v.revisor === nueva.revisor));
   return leerValoraciones([...resto, nueva]);
@@ -77,14 +91,16 @@ export interface ResumenValoraciones {
   favorita: number;
   posible: number;
   descartada: number;
-  /** La más reciente; null si nadie ha valorado. */
+  /** La más reciente (con valor o solo comentario); null si nadie ha dicho nada. */
   ultima: ValoracionCliente | null;
+  /** La más reciente que elige Favorita, Posible o Descartada. */
+  ultimoValor: ValorCliente | null;
 }
 
 export function resumenValoraciones(valor: unknown): ResumenValoraciones {
   const lista = leerValoraciones(valor);
   const contar = (id: ValorCliente) => lista.filter((v) => v.valor === id).length;
-  return { total: lista.length, favorita: contar("favorita"), posible: contar("posible"), descartada: contar("descartada"), ultima: lista.at(-1) ?? null };
+  return { total: lista.length, favorita: contar("favorita"), posible: contar("posible"), descartada: contar("descartada"), ultima: lista.at(-1) ?? null, ultimoValor: (lista.findLast((v) => v.valor !== "")?.valor as ValorCliente | undefined) ?? null };
 }
 
 export interface PeticionValoracion {
@@ -92,8 +108,11 @@ export interface PeticionValoracion {
   localizacion: string;
   revisor: string;
   nombre: string;
-  valor: ValorCliente;
+  valor: ValorCliente | "";
   nota: string;
+  reacciones: Reaccion[];
+  /** Firma del enlace de cliente; sin ella hace falta sesión con acceso al proyecto. */
+  firma: string;
 }
 
 /** Valida lo que envía un navegador sin sesión: identificadores, valor conocido y textos recortados. Lo demás se ignora. */
@@ -102,8 +121,17 @@ export function validarValoracion(bruto: unknown): PeticionValoracion | null {
   if (typeof p.proyecto !== "string" || !ID_PROYECTO.test(p.proyecto)) return null;
   if (typeof p.localizacion !== "string" || !ID_LOCALIZACION.test(p.localizacion)) return null;
   if (typeof p.revisor !== "string" || !ID_REVISOR.test(p.revisor)) return null;
-  if (!esValorCliente(p.valor)) return null;
-  return { proyecto: p.proyecto, localizacion: p.localizacion, revisor: p.revisor, valor: p.valor, nombre: limpiar(p.nombre, MAX_NOMBRE_REVISOR), nota: limpiar(p.nota, MAX_NOTA_CLIENTE) };
+  if (!(p.valor === "" || esValorCliente(p.valor))) return null;
+  return {
+    proyecto: p.proyecto,
+    localizacion: p.localizacion,
+    revisor: p.revisor,
+    valor: p.valor,
+    nombre: limpiar(p.nombre, MAX_NOMBRE_REVISOR),
+    nota: limpiar(p.nota, MAX_NOTA_CLIENTE),
+    reacciones: leerReacciones(p.reacciones),
+    firma: typeof p.firma === "string" && p.firma.length <= 64 ? p.firma : "",
+  };
 }
 
 // ---------- Filas que solo existen para guardar la valoración ----------

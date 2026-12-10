@@ -44,7 +44,7 @@ export interface DatosInspector {
     notas: string[];
     prioridad: Prioridad | "";
     /** Última valoración recibida del cliente / dirección. */
-    valoracion: { valor: ValorCliente; nombre?: string; nota?: string } | null;
+    valoracion: { valor: ValorCliente | ""; nombre?: string; nota?: string; reacciones?: readonly string[] } | null;
     /** Avisos operativos vigentes (ZBEDEP, permiso por atender, fianza pendiente). */
     avisos: string[];
   } | null;
@@ -323,9 +323,10 @@ export default function InspectorCinematico({ datos, encuadre, acciones, onCerra
             {interno.valoracion && (
               <Seccion titulo={t("Valoración del cliente / dirección")}>
                 <p className="text-[12px] font-semibold">
-                  {t(VALORES_CLIENTE.find((v) => v.id === interno.valoracion?.valor)?.etiqueta ?? "")}
+                  {t(VALORES_CLIENTE.find((v) => v.id === interno.valoracion?.valor)?.etiqueta ?? "Comentario")}
                   {interno.valoracion.nombre ? ` · ${interno.valoracion.nombre}` : ""}
                 </p>
+                {interno.valoracion.reacciones && <p className="mt-1 text-[11px] opacity-75">{interno.valoracion.reacciones.map((r) => t(r)).join(" · ")}</p>}
                 {interno.valoracion.nota && <p className="mt-1 text-[11.5px] opacity-75 [overflow-wrap:anywhere]">«{interno.valoracion.nota}»</p>}
               </Seccion>
             )}

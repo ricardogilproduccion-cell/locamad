@@ -1,14 +1,20 @@
+import { getServerSession } from "next-auth/next";
+import { authOptions } from "@/auth";
+import { puedeLeerProyecto } from "@/lib/espacio";
+import { ambitoDeSesionServidor } from "@/lib/espacio-servidor";
+import { firmaValida } from "@/lib/firma-cliente";
 import { clienteServicio } from "@/lib/supabase-servidor";
 import { TABLA_LOCALIZACIONES } from "@/lib/supabase";
 import { cargarPresentacion } from "@/lib/presentacion-servidor";
-import { validarValoracion } from "@/lib/valoracion-cliente";
+import { leerValoraciones, validarValoracion, valoracionVacia } from "@/lib/valoracion-cliente";
 import { extraConValoracion, filaPortadora } from "@/lib/valoracion-registro";
 import { leerEliminadas } from "@/lib/eliminadas-servidor";
 
 /**
- * Valoración del cliente / dirección (Favorita, Posible, Descartada y una nota). Es la única escritura SIN sesión sobre el
- * catálogo y por eso está acotada:
- *  - quien tiene el enlace de un proyecto solo puede valorar las localizaciones que ese enlace ya le enseña;
+ * Valoración del cliente / dirección (Favorita, Posible o Descartada, reacciones y una nota), enviada desde el enlace de
+ * cliente o desde el Lookbook. Es la única escritura que no exige sesión y por eso está acotada:
+ *  - sin sesión hace falta el enlace firmado del proyecto; con sesión, tener acceso a ese proyecto;
+ *  - solo se pueden valorar las localizaciones que la presentación del proyecto ya enseña;
  *  - solo toca extra.clienteFeedback y la anotación del historial, nunca la ficha ni la gestión;
  *  - la respuesta no devuelve ningún dato guardado, solo la confirmación de lo enviado.
  */
@@ -18,7 +24,7 @@ const REINTENTOS = 3;
 
 // Freno básico por IP (en memoria: orientativo en funciones serverless).
 const VENTANA_MS = 10 * 60_000;
-const MAX_ENVIOS = 40;
+const MAX_ENVIOS = 150;
 const envios = new Map<string, number[]>();
 
 function demasiadosEnvios(ip: string): boolean {
@@ -60,6 +66,12 @@ export async function POST(request: Request) {
   const peticion = validarValoracion(cuerpo);
   if (!peticion) return responder({ error: "La valoración no es válida." }, 400);
 
+  if (!firmaValida(peticion.proyecto, peticion.firma)) {
+    const sesion = await getServerSession(authOptions);
+    const permitido = sesion ? puedeLeerProyecto(await ambitoDeSesionServidor(sesion), peticion.proyecto) : false;
+    if (!permitido) return responder({ error: "Este enlace no permite enviar valoraciones: pide uno nuevo a quien te lo envió." }, 403);
+  }
+
   const supabase = clienteServicio();
   if (!supabase) return responder({ error: "Las valoraciones no están disponibles ahora mismo." }, 503);
 
@@ -76,11 +88,14 @@ export async function POST(request: Request) {
       console.error("Valoración: no se pudo leer la localización.", errorLectura.code, errorLectura.message);
       break;
     }
+    // Retirar lo que no existe no escribe nada (ni crea filas ni anota historial).
+    const propia = leerValoraciones((fila?.extra as { clienteFeedback?: unknown } | undefined)?.clienteFeedback).some((v) => v.proyecto === peticion.proyecto && v.revisor === peticion.revisor);
+    if (valoracionVacia(peticion) && !propia) return responder({ ok: true });
     const extra = extraConValoracion(fila?.extra, peticion, ahora);
     const { data, error } = fila
       ? await supabase.from(TABLA_LOCALIZACIONES).update({ extra }).eq("id", peticion.localizacion).eq("updated_at", fila.updated_at).select("id")
       : await supabase.from(TABLA_LOCALIZACIONES).insert(filaPortadora(localizacion, extra)).select("id");
-    if (!error && (data?.length ?? 0) > 0) return responder({ ok: true, valoracion: { valor: peticion.valor, nombre: peticion.nombre, nota: peticion.nota } });
+    if (!error && (data?.length ?? 0) > 0) return responder({ ok: true });
     // 23505: otra petición creó la fila a la vez; se reintenta como actualización.
     if (error && error.code !== "23505") {
       console.error("Valoración: no se pudo guardar.", error.code, error.message);
