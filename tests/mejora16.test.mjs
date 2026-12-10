@@ -449,7 +449,7 @@ describe("el parte de localizaciones es solo para el equipo interno", () => {
     for (const f of ["lib/epoca-anacronismos.ts", "lib/tramos-jornada.ts", "lib/parte-localizaciones.ts", "app/components/EpocaAnacronismos.tsx", "app/components/TramosJornada.tsx", "app/components/ParteLocalizaciones.tsx"]) {
       assert.doesNotMatch(fuente(f), /from "[^"]*supabase|fetch\(|localStorage\.|sessionStorage\./i, f);
     }
-    for (const f of ["supabase/sync_schema.sql", "supabase/schema.sql"]) assert.doesNotMatch(fuente(f), /anacronismos|parte_localizaciones|tramos_jornada/i, f);
+    assert.doesNotMatch(fuente("supabase/sync_schema.sql"), /anacronismos|parte_localizaciones|tramos_jornada/i);
     const sentencias = fuente("supabase/sync_schema.sql").split("\n").filter((linea) => !linea.trim().startsWith("--")).join("\n");
     assert.doesNotMatch(sentencias, /drop\s+table|truncate|delete\s+from/i);
   });

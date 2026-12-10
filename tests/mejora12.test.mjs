@@ -401,7 +401,7 @@ describe("los generadores son solo para el equipo interno", () => {
   });
 
   test("no se toca el esquema ni las políticas RLS de Supabase", () => {
-    const esquema = [fuente("supabase/sync_schema.sql"), fuente("supabase/schema.sql")].join("\n");
+    const esquema = fuente("supabase/sync_schema.sql");
     assert.doesNotMatch(esquema, /location[_ ]release|memoria[_ ]tecnica|hitos[_ ]solares/i);
   });
 });

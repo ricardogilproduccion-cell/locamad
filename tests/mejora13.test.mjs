@@ -466,7 +466,7 @@ describe("todo lo nuevo es interno: nada llega a invitados, a la vista de client
     for (const f of ["lib/croquis-logistico.ts", "lib/centro-mando.ts", "app/components/CroquisLogistico.tsx", "app/components/cuadroControlPdf.tsx"]) {
       assert.doesNotMatch(fuente(f), /from "[^"]*supabase|fetch\(|localStorage\.|sessionStorage\./i, f);
     }
-    const esquema = [fuente("supabase/sync_schema.sql"), fuente("supabase/schema.sql")].join("\n");
+    const esquema = fuente("supabase/sync_schema.sql");
     assert.doesNotMatch(esquema, /croquis|centro[_ ]mando/i);
   });
 

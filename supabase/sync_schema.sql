@@ -3,7 +3,7 @@
 -- Pégalo entero en Supabase > SQL Editor > New query > Run.
 --
 -- NO borra nada: usa `create ... if not exists`, `add column if not exists` y retira políticas y permisos antiguos (y la vista projects_public).
--- A diferencia de supabase/schema.sql (que empieza con `drop table ... cascade`), este archivo conserva tus filas.
+-- Es el ÚNICO esquema oficial del proyecto: sirve igual para una base nueva que para actualizar una existente, y conserva tus filas.
 --
 -- Nombres que usa la app (no los cambies o dejará de sincronizar):
 --   tabla  public.locations       localizaciones (la que ya tenías)        · enlazada con el proyecto por project_id

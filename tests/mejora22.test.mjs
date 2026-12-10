@@ -303,7 +303,17 @@ describe("SQL: solo supabase/sync_schema.sql", () => {
   test("el script antiguo no existe ni se menciona", () => {
     assert.equal(existsSync(join(RAIZ, "supabase_schema_update.sql")), false);
     for (const f of [...recorrer("app"), ...recorrer("lib"), ...recorrer("supabase"), "README.md"]) assert.doesNotMatch(fuente(f), /supabase_schema_update/, f);
-    for (const f of [...recorrer("app"), ...recorrer("lib")]) assert.doesNotMatch(fuente(f), /supabase\/schema\.sql/, f);
+  });
+
+  test("el único esquema del repositorio es sync_schema.sql y todas las referencias apuntan a él", () => {
+    assert.deepEqual(recorrer("supabase").filter((f) => f.endsWith(".sql")), ["supabase/sync_schema.sql"]);
+    assert.deepEqual(readdirSync(RAIZ).filter((f) => f.endsWith(".sql")), []);
+    for (const f of [...recorrer("app"), ...recorrer("lib"), ...recorrer("supabase"), ...recorrer("tests"), ...recorrer("scripts"), "README.md", "AGENTS.md"]) {
+      for (const [, nombre] of fuente(f).matchAll(/supabase\/([\w-]+)\.sql/g)) assert.equal(nombre, "sync_schema", `${f} apunta a otro esquema`);
+    }
+    // Nada de lo que se pega en el SQL Editor puede vaciar ni borrar una tabla.
+    const sentencias = fuente("supabase/sync_schema.sql").split("\n").filter((linea) => !linea.trim().startsWith("--")).join("\n");
+    assert.doesNotMatch(sentencias, /drop\s+table|truncate|delete\s+from/i);
   });
 
   test("sync_schema.sql cubre lo que hacía y la tabla de intentos nace cerrada", () => {

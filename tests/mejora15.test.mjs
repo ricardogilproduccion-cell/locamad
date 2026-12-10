@@ -477,9 +477,7 @@ describe("la Orden de Rodaje es solo para el equipo interno", () => {
     for (const f of ["lib/orden-jornada.ts", "lib/orden-rodaje.ts", "lib/fases-foto.ts", "app/components/OrdenRodaje.tsx", "app/components/GaleriaFases.tsx", "app/components/ComparadorFases.tsx"]) {
       assert.doesNotMatch(fuente(f), /from "[^"]*supabase|fetch\(|sessionStorage\./i, f);
     }
-    for (const f of ["supabase/sync_schema.sql", "supabase/schema.sql"]) {
-      assert.doesNotMatch(fuente(f), /orden_rodaje|call_sheet|fases_foto|fasesFoto|ordenRodaje/i, f);
-    }
+    assert.doesNotMatch(fuente("supabase/sync_schema.sql"), /orden_rodaje|call_sheet|fases_foto|fasesFoto|ordenRodaje/i);
     // sync_schema.sql sigue siendo idempotente: sin drop table ni delete.
     const sentencias = fuente("supabase/sync_schema.sql").split("\n").filter((linea) => !linea.trim().startsWith("--")).join("\n");
     assert.doesNotMatch(sentencias, /drop\s+table|truncate|delete\s+from/i);

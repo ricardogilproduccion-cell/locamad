@@ -477,7 +477,7 @@ describe("Cover Sets, scouting de campo y matriz son internos", () => {
     for (const f of ["lib/cover-sets.ts", "lib/scouting-campo.ts", "lib/matriz-distancias.ts", "app/components/CoverSetFicha.tsx", "app/components/CoverSetParada.tsx", "app/components/MatrizDistancias.tsx"]) {
       assert.doesNotMatch(fuente(f), /from "[^"]*supabase|fetch\(|localStorage\.|sessionStorage\./i, f);
     }
-    for (const f of ["supabase/sync_schema.sql", "supabase/schema.sql"]) assert.doesNotMatch(fuente(f), /cover_?set|plan_?b|matriz_?distancias|scouting_?campo/i, f);
+    assert.doesNotMatch(fuente("supabase/sync_schema.sql"), /cover_?set|plan_?b|matriz_?distancias|scouting_?campo/i);
     const sentencias = fuente("supabase/sync_schema.sql").split("\n").filter((linea) => !linea.trim().startsWith("--")).join("\n");
     assert.doesNotMatch(sentencias, /drop\s+table|truncate|delete\s+from/i);
   });

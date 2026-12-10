@@ -432,7 +432,7 @@ describe("todo lo nuevo es interno: nada llega a invitados, a la vista de client
     for (const f of ["lib/secuencias-localizacion.ts", "lib/cierre-localizacion.ts", "lib/pase-operativo.ts", "app/components/SecuenciasLocalizacion.tsx", "app/components/CierreLocalizacion.tsx", "app/components/PaseOperativo.tsx"]) {
       assert.doesNotMatch(fuente(f), /from "[^"]*supabase|fetch\(|localStorage\.|sessionStorage\./i, f);
     }
-    const esquema = [fuente("supabase/sync_schema.sql"), fuente("supabase/schema.sql")].join("\n");
+    const esquema = fuente("supabase/sync_schema.sql");
     assert.doesNotMatch(esquema, /secuencias|wrap|cierre_|pase_/i);
   });
 

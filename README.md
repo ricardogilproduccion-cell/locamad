@@ -6,6 +6,10 @@ LocaMad usa NextAuth con credenciales y contraseñas almacenadas como hash bcryp
 
 Para crear o actualizar la cuenta de prueba sin borrar el catálogo, ejecuta `npm run seed:auth`. La cuenta es `produccion@locamad.es` y no tiene contraseña por defecto: define `LOCAMAD_DEMO_PASSWORD` (mínimo 12 caracteres, que no quede en el repositorio) antes de ejecutar el seed; ojo, sobrescribe la contraseña actual de esa cuenta. En el despliegue define además `NEXTAUTH_SECRET` y `NEXTAUTH_URL`.
 
+## Base de datos (Supabase)
+
+El único esquema oficial es [supabase/sync_schema.sql](supabase/sync_schema.sql). Pégalo entero en Supabase > SQL Editor y pulsa Run, tanto en un proyecto nuevo como para actualizar uno existente: es idempotente, no borra filas y deja las tablas con RLS activado y sin acceso para la clave anónima. Vuelve a ejecutarlo cuando una versión nueva de la app avise de que faltan tablas o columnas.
+
 ## Fotografías de scouting
 
 Las fotos se guardan en `Localizacion.fotos`; la primera URL de la lista es la portada. En desarrollo se almacenan en `public/uploads`. En Vercel, conecta un almacén Vercel Blob al proyecto y configura `BLOB_READ_WRITE_TOKEN`; la carga directa a Blob evita depender del sistema de archivos efímero de las funciones serverless. Se admiten JPG, PNG y WebP de hasta 8 MB, con un máximo de ocho fotos por localización.
