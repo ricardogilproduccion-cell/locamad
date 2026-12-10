@@ -19,7 +19,9 @@ import { territorioDe } from "@/lib/territorio";
 import type { GestionLocalizacion } from "@/lib/gestion-localizacion";
 import {
   ESTADOS_TRAMITE,
+  MAX_AYUNTAMIENTO,
   MAX_EXPEDIENTE,
+  MAX_PLAZO_HABILES,
   ORGANISMOS_TRAMITE,
   cambiosDeTramite,
   conDocumento,
@@ -28,6 +30,8 @@ import {
   leerTramite,
   type NivelAlertaTramite,
 } from "@/lib/tramite-permiso";
+import { CLASE_SEMAFORO_EXPEDIENTE, ETIQUETA_SEMAFORO, PRESETS_PLAZO, evaluarExpediente } from "@/lib/expediente-plazos";
+import { conCoste } from "@/lib/costes-localizacion";
 
 const claseNivel: Record<NivelAlertaTramite, string> = {
   sin_datos: "bg-[#eceee9] text-[#31382f]",
@@ -42,7 +46,9 @@ export function InsigniaTramite({ tramite, compacta = false }: { tramite: unknow
   const { t } = useIdioma();
   const alerta = evaluarTramite(tramite);
   if (!alerta.requiereAtencion) return null;
-  const corto = alerta.nivel === "vencido" ? "Permiso fuera de plazo" : alerta.nivel === "urgente" ? "Permiso urgente" : "Permiso pendiente";
+  const estado = leerTramite(tramite).estado;
+  const corto =
+    estado === "denegado" ? "Permiso denegado" : alerta.nivel === "vencido" ? "Permiso fuera de plazo" : estado === "subsanacion" ? "Subsanación" : alerta.nivel === "urgente" ? "Permiso urgente" : "Permiso pendiente";
   return (
     <span
       className={`inline-flex items-center gap-1 rounded-full px-2 font-mono text-[10px] font-semibold uppercase tracking-wider ${compacta ? "h-5" : "h-6"} ${claseNivel[alerta.nivel]}`}
@@ -69,6 +75,7 @@ export default function PermisoRodaje({
   prefijo,
   ubicacion,
   onGenerarMemoria,
+  plazoSugerido,
 }: {
   gestion: Partial<GestionLocalizacion>;
   onChange: (cambios: Partial<GestionLocalizacion>) => void;
@@ -78,12 +85,16 @@ export default function PermisoRodaje({
   ubicacion?: Pick<ContextoVentanilla, "municipio" | "direccion" | "latitud" | "longitud" | "fechaRodaje" | "corteOEstacionamiento" | "textoFicha">;
   /** Abre el generador de Memoria Técnica / Solicitud de esta ficha (documento interno: solo se pasa a equipo de gestión). */
   onGenerarMemoria?: () => void;
+  /** Plazo orientativo según la tipología de la ficha, si no se anota otro. */
+  plazoSugerido?: number;
 }) {
   const { t } = useIdioma();
   const base = useId();
   const id = prefijo ?? base;
   const tramite = leerTramite(gestion.tramite);
   const alerta = evaluarTramite(tramite);
+  const expediente = evaluarExpediente(tramite, gestion.fechaRodaje, undefined, plazoSugerido);
+  const fechaLarga = (iso: string) => iso.split("-").reverse().join("/");
   const cambiar = (cambios: Parameters<typeof conTramite>[1]) => onChange(cambiosDeTramite(conTramite(tramite, cambios), gestion));
   const marcarDocumento = (documento: Parameters<typeof conDocumento>[1], marcado: boolean) => onChange(cambiosDeTramite(conDocumento(tramite, documento, marcado), gestion));
 
@@ -98,14 +109,14 @@ export default function PermisoRodaje({
   const rotuloAcceso = "font-mono text-[9px] font-medium uppercase tracking-[0.1em] text-[#7D5A30]";
 
   return (
-    <section aria-label={t("Gestor de permisos de rodaje")} className="locamad-no-print border border-[#D6D3D1]/70 bg-white p-3.5" data-permiso-rodaje="">
+    <section aria-label={t("Expediente y plazos administrativos")} className="locamad-no-print border border-[#D6D3D1]/70 bg-white p-3.5" data-permiso-rodaje="">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="flex items-center gap-1.5 font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">
-          <FileCheck2 aria-hidden="true" size={13} /> {t("Permisos de rodaje")}
+          <FileCheck2 aria-hidden="true" size={13} /> {t("Expediente y plazos administrativos")}
         </h3>
         {alerta.nivel !== "sin_datos" && (
           <span className={`px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.06em] ${claseNivel[alerta.nivel]}`} data-nivel-tramite={alerta.nivel}>
-            {alerta.nivel === "ok" ? t("Concedido") : alerta.nivel === "vencido" ? t("Fuera de plazo") : alerta.nivel === "urgente" ? t("Urgente") : t("Pendiente")}
+            {tramite.estado === "denegado" ? t("Denegado") : alerta.nivel === "ok" ? t("Concedido") : alerta.nivel === "vencido" ? t("Fuera de plazo") : alerta.nivel === "urgente" ? t("Urgente") : t("Pendiente")}
           </span>
         )}
       </div>
@@ -116,6 +127,24 @@ export default function PermisoRodaje({
           <CircleAlert aria-hidden="true" className="mt-px shrink-0" size={14} /> {t(alerta.texto)}
         </p>
       )}
+
+      <div className={`mt-2.5 px-2.5 py-2 ${CLASE_SEMAFORO_EXPEDIENTE[expediente.semaforo]}`} data-semaforo-expediente={expediente.semaforo} role="status">
+        <p className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+          <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.1em]">
+            <i aria-hidden="true" className="mr-1.5 inline-block size-2 rounded-full bg-current" />
+            {t(ETIQUETA_SEMAFORO[expediente.semaforo])}
+          </span>
+          {expediente.diasHastaRodaje !== null && expediente.diasHastaRodaje >= 0 && (
+            <span className="font-mono text-[11px] font-semibold">
+              {expediente.diasHastaRodaje} {t("días hábiles hasta el rodaje")}
+            </span>
+          )}
+        </p>
+        <p className="mt-1 text-xs font-semibold">
+          {t(expediente.texto)}
+          {expediente.fecha && ` ${fechaLarga(expediente.fecha)}`}
+        </p>
+      </div>
 
       <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
         <label className={rotulo} htmlFor={`${id}-organismo`}>
@@ -128,6 +157,14 @@ export default function PermisoRodaje({
               </option>
             ))}
           </select>
+        </label>
+        <label className={rotulo} htmlFor={`${id}-ayuntamiento`}>
+          {t("Ayuntamiento u oficina")}
+          <input className={campo} disabled={!editable} id={`${id}-ayuntamiento`} maxLength={MAX_AYUNTAMIENTO} onChange={(evento) => cambiar({ ayuntamiento: evento.target.value })} placeholder={t("Distrito, concejalía o registro")} value={tramite.ayuntamiento ?? ""} />
+        </label>
+        <label className={rotulo} htmlFor={`${id}-presentacion`}>
+          {t("Presentado en sede electrónica")}
+          <input className={campo} disabled={!editable} id={`${id}-presentacion`} onChange={(evento) => cambiar({ fechaPresentacion: evento.target.value })} type="date" value={tramite.fechaPresentacion ?? ""} />
         </label>
         <label className={rotulo} htmlFor={`${id}-fecha`}>
           {t("Fecha límite de tramitación")}
@@ -145,6 +182,53 @@ export default function PermisoRodaje({
             value={tramite.expediente ?? ""}
           />
         </label>
+        <label className={rotulo} htmlFor={`${id}-plazo`}>
+          {t("Plazo legal estimado (días hábiles)")}
+          <input
+            className={campo}
+            disabled={!editable}
+            id={`${id}-plazo`}
+            inputMode="numeric"
+            max={MAX_PLAZO_HABILES}
+            min={1}
+            onChange={(evento) => cambiar({ plazoHabiles: evento.target.value && String(Math.min(Number(evento.target.value), MAX_PLAZO_HABILES)) })}
+            placeholder={plazoSugerido ? `${t("Orientativo")}: ${plazoSugerido}` : ""}
+            type="number"
+            value={tramite.plazoHabiles ?? ""}
+          />
+        </label>
+        <label className={rotulo} htmlFor={`${id}-tasa`}>
+          {t("Tasa municipal / ocupación (€)")}
+          <input
+            className={campo}
+            disabled={!editable}
+            id={`${id}-tasa`}
+            inputMode="decimal"
+            min={0}
+            onChange={(evento) => onChange({ costes: conCoste(gestion.costes, "tasas", evento.target.value) })}
+            step="any"
+            type="number"
+            value={gestion.costes?.tasas ?? ""}
+          />
+        </label>
+        <div aria-label={t("Plazos orientativos")} className="flex flex-wrap gap-1.5 sm:col-span-2" role="group">
+          {PRESETS_PLAZO.map((preset) => (
+            <button
+              aria-pressed={tramite.plazoHabiles === preset.dias}
+              className={`min-h-9 rounded-full border px-3 text-[11px] font-semibold transition-colors disabled:opacity-60 ${
+                tramite.plazoHabiles === preset.dias ? "border-[#14362B] bg-[#14362B] text-white" : "border-[#D6D3D1]/70 bg-white text-[#14362B] hover:bg-[#F4F1EA]"
+              }`}
+              data-preset-plazo={preset.dias}
+              disabled={!editable}
+              key={preset.dias}
+              onClick={() => cambiar({ plazoHabiles: String(preset.dias) })}
+              type="button"
+            >
+              {preset.dias} {t("días")} · {t(preset.etiqueta)}
+            </button>
+          ))}
+        </div>
+        <p className="text-[10px] leading-4 text-[#6B6962] sm:col-span-2">{t("Plazos orientativos: confirma el plazo real con la administración que tramita.")}</p>
       </div>
 
       {ubicacion && (

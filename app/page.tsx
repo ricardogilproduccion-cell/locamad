@@ -6,6 +6,7 @@ import { authOptions } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { leerEliminadas } from "@/lib/eliminadas-servidor";
 import { cargarPresentacion } from "@/lib/presentacion-servidor";
+import { clienteServicio } from "@/lib/supabase-servidor";
 import { localizacionDeConsulta } from "@/lib/privacidad";
 import { esDelEspacio, filtroLocalizaciones, filtroProyectos, puedeLeerProyecto } from "@/lib/espacio";
 import { ambitoDeSesionServidor } from "@/lib/espacio-servidor";
@@ -48,7 +49,10 @@ async function CatalogoLocalizaciones({ searchParams }: { searchParams: Parametr
     const soloIds = typeof parametros.loc === "string" ? parametros.loc.slice(0, 4000).split(".") : null;
     // La sesión no cambia lo que se muestra; solo decide cuánto se limpia de este navegador.
     const revisor = await getServerSession(authOptions);
-    return <PresentacionCliente datos={await cargarPresentacion(proyectoPedido, soloIds)} sesionDeGestion={puedeGestionarLocalizaciones(revisor?.user?.rol)} />;
+    const datos = await cargarPresentacion(proyectoPedido, soloIds);
+    // Las valoraciones se guardan en Supabase: sin la clave de servicio no se ofrece el selector.
+    const proyectoValorable = datos && clienteServicio() ? proyectoPedido : null;
+    return <PresentacionCliente datos={datos} proyectoValorable={proyectoValorable} sesionDeGestion={puedeGestionarLocalizaciones(revisor?.user?.rol)} />;
   }
   const session = await getServerSession(authOptions);
   if (!session) {

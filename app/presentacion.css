@@ -655,3 +655,141 @@
   color: var(--dsr-ambar);
   font-weight: 700;
 }
+
+/* ---------- Sala de aprobación: valoración del cliente / dirección ---------- */
+.vc {
+  --vc-fondo: #ffffff;
+  --vc-tinta: #1f2420;
+  --vc-suave: #6b6962;
+  --vc-linea: #ddd9cf;
+  --vc-verde: #1b3b2b;
+  --vc-sobre-verde: #f5f3ee;
+  --vc-dorado: #c5a45d;
+  --vc-error: #9a4338;
+  display: grid;
+  gap: 8px;
+  color: var(--vc-tinta);
+}
+
+@media screen {
+  :root[data-theme="dark"] .vc {
+    --vc-fondo: #161614;
+    --vc-tinta: #f4f1ea;
+    --vc-suave: #b0ab9f;
+    --vc-linea: #2c2926;
+    --vc-verde: #26805d;
+    --vc-sobre-verde: #ffffff;
+    --vc-error: #f0a597;
+  }
+}
+
+.vc-opciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.vc-opcion {
+  display: inline-flex;
+  min-height: 38px;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid var(--vc-linea);
+  border-radius: 999px;
+  background: var(--vc-fondo);
+  padding: 0 12px;
+  color: var(--vc-tinta);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.vc-opcion[aria-pressed="true"] {
+  border-color: var(--vc-verde);
+  background: var(--vc-verde);
+  color: var(--vc-sobre-verde);
+}
+
+.vc-opcion[aria-pressed="true"][data-valor="favorita"] svg {
+  color: var(--vc-dorado);
+}
+
+.vc-detalle {
+  display: grid;
+  gap: 8px;
+  border-left: 2px solid var(--vc-dorado);
+  padding-left: 10px;
+}
+
+.vc-detalle label {
+  display: grid;
+  gap: 4px;
+  color: var(--vc-suave);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.vc-detalle textarea,
+.vc-detalle input {
+  width: 100%;
+  border: 1px solid var(--vc-linea);
+  background: var(--vc-fondo);
+  padding: 8px 10px;
+  color: var(--vc-tinta);
+  /* 16px evita que iOS haga zoom al escribir. */
+  font-size: 16px;
+  font-weight: 400;
+}
+
+.vc-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.vc-enviar {
+  min-height: 38px;
+  background: var(--vc-verde);
+  padding: 0 16px;
+  color: var(--vc-sobre-verde);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.vc-enviar:disabled {
+  opacity: 0.6;
+}
+
+.vc-cancelar {
+  color: var(--vc-suave);
+  font-size: 12px;
+  text-decoration: underline;
+}
+
+.vc-enviada {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  color: var(--vc-suave);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.vc-aviso {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.vc-aviso:empty {
+  display: none;
+}
+
+.vc-aviso[data-tipo="error"] {
+  color: var(--vc-error);
+}
+
+.pr-tarjeta-texto > .vc,
+.pr-ficha-info > .vc {
+  margin-top: 12px;
+}

@@ -41,6 +41,8 @@ import {
   type NivelEvento,
   type ResumenMando,
 } from "@/lib/centro-mando";
+import { CLASE_SEMAFORO_EXPEDIENTE, ETIQUETA_SEMAFORO, evaluarExpediente, hayExpediente } from "@/lib/expediente-plazos";
+import { etiquetaEstadoTramite, leerTramite } from "@/lib/tramite-permiso";
 import { useIdioma } from "./IdiomaContexto";
 
 type Pestana = "mando" | "calendario" | "plazos" | "presupuesto";
@@ -101,6 +103,13 @@ export default function PanelControlProyecto({ proyectoId, nombreProyecto, entra
     return eventosCalendario(filasBase, jornadasProyecto, tramites, hoy);
   }, [filasBase, gestion, jornadasProyecto, hoy]);
   const [mes, setMes] = useState(() => mesInicialCalendario(eventos, hoy));
+  // Expedientes que van justos o vencidos: se avisa en cualquier pestaña.
+  const alertasExpediente = useMemo(() => {
+    const semaforos = resumen.filas
+      .filter((fila) => fila.plazo.dias > 0 || hayExpediente(gestion[fila.entrada.id]?.tramite))
+      .map((fila) => evaluarExpediente(gestion[fila.entrada.id]?.tramite, gestion[fila.entrada.id]?.fechaRodaje, hoy, fila.plazo.dias).semaforo);
+    return { rojo: semaforos.filter((s) => s === "rojo").length, ambar: semaforos.filter((s) => s === "ambar").length };
+  }, [resumen.filas, gestion, hoy]);
   const conteo = (estado: EstadoPlazo) => resumen.filas.filter((f) => f.plazo.estado === estado).length;
 
   const formatoFecha = useMemo(() => new Intl.DateTimeFormat(locale, { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }), [locale]);
@@ -227,6 +236,18 @@ export default function PanelControlProyecto({ proyectoId, nombreProyecto, entra
           </div>
 
           <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6">
+            {(alertasExpediente.rojo > 0 || alertasExpediente.ambar > 0) && (
+              <div className="mb-3 flex flex-wrap items-center gap-2 text-xs font-semibold" data-alertas-expediente="" role="status">
+                <span className="text-[#14362B]">{t("Expedientes y permisos")}:</span>
+                {alertasExpediente.rojo > 0 && <span className={`rounded-full px-3 py-1 ${CLASE_SEMAFORO_EXPEDIENTE.rojo}`}>{alertasExpediente.rojo} · {t("vencidos o en alerta")}</span>}
+                {alertasExpediente.ambar > 0 && <span className={`rounded-full px-3 py-1 ${CLASE_SEMAFORO_EXPEDIENTE.ambar}`}>{alertasExpediente.ambar} · {t("con el plazo justo")}</span>}
+                {pestana !== "plazos" && (
+                  <button className="underline underline-offset-2" onClick={() => setPestana("plazos")} type="button">
+                    {t("Ver plazos")}
+                  </button>
+                )}
+              </div>
+            )}
             {resumen.filas.length === 0 ? (
               <p className="rounded-2xl border border-dashed border-[#D8D5CE] bg-white p-8 text-center text-sm text-[#6B6962]">
                 {t("No hay localizaciones aprobadas o en gestión en este proyecto. Cambia su estado desde la tarjeta o marca «Incluir propuestas».")}
@@ -245,7 +266,7 @@ export default function PanelControlProyecto({ proyectoId, nombreProyecto, entra
                   ))}
                 </div>
                 <div className="overflow-x-auto rounded-2xl border border-[#D6D3D1]/70 bg-white">
-                  <table className="w-full min-w-[860px] border-collapse text-left text-xs">
+                  <table className="w-full min-w-[1080px] border-collapse text-left text-xs">
                     <thead>
                       <tr className="border-b border-[#D6D3D1]/50">
                         <th className={cabeceraTabla}>{t("Localización")}</th>
@@ -253,6 +274,7 @@ export default function PanelControlProyecto({ proyectoId, nombreProyecto, entra
                         <th className={cabeceraTabla}>{t("Antelación")}</th>
                         <th className={cabeceraTabla}>{t("Fecha límite de presentación")}</th>
                         <th className={cabeceraTabla}>{t("Semáforo")}</th>
+                        <th className={cabeceraTabla}>{t("Expediente")}</th>
                         <th className={cabeceraTabla}>{t("Condiciones")}</th>
                       </tr>
                     </thead>
@@ -286,6 +308,9 @@ export default function PanelControlProyecto({ proyectoId, nombreProyecto, entra
                                 {t(ETIQUETA_ESTADO_PLAZO[fila.plazo.estado])}
                               </span>
                               <p className="mt-0.5 text-[10px] text-[#6B6962]">{textoPlazo(fila)}</p>
+                            </td>
+                            <td className="w-56 px-2 py-2">
+                              <CeldaExpediente gestion={g} plazoSugerido={fila.plazo.dias} />
                             </td>
                             <td className="px-2 py-2">
                               <label className="flex cursor-pointer items-center gap-1.5 text-[11px] text-[#4A4842]">
@@ -535,6 +560,27 @@ export default function PanelControlProyecto({ proyectoId, nombreProyecto, entra
           document.body,
         )}
     </>
+  );
+}
+
+/** Semáforo del expediente de una localización en la tabla de plazos: estado, número y qué hay que hacer. */
+function CeldaExpediente({ gestion, plazoSugerido }: { gestion: Partial<GestionLocalizacion> | undefined; plazoSugerido: number }) {
+  const { t } = useIdioma();
+  if (plazoSugerido === 0 && !hayExpediente(gestion?.tramite)) return <p className="text-[10px] text-[#6B6962]">{t("Sin expediente")}</p>;
+  const tramite = leerTramite(gestion?.tramite);
+  const expediente = evaluarExpediente(tramite, gestion?.fechaRodaje, undefined, plazoSugerido);
+  return (
+    <div data-celda-expediente={expediente.semaforo}>
+      <span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-bold ${CLASE_SEMAFORO_EXPEDIENTE[expediente.semaforo]}`}>{t(ETIQUETA_SEMAFORO[expediente.semaforo])}</span>
+      <p className="mt-0.5 text-[10px] font-semibold text-[#31382f]">
+        {t(etiquetaEstadoTramite(tramite.estado) || "Borrador")}
+        {tramite.expediente && ` · ${tramite.expediente}`}
+      </p>
+      <p className="text-[10px] leading-4 text-[#6B6962]">
+        {t(expediente.texto)}
+        {expediente.fecha && ` ${expediente.fecha.split("-").reverse().join("/")}`}
+      </p>
+    </div>
   );
 }
 

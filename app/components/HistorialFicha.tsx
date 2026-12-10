@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowLeftRight, CalendarPlus, CloudRain, Flag, History, Images, ListOrdered, PackageCheck, ScrollText, Wallet, Hourglass } from "lucide-react";
+import { ArrowLeftRight, CalendarPlus, CloudRain, Flag, History, Images, ListOrdered, MessageSquareHeart, PackageCheck, ScrollText, Wallet, Hourglass } from "lucide-react";
 import { useIdioma } from "./IdiomaContexto";
 import { leerHistorial, type TipoHistorial } from "@/lib/historial-ficha";
 
@@ -16,6 +16,7 @@ const ICONOS: Record<TipoHistorial, typeof History> = {
   epoca: Hourglass,
   cierre: PackageCheck,
   prioridad: Flag,
+  cliente: MessageSquareHeart,
 };
 const ETIQUETAS: Record<TipoHistorial, string> = {
   estado: "Estado",
@@ -28,13 +29,14 @@ const ETIQUETAS: Record<TipoHistorial, string> = {
   epoca: "Época",
   cierre: "Cierre",
   prioridad: "Prioridad",
+  cliente: "Cliente",
 };
 const VISIBLES = 6;
 
 const formatoFecha = new Intl.DateTimeFormat("es-ES", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Madrid" });
 
 /**
- * Historial de actividad reciente de la ficha (estado, permisos, presupuesto, cierre y fianza, Cover Set, secuencias, época, prioridad, jornada y galería).
+ * Historial de actividad reciente de la ficha (estado, permisos, presupuesto, cierre y fianza, Cover Set, secuencias, época, prioridad, jornada, galería y valoración del cliente).
  * SOLO equipo interno: el llamador no lo monta en vista de cliente ni para invitados, y el servidor tampoco envía estos datos.
  */
 export default function HistorialFicha({ historial }: { historial: unknown }) {

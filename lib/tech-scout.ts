@@ -59,9 +59,54 @@ export const CHECKS_VIABILIDAD = [
 
 export type CheckViabilidad = (typeof CHECKS_VIABILIDAD)[number]["id"];
 
+// ---------- Visita técnica por departamento ----------
+
+export const DEPARTAMENTOS_VISITA = [
+  {
+    id: "foto",
+    etiqueta: "Fotografía / Eléctricos",
+    puntos: [
+      { id: "foto.sol", etiqueta: "Sol y orientación a la hora de rodaje" },
+      { id: "foto.toma", etiqueta: "Toma eléctrica o sitio para el grupo" },
+      { id: "foto.tiradas", etiqueta: "Cuadro accesible y tiradas de cable" },
+    ],
+  },
+  {
+    id: "sonido",
+    etiqueta: "Sonido Directo",
+    puntos: [
+      { id: "sonido.ruido", etiqueta: "Ruido ambiente y tráfico a la hora de rodaje" },
+      { id: "sonido.acustica", etiqueta: "Acústica y reverberación del interior" },
+      { id: "sonido.fuentes", etiqueta: "Fuentes controlables (neveras, climatización, obras)" },
+    ],
+  },
+  {
+    id: "arte",
+    etiqueta: "Arte / Ambientación",
+    puntos: [
+      { id: "arte.suelos", etiqueta: "Protección de suelos y paredes" },
+      { id: "arte.patrimonio", etiqueta: "Elementos protegidos o de patrimonio" },
+      { id: "arte.mobiliario", etiqueta: "Mobiliario a retirar y dónde guardarlo" },
+    ],
+  },
+  {
+    id: "accesos",
+    etiqueta: "Localizaciones / Accesos",
+    puntos: [
+      { id: "accesos.corte", etiqueta: "Corte de calle, vado o reserva de estacionamiento" },
+      { id: "accesos.carga", etiqueta: "Carga, descarga y paso de material" },
+      { id: "accesos.base", etiqueta: "Base, aseos y comedor" },
+    ],
+  },
+] as const;
+
+const PUNTOS_VISITA: readonly string[] = DEPARTAMENTOS_VISITA.flatMap((d) => d.puntos.map((p) => p.id));
+
 export interface TechScout {
   checks: Partial<Record<CheckViabilidad, EstadoViabilidad>>;
   permisoTipo?: PermisoTipo;
+  /** Puntos ya verificados en la visita técnica (ids de DEPARTAMENTOS_VISITA, en su orden). */
+  puntos?: string[];
 }
 
 const ESTADOS = new Set<string>(ESTADOS_VIABILIDAD.map((e) => e.id));
@@ -78,7 +123,40 @@ export function leerTechScout(valor: unknown): TechScout {
   }
   const salida: TechScout = { checks };
   if (typeof valor.permisoTipo === "string" && TIPOS_PERMISO.has(valor.permisoTipo)) salida.permisoTipo = valor.permisoTipo as PermisoTipo;
+  if (Array.isArray(valor.puntos)) {
+    const marcados = new Set(valor.puntos);
+    const puntos = PUNTOS_VISITA.filter((id) => marcados.has(id));
+    if (puntos.length > 0) salida.puntos = puntos;
+  }
   return salida;
+}
+
+/** Marca o desmarca un punto de la visita técnica. */
+export function conPunto(techScout: unknown, punto: string, verificado: boolean): TechScout {
+  const actual = leerTechScout(techScout);
+  const puntos = new Set(actual.puntos ?? []);
+  if (verificado) puntos.add(punto);
+  else puntos.delete(punto);
+  return leerTechScout({ ...actual, puntos: [...puntos] });
+}
+
+export interface AvanceVisita {
+  hechos: number;
+  total: number;
+  porcentaje: number;
+  departamentos: { id: string; hechos: number; total: number; porcentaje: number }[];
+}
+
+const porciento = (hechos: number, total: number) => Math.round((hechos / total) * 100);
+
+export function avanceVisita(techScout: unknown): AvanceVisita {
+  const marcados = new Set(leerTechScout(techScout).puntos ?? []);
+  const departamentos = DEPARTAMENTOS_VISITA.map((d) => {
+    const hechos = d.puntos.filter((p) => marcados.has(p.id)).length;
+    return { id: d.id, hechos, total: d.puntos.length, porcentaje: porciento(hechos, d.puntos.length) };
+  });
+  const hechos = departamentos.reduce((suma, d) => suma + d.hechos, 0);
+  return { hechos, total: PUNTOS_VISITA.length, porcentaje: porciento(hechos, PUNTOS_VISITA.length), departamentos };
 }
 
 /** Pulsar el estado ya marcado lo quita. */

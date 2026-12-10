@@ -137,6 +137,17 @@ export function restarDiasHabiles(iso: string, dias: number) {
   return aIso(fecha);
 }
 
+/** Suma `dias` días hábiles a una fecha (el propio día de partida no cuenta). */
+export function sumarDiasHabiles(iso: string, dias: number) {
+  let fecha = aFecha(iso);
+  let restantes = dias;
+  while (restantes > 0) {
+    fecha = sumarDias(fecha, 1);
+    if (esDiaHabil(aIso(fecha))) restantes -= 1;
+  }
+  return aIso(fecha);
+}
+
 /** Máximo de días que se recorren uno a uno; más allá se estima (5 de cada 7), para no bloquear con fechas absurdas. */
 const MAX_RECORRIDO_DIAS = 800;
 

@@ -7,11 +7,14 @@ import { PERMISO_TIPOS } from "@/lib/propiedad-permisos";
 import {
   CHECKS_VIABILIDAD,
   DEPARTAMENTOS_NOTAS,
+  DEPARTAMENTOS_VISITA,
   ESTADOS_VIABILIDAD,
   MAX_NOTA_DEPARTAMENTO,
+  avanceVisita,
   conCheck,
   conNotaDepartamento,
   conPermisoTipo,
+  conPunto,
   leerNotasDepartamento,
   leerTechScout,
   resumenViabilidad,
@@ -53,6 +56,8 @@ export default function TechScout({
   const notasLeidas = leerNotasDepartamento(notas);
   const tech = leerTechScout(techScout);
   const resumen = resumenViabilidad(tech);
+  const avance = avanceVisita(tech);
+  const verificados = new Set(tech.puntos ?? []);
 
   return (
     <section aria-label={t("Tech Scout")} className="locamad-no-print border border-[#D6D3D1]/70 bg-white p-3.5" data-tech-scout="">
@@ -131,6 +136,38 @@ export default function TechScout({
           );
         })}
       </ul>
+
+      <div className="mt-4 flex items-baseline justify-between gap-3">
+        <h4 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">{t("Visita técnica por departamento")}</h4>
+        <span className="font-mono text-[11px] font-semibold text-[#14362B]" data-avance-visita={avance.porcentaje}>
+          {avance.porcentaje}% · {avance.hechos}/{avance.total}
+        </span>
+      </div>
+      <div aria-label={t("Porcentaje de revisión completado")} aria-valuemax={100} aria-valuemin={0} aria-valuenow={avance.porcentaje} className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-[#eceee9]" role="progressbar">
+        <div className="h-full bg-[#C5A45D] transition-[width]" style={{ width: `${avance.porcentaje}%` }} />
+      </div>
+      <div className="mt-2.5 grid gap-2.5 sm:grid-cols-2">
+        {DEPARTAMENTOS_VISITA.map((departamento, indice) => (
+          <fieldset className="border border-[#e5e8e1] p-2" data-departamento-visita={departamento.id} key={departamento.id}>
+            <legend className="px-1 text-xs font-semibold text-[#31382f]">
+              {t(departamento.etiqueta)} <span className="font-mono text-[10px] text-[#5D645B]">{avance.departamentos[indice].porcentaje}%</span>
+            </legend>
+            {departamento.puntos.map((punto) => (
+              <label className="flex min-h-9 cursor-pointer items-center gap-2 text-[11px] leading-4 text-[#31382f]" key={punto.id}>
+                <input
+                  checked={verificados.has(punto.id)}
+                  className="size-4 shrink-0 accent-[#14362B]"
+                  data-punto={punto.id}
+                  disabled={!editable}
+                  onChange={(evento) => onTechScout(conPunto(tech, punto.id, evento.target.checked))}
+                  type="checkbox"
+                />
+                {t(punto.etiqueta)}
+              </label>
+            ))}
+          </fieldset>
+        ))}
+      </div>
     </section>
   );
 }

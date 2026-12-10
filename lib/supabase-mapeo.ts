@@ -1,6 +1,7 @@
 import type { Localizacion } from "@/app/components/ExploradorLocalizaciones";
 import { CHECKLIST_SCOUTING, nivelVerificacion, type GestionLocalizacion } from "./gestion-localizacion";
 import { PREFIJO_FOTOS_SUPABASE } from "./supabase";
+import { leerValoraciones } from "./valoracion-cliente";
 
 /** Fila de la tabla `locations` de Supabase (ver supabase/schema.sql). */
 export interface FilaLocation {
@@ -60,8 +61,9 @@ const CAMPOS_EXTRA_FICHA = [
   "valoracion",
 ] as const satisfies ReadonlyArray<keyof Localizacion>;
 
-// De la gestión local, estos dos viajan en columnas propias (verification_status y checklist).
-const GESTION_SIN_EXTRA = new Set(["verificacion", "checklist"]);
+// De la gestión local, dos viajan en columnas propias (verification_status y checklist); las valoraciones del cliente
+// las escribe solo el servidor (extra.clienteFeedback) y no se suben.
+const GESTION_SIN_EXTRA = new Set(["verificacion", "checklist", "clienteFeedback"]);
 
 const aJsonSeguro = (valor: unknown): unknown => {
   try {
@@ -152,6 +154,7 @@ export function datosDesdeFila(fila: FilaLocation): DatosDesdeFila {
       ...(gestion as Partial<GestionLocalizacion>),
       verificacion: nivelVerificacion(fila.verification_status),
       checklist: fila.checklist,
+      ...(Array.isArray(extra.clienteFeedback) ? { clienteFeedback: leerValoraciones(extra.clienteFeedback) } : {}),
     },
     estado: fila.status,
     notas: fila.notes ?? "",

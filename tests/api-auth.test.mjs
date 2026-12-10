@@ -47,7 +47,7 @@ const RUTAS = [
 
 // El manejador de NextAuth es el propio inicio de sesión: no se protege con una sesión.
 // /api/registro es pública por diseño (crear una cuenta no puede exigir sesión): tiene sus propias pruebas más abajo.
-const EXENTAS = new Set(["auth/[...nextauth]/route.ts", "registro/route.ts"]);
+const EXENTAS = new Set(["auth/[...nextauth]/route.ts", "registro/route.ts", "valoracion/route.ts"]);
 
 const HTTP = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
 

@@ -13,6 +13,7 @@ import DossierPresentacion from "./DossierPresentacion";
 import Lookbook from "./Lookbook";
 import { limpiarPaginasOffline } from "./RegistroServiceWorker";
 import { limpiarResiduos } from "@/lib/limpieza-navegador";
+import SelectorValoracion from "./SelectorValoracion";
 
 type Vista = "galeria" | "mapa";
 
@@ -24,8 +25,17 @@ const zonaDe = (localizacion: LocalizacionPresentacion) => localizacion.distrito
 
 const sinAccion = () => undefined;
 
-/** Vista de cliente (?vista=cliente): presentación de solo lectura para dirección y arte. */
-export default function PresentacionCliente({ datos, sesionDeGestion = false }: { datos: DatosPresentacion | null; sesionDeGestion?: boolean }) {
+/** Vista de cliente (?vista=cliente): presentación para dirección y arte. Todo es de lectura salvo su propia valoración. */
+export default function PresentacionCliente({
+  datos,
+  sesionDeGestion = false,
+  proyectoValorable = null,
+}: {
+  datos: DatosPresentacion | null;
+  sesionDeGestion?: boolean;
+  /** Proyecto sobre el que se pueden enviar valoraciones; null si el servidor no puede guardarlas. */
+  proyectoValorable?: string | null;
+}) {
   // En un equipo compartido no debe quedar nada de quien lo usó antes.
   useEffect(() => {
     limpiarResiduos({ soloSelecciones: sesionDeGestion });
@@ -34,7 +44,7 @@ export default function PresentacionCliente({ datos, sesionDeGestion = false }: 
 
   return (
     <IdiomaProvider>
-      <Presentacion datos={datos} />
+      <Presentacion datos={datos} proyectoValorable={proyectoValorable} />
     </IdiomaProvider>
   );
 }
@@ -76,7 +86,7 @@ function Pildoras({
   );
 }
 
-function Presentacion({ datos }: { datos: DatosPresentacion | null }) {
+function Presentacion({ datos, proyectoValorable }: { datos: DatosPresentacion | null; proyectoValorable: string | null }) {
   const { t, idioma, setIdioma } = useIdioma();
   const { oscuro, fijarOscuro } = useTemaOscuro();
   const [vista, setVista] = useState<Vista>("galeria");
@@ -303,6 +313,7 @@ function Presentacion({ datos }: { datos: DatosPresentacion | null }) {
                   <button className="pr-enlace" onClick={() => setFichaId(l.id)} type="button">
                     {t("Ver ficha")} →
                   </button>
+                  {proyectoValorable && <SelectorValoracion compacto localizacionId={l.id} nombre={l.nombre} proyectoId={proyectoValorable} />}
                 </div>
               </li>
             ))}
@@ -310,7 +321,14 @@ function Presentacion({ datos }: { datos: DatosPresentacion | null }) {
         )}
       </main>
 
-      {ficha && <FichaPresentacion localizacion={ficha} onAmpliar={(indice) => setVisor({ id: ficha.id, indice })} onCerrar={() => setFichaId(null)} />}
+      {ficha && (
+        <FichaPresentacion
+          localizacion={ficha}
+          onAmpliar={(indice) => setVisor({ id: ficha.id, indice })}
+          onCerrar={() => setFichaId(null)}
+          valoracion={proyectoValorable && <SelectorValoracion key={ficha.id} localizacionId={ficha.id} nombre={ficha.nombre} proyectoId={proyectoValorable} />}
+        />
+      )}
 
       {enVisor && enVisor.fotos.length > 0 && (
         <VisorFotos fotos={enVisor.fotos} inicio={visor?.indice ?? 0} key={`${visor?.id}-${visor?.indice}`} onCerrar={() => setVisor(null)} pies={enVisor.pies} titulo={enVisor.nombre} />

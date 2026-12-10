@@ -1,4 +1,5 @@
-// Gestor de permisos de rodaje: organismo tramitador, estado del trámite, expediente y fecha límite.
+// Gestor de permisos de rodaje: organismo tramitador, estado del trámite, expediente, presentación en sede, plazo legal y
+// fecha límite. La tasa municipal se anota en gestion.costes.tasas (el mismo dato que el control económico).
 // Es información INTERNA de producción: vive en locations.extra.gestion.tramite (sin columnas nuevas), no está en ninguna
 // lista blanca de salida (lib/privacidad.ts, lib/presentacion-cliente.ts) y nunca llega a invitados ni a ?vista=cliente.
 // Lógica pura, sin acceso a datos ni al navegador.
@@ -16,10 +17,13 @@ export const ORGANISMOS_TRAMITE = [
 ] as const;
 
 export const ESTADOS_TRAMITE = [
-  { id: "sin_iniciar", etiqueta: "Sin iniciar" },
+  // El id «sin_iniciar» se conserva para no perder lo ya guardado.
+  { id: "sin_iniciar", etiqueta: "Borrador" },
   { id: "presentado", etiqueta: "Presentado" },
   { id: "tasa_pagada", etiqueta: "Tasa pagada" },
+  { id: "subsanacion", etiqueta: "Subsanación" },
   { id: "concedido", etiqueta: "Concedido" },
+  { id: "denegado", etiqueta: "Denegado" },
 ] as const;
 
 /** Documentación habitual para preparar el expediente antes de entrar al formulario (checklist rápido de la ficha de trámite). */
@@ -39,6 +43,12 @@ export interface TramitePermiso {
   organismo?: OrganismoTramite;
   estado?: EstadoTramite;
   expediente?: string;
+  /** Ayuntamiento u oficina concreta que tramita (texto libre). */
+  ayuntamiento?: string;
+  /** Fecha de presentación en la sede electrónica, YYYY-MM-DD. */
+  fechaPresentacion?: string;
+  /** Plazo legal estimado de resolución, en días hábiles. */
+  plazoHabiles?: number;
   /** Fecha límite de tramitación, YYYY-MM-DD. */
   fechaLimite?: string;
   /** Documentos del checklist ya preparados (ids de DOCUMENTOS_TRAMITE, sin repetir y en el orden del checklist). */
@@ -46,6 +56,8 @@ export interface TramitePermiso {
 }
 
 export const MAX_EXPEDIENTE = 60;
+export const MAX_AYUNTAMIENTO = 60;
+export const MAX_PLAZO_HABILES = 120;
 /** A partir de cuántos días de la fecha límite el aviso pasa a ser urgente. */
 export const DIAS_URGENTE = 7;
 
@@ -70,6 +82,10 @@ export function leerTramite(valor: unknown): TramitePermiso {
   if (typeof valor.organismo === "string" && ORGANISMOS.has(valor.organismo)) salida.organismo = valor.organismo as OrganismoTramite;
   if (typeof valor.estado === "string" && ESTADOS.has(valor.estado)) salida.estado = valor.estado as EstadoTramite;
   if (typeof valor.expediente === "string" && valor.expediente.trim()) salida.expediente = valor.expediente.trim().slice(0, MAX_EXPEDIENTE);
+  if (typeof valor.ayuntamiento === "string" && valor.ayuntamiento.trim()) salida.ayuntamiento = valor.ayuntamiento.slice(0, MAX_AYUNTAMIENTO);
+  if (fechaValida(valor.fechaPresentacion)) salida.fechaPresentacion = valor.fechaPresentacion;
+  const plazo = typeof valor.plazoHabiles === "number" || typeof valor.plazoHabiles === "string" ? Number(valor.plazoHabiles) : NaN;
+  if (Number.isInteger(plazo) && plazo >= 1 && plazo <= MAX_PLAZO_HABILES) salida.plazoHabiles = plazo;
   if (fechaValida(valor.fechaLimite)) salida.fechaLimite = valor.fechaLimite;
   if (Array.isArray(valor.documentos)) {
     // Solo ids conocidos, sin repetir y en el orden del checklist (lo guardado nunca altera el expediente).
@@ -102,20 +118,34 @@ export function conTramite(actual: unknown, cambios: Partial<Record<keyof Tramit
   return leerTramite(base);
 }
 
-const LEGADO: Record<EstadoTramite, PermisoEstado> = { sin_iniciar: "PENDIENTE", presentado: "EN_TRAMITE", tasa_pagada: "EN_TRAMITE", concedido: "APROBADO" };
+const LEGADO: Record<EstadoTramite, PermisoEstado> = {
+  sin_iniciar: "PENDIENTE",
+  presentado: "EN_TRAMITE",
+  tasa_pagada: "EN_TRAMITE",
+  subsanacion: "EN_TRAMITE",
+  concedido: "APROBADO",
+  denegado: "DENEGADO",
+};
 
 /**
  * Los consumidores antiguos (insignias, tablero, comparador, jornadas, filtros, CSV) leen permisoEstado y permisoFecha.
  * Para que sigan coherentes, al editar el trámite se derivan esos dos campos. Una denegación o una condición ya anotadas a
  * mano se respetan, salvo que el permiso se conceda.
  */
-export function camposLegadoDe(tramite: TramitePermiso, actual: Pick<GestionLocalizacion, "permisoEstado" | "permisoFecha"> | undefined): Pick<GestionLocalizacion, "permisoEstado" | "permisoFecha"> {
-  const previo = actual?.permisoEstado ?? "";
+export function camposLegadoDe(
+  tramite: TramitePermiso,
+  actual: Pick<GestionLocalizacion, "permisoEstado" | "permisoFecha" | "tramite"> | undefined,
+): Pick<GestionLocalizacion, "permisoEstado" | "permisoFecha"> {
+  // Una denegación que venía del propio trámite se deshace al cambiar su estado; la anotada a mano se respeta.
+  const denegadoPorTramite = leerTramite(actual?.tramite).estado === "denegado";
+  const previo = denegadoPorTramite ? "" : (actual?.permisoEstado ?? "");
   let permisoEstado: GestionLocalizacion["permisoEstado"] = previo;
   if (tramite.estado) {
     const derivado = LEGADO[tramite.estado];
     if (tramite.estado === "concedido") permisoEstado = previo === "CONDICIONADO" ? "CONDICIONADO" : derivado;
     else permisoEstado = previo === "DENEGADO" ? "DENEGADO" : derivado;
+  } else if (denegadoPorTramite) {
+    permisoEstado = "";
   }
   return { permisoEstado, permisoFecha: tramite.fechaLimite ?? "" };
 }
@@ -158,7 +188,11 @@ export function evaluarTramite(valor: unknown, hoy: string = hoyMadrid()): Alert
   if (tramite.estado === "concedido") return { nivel: "ok", dias: null, texto: "Permiso concedido", requiereAtencion: false };
   const dias = tramite.fechaLimite ? aDias(tramite.fechaLimite) - aDias(hoy) : null;
   const estado = tramite.estado ?? "sin_iniciar";
-  const etiquetaEstado = ESTADOS_TRAMITE.find((e) => e.id === estado)?.etiqueta ?? "Sin iniciar";
+  const etiquetaEstado = ESTADOS_TRAMITE.find((e) => e.id === estado)?.etiqueta ?? "Borrador";
+  if (estado === "denegado") return { nivel: "vencido", dias: null, texto: "Permiso denegado", requiereAtencion: true };
+  if (estado === "subsanacion" && (dias === null || dias >= 0)) {
+    return { nivel: "urgente", dias, texto: "Permiso en subsanación: el organismo pide corregir el expediente", requiereAtencion: true };
+  }
   if (dias !== null && dias < 0) {
     return { nivel: "vencido", dias, texto: `Permiso fuera de plazo (${etiquetaEstado.toLowerCase()}; límite ${fechaCorta(tramite.fechaLimite as string)})`, requiereAtencion: true };
   }

@@ -9,6 +9,7 @@ import { clasesTonoSemaforo, type TonoSemaforo } from "@/lib/gestion-localizacio
 import type { Led } from "@/lib/led-estado";
 import { etiquetaEncuadre, razonEncuadre, type EncuadreMesa } from "@/lib/encuadre";
 import type { Prioridad } from "@/lib/prioridad-candidato";
+import { VALORES_CLIENTE, type ValorCliente } from "@/lib/valoracion-cliente";
 import { LedEstado, VisorEncuadre } from "./CintaTecnica";
 import { InsigniaPrioridad } from "./PrioridadFicha";
 import { useIdioma } from "./IdiomaContexto";
@@ -42,6 +43,8 @@ export interface DatosInspector {
     radar: string;
     notas: string[];
     prioridad: Prioridad | "";
+    /** Última valoración recibida del cliente / dirección. */
+    valoracion: { valor: ValorCliente; nombre?: string; nota?: string } | null;
     /** Avisos operativos vigentes (ZBEDEP, permiso por atender, fianza pendiente). */
     avisos: string[];
   } | null;
@@ -315,6 +318,15 @@ export default function InspectorCinematico({ datos, encuadre, acciones, onCerra
                     </span>
                   ))}
                 </div>
+              </Seccion>
+            )}
+            {interno.valoracion && (
+              <Seccion titulo={t("Valoración del cliente / dirección")}>
+                <p className="text-[12px] font-semibold">
+                  {t(VALORES_CLIENTE.find((v) => v.id === interno.valoracion?.valor)?.etiqueta ?? "")}
+                  {interno.valoracion.nombre ? ` · ${interno.valoracion.nombre}` : ""}
+                </p>
+                {interno.valoracion.nota && <p className="mt-1 text-[11.5px] opacity-75 [overflow-wrap:anywhere]">«{interno.valoracion.nota}»</p>}
               </Seccion>
             )}
             {interno.radar && (

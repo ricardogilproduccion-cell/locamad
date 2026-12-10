@@ -5,6 +5,8 @@ import { clienteServicio } from "@/lib/supabase-servidor";
 import { TABLA_LOCALIZACIONES } from "@/lib/supabase";
 import { validarFila, type FilaLocation } from "@/lib/supabase-mapeo";
 import { conservarEconomia } from "@/lib/economia";
+import { esFilaPortadora } from "@/lib/valoracion-cliente";
+import { conservarValoracion } from "@/lib/valoracion-registro";
 import { filaDeConsulta } from "@/lib/privacidad";
 import { leerEliminadas, registrarEliminadasServidor } from "@/lib/eliminadas-servidor";
 import { ESPACIO_PRINCIPAL, esDelEspacio, escribeEnEspacio, espacioDeSesion, puedeLeerLocalizacion, marcaDeEspacio } from "@/lib/espacio";
@@ -44,7 +46,11 @@ export async function GET() {
   });
   // Contactos, tarifas, permisos y notas internas solo salen hacia los roles de gestión y solo de lo propio: lo compartido va en consulta.
   const gestiona = puedeGestionarLocalizaciones(sesion.user.rol);
-  const filas = vivas.map((fila) => (gestiona && esDelEspacio(ambito, String((fila as { id?: unknown }).id)) ? fila : filaDeConsulta(fila)));
+  const filas = vivas.flatMap((fila) => {
+    if (gestiona && esDelEspacio(ambito, String((fila as { id?: unknown }).id))) return [fila];
+    // Una fila que solo guarda valoraciones no tiene nada que enseñar a quien consulta.
+    return esFilaPortadora(fila) ? [] : [filaDeConsulta(fila)];
+  });
   return Response.json({ filas, eliminadas: eliminadas.filter((id) => esDelEspacio(ambito, id)) }, { headers: { "Cache-Control": "no-store" } });
 }
 
@@ -91,13 +97,16 @@ export async function POST(request: Request) {
   const descartadas = validas.filter((fila) => eliminadas.has(fila.id)).map((fila) => fila.id);
   if (filas.length === 0) return Response.json({ ok: true, guardadas: 0, eliminadas: descartadas, ajenas });
 
-  // Sin leer lo guardado no se escribe: podrían perderse tarifas.
+  // Sin leer lo guardado no se escribe: podrían perderse tarifas o valoraciones del cliente.
   const { data: guardadas, error: errorLectura } = await supabase.from(TABLA_LOCALIZACIONES).select("id,extra").in("id", filas.map((fila) => fila.id));
   if (errorLectura) {
     console.error("Supabase: no se pudo leer antes de guardar.", errorLectura.code, errorLectura.message);
     return Response.json({ error: "No se pudo guardar en Supabase." }, { status: 502 });
   }
-  const completas = filas.map((fila) => conservarEconomia(fila, guardadas?.find((guardada) => guardada.id === fila.id)));
+  const completas = filas.map((fila) => {
+    const guardada = guardadas?.find((otra) => otra.id === fila.id);
+    return conservarValoracion(conservarEconomia(fila, guardada), guardada);
+  });
 
   const { error } = await supabase.from(TABLA_LOCALIZACIONES).upsert(completas, { onConflict: "id" });
   if (error) {

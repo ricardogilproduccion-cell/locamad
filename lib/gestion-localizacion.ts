@@ -6,6 +6,7 @@ import type { CroquisLogistico } from "./croquis-logistico";
 import type { SecuenciaLocalizacion } from "./secuencias-localizacion";
 import type { CierreLocalizacion } from "./cierre-localizacion";
 import type { EntradaHistorial } from "./historial-ficha";
+import type { ValoracionCliente } from "./valoracion-cliente";
 import type { Prioridad } from "./prioridad-candidato";
 import type { FasesFoto } from "./fases-foto";
 import type { RadarEpoca } from "./epoca-anacronismos";
@@ -98,13 +99,15 @@ export interface GestionLocalizacion {
   /** Notas por departamento (ver lib/tech-scout.ts). INTERNAS: nunca salen del equipo de gestión. */
   notasDepartamento?: Partial<Record<"direccion" | "fotografia" | "arte" | "produccion", string>>;
   /** Checklist de viabilidad técnica (ver lib/tech-scout.ts). INTERNO. */
-  techScout?: { checks: Partial<Record<"camiones" | "corriente" | "ruido" | "permiso", "ok" | "revisar" | "no">>; permisoTipo?: PermisoTipo };
+  techScout?: { checks: Partial<Record<"camiones" | "corriente" | "ruido" | "permiso", "ok" | "revisar" | "no">>; permisoTipo?: PermisoTipo; puntos?: string[] };
   /** Trámite del permiso de rodaje (organismo, estado, expediente y fecha límite; ver lib/tramite-permiso.ts). INTERNO. */
   tramite?: TramitePermiso;
   /** Tasas, fianza y costes extra (ver lib/costes-localizacion.ts). INTERNO. */
   costes?: CostesLocalizacion;
   /** Historial de actividad de la ficha (ver lib/historial-ficha.ts). INTERNO: nunca sale del equipo de gestión. */
   historial?: EntradaHistorial[];
+  /** Valoraciones del cliente / dirección. Solo lectura: la escribe el servidor en extra.clienteFeedback y no se sube. */
+  clienteFeedback?: ValoracionCliente[];
   /** Id de la localización de la que se duplicó como sub-set (mismo emplazamiento, otro decorado). */
   subsetDe?: string;
 }

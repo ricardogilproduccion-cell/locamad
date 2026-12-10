@@ -110,7 +110,7 @@ describe("trámite del permiso", () => {
     assert.equal(L.tramite.etiquetaEstadoTramite("tasa_pagada"), "Tasa pagada");
     assert.equal(L.tramite.etiquetaOrganismo("x"), "");
     assert.equal(L.tramite.ORGANISMOS_TRAMITE.length, 7);
-    assert.equal(L.tramite.ESTADOS_TRAMITE.length, 4);
+    assert.equal(L.tramite.ESTADOS_TRAMITE.length, 6);
   });
 });
 

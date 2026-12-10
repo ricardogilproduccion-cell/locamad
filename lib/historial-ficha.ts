@@ -11,7 +11,7 @@ import { etiquetaNivel, leerRadar } from "./epoca-anacronismos";
 import { CHECKLIST_CIERRE, etiquetaEstadoFianza, leerCierre, type EstadoFianza } from "./cierre-localizacion";
 import { etiquetaPrioridad, leerPrioridad } from "./prioridad-candidato";
 
-export type TipoHistorial = "estado" | "permiso" | "presupuesto" | "jornada" | "galeria" | "cover" | "secuencias" | "epoca" | "cierre" | "prioridad";
+export type TipoHistorial = "estado" | "permiso" | "presupuesto" | "jornada" | "galeria" | "cover" | "secuencias" | "epoca" | "cierre" | "prioridad" | "cliente";
 
 export interface EntradaHistorial {
   /** Instante del cambio (ISO). */
@@ -34,7 +34,7 @@ export const MAX_TEXTO_HISTORIAL = 160;
 /** Los cambios seguidos del mismo campo y de la misma persona dentro de esta ventana se funden en uno. */
 export const VENTANA_AGRUPAR_MS = 10 * 60_000;
 
-const TIPOS: readonly TipoHistorial[] = ["estado", "permiso", "presupuesto", "jornada", "galeria", "cover", "secuencias", "epoca", "cierre", "prioridad"];
+const TIPOS: readonly TipoHistorial[] = ["estado", "permiso", "presupuesto", "jornada", "galeria", "cover", "secuencias", "epoca", "cierre", "prioridad", "cliente"];
 const esObjeto = (valor: unknown): valor is Record<string, unknown> => typeof valor === "object" && valor !== null && !Array.isArray(valor);
 const recortar = (valor: unknown, max: number) => (typeof valor === "string" ? valor.trim().slice(0, max) : "");
 const fechaIso = (valor: unknown) => typeof valor === "string" && /^\d{4}-\d{2}-\d{2}T/.test(valor) && !Number.isNaN(Date.parse(valor));
@@ -105,6 +105,9 @@ const CAMPOS: Record<string, DefinicionCampo> = {
   "tramite.organismo": { tipo: "permiso", etiqueta: "Organismo tramitador", formato: (v) => etiquetaOrganismo(v) || "—" },
   "tramite.fechaLimite": { tipo: "permiso", etiqueta: "Fecha límite del permiso", formato: fecha },
   "tramite.expediente": { tipo: "permiso", etiqueta: "Referencia de expediente", formato: (v) => v || "—", sinValores: true },
+  "tramite.fechaPresentacion": { tipo: "permiso", etiqueta: "Presentado en sede", formato: fecha },
+  "tramite.plazoHabiles": { tipo: "permiso", etiqueta: "Plazo legal estimado", formato: (v) => (v ? `${v} días hábiles` : "—") },
+  "tramite.ayuntamiento": { tipo: "permiso", etiqueta: "Oficina tramitadora", formato: (v) => v || "—" },
   permisoEstado: { tipo: "permiso", etiqueta: "Permiso", formato: permisoLegado },
   tarifaRodaje: { tipo: "presupuesto", etiqueta: "Tarifa de rodaje", formato: importe },
   tarifaMontaje: { tipo: "presupuesto", etiqueta: "Tarifa de montaje", formato: importe },
@@ -191,6 +194,9 @@ function valoresVigilados(gestion: Partial<GestionLocalizacion> | undefined): Re
     "tramite.organismo": tramite.organismo ?? "",
     "tramite.fechaLimite": tramite.fechaLimite ?? "",
     "tramite.expediente": tramite.expediente ?? "",
+    "tramite.fechaPresentacion": tramite.fechaPresentacion ?? "",
+    "tramite.plazoHabiles": tramite.plazoHabiles ? String(tramite.plazoHabiles) : "",
+    "tramite.ayuntamiento": tramite.ayuntamiento ?? "",
     permisoEstado: gestion?.permisoEstado ?? "",
     tarifaRodaje: (gestion?.tarifaRodaje ?? "").trim(),
     tarifaMontaje: (gestion?.tarifaMontaje ?? "").trim(),

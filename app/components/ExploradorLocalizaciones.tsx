@@ -93,14 +93,18 @@ import SetPlotter, { SetPlotterImpresion } from "./SetPlotter";
 import dynamic from "next/dynamic";
 import VentanaMeteo from "./VentanaMeteo";
 import PanelControlProyecto, { FechaPrevistaRodaje } from "./PanelControlProyecto";
-import { CLASE_ESTADO_PLAZO, ETIQUETA_ESTADO_PLAZO, calcularPlazo, detectarCondiciones, fechaMadridIso, motivoPlazo } from "@/lib/plazos-tramitacion";
+import { CLASE_ESTADO_PLAZO, DIAS_PLAZO, ETIQUETA_ESTADO_PLAZO, calcularPlazo, detectarCondiciones, fechaMadridIso, motivoPlazo } from "@/lib/plazos-tramitacion";
 import { calcularFila, resumenCompromiso, type EntradaPresupuesto } from "@/lib/presupuesto-proyecto";
 import PermisoRodaje, { InsigniaTramite } from "./PermisoRodaje";
 import HistorialFicha from "./HistorialFicha";
 import { desgloseCoste, importe, leerCostes } from "@/lib/costes-localizacion";
 import { tiempoTranscurrido } from "@/lib/cache-campo";
 import { useCampo } from "./useCampo";
-import { cambiosConHistorial, entradaDeEstado, entradaDeJornada, entradasDeGaleria, fusionarHistorial, gestionConEntradas, type NuevaEntrada } from "@/lib/historial-ficha";
+import { cambiosConHistorial, entradaDeEstado, entradaDeJornada, entradasDeGaleria, gestionConEntradas, type NuevaEntrada } from "@/lib/historial-ficha";
+import { esFilaPortadora, resumenValoraciones } from "@/lib/valoracion-cliente";
+import ValoracionRecibida, { InsigniaValoracion } from "./ValoracionRecibida";
+import SelectorValoracion from "./SelectorValoracion";
+import { historialDesdeServidor } from "@/lib/valoracion-registro";
 import { descargarBytes, generarPackProduccion } from "./packProduccion";
 import CostesLocalizacion from "./CostesLocalizacion";
 import { leerPlanta } from "@/lib/set-plotter";
@@ -1023,6 +1027,16 @@ function ExploradorInterno({
       const { ficha, gestion, estado, notas } = datosDesdeFila(fila);
       const id = fila.id;
       const base = localizaciones.find((localizacion) => localizacion.id === id);
+      const recibirValoracion = () =>
+        setGestionLocal((actuales) => ({
+          ...actuales,
+          [id]: { ...actuales[id], clienteFeedback: gestion.clienteFeedback, historial: historialDesdeServidor(actuales[id]?.historial, gestion.historial) },
+        }));
+      // Una fila que solo guarda la valoración del cliente no trae ficha, estado ni notas: no se aplica nada más.
+      if (esFilaPortadora(fila)) {
+        if (localizacionesCatalogo.some((localizacion) => localizacion.id === id)) recibirValoracion();
+        continue;
+      }
 
       if (base) {
         // Las fotos sin URL remota (rutas locales del servidor) se conservan junto a las de Storage.
@@ -1049,7 +1063,13 @@ function ExploradorInterno({
       }
       setGestionLocal((actuales) => ({
         ...actuales,
-        [id]: { ...actuales[id], ...gestion, ...(actuales[id]?.historial || gestion.historial ? { historial: fusionarHistorial(actuales[id]?.historial, gestion.historial) } : {}) },
+        [id]: {
+          ...actuales[id],
+          ...gestion,
+          // Las valoraciones del cliente y sus entradas son las del servidor.
+          ...(actuales[id]?.clienteFeedback || gestion.clienteFeedback ? { clienteFeedback: gestion.clienteFeedback } : {}),
+          ...(actuales[id]?.historial || gestion.historial ? { historial: historialDesdeServidor(actuales[id]?.historial, gestion.historial) } : {}),
+        },
       }));
       setEstadosLocales((actuales) => ({ ...actuales, [id]: estado }));
       setNotasJefatura((actuales) => ({ ...actuales, [id]: notas }));
@@ -2255,6 +2275,7 @@ function ExploradorInterno({
             radar,
             notas: leerNotasMesa(gestion?.notasMesa),
             prioridad: leerPrioridad(gestion?.prioridad),
+            valoracion: resumenValoraciones(gestion?.clienteFeedback).ultima,
             avisos: avisosActivos({ gestion, esZbedepCentro: localizacion.esZbedepCentro }).map((aviso) => aviso.etiqueta),
           },
     };
@@ -5347,7 +5368,7 @@ function ExploradorInterno({
                             const mostrarAsignacion = !ocultarInterno && !!asignacionActiva && etiquetaAsignacion.trim().toLowerCase() !== etiquetaEstado.trim().toLowerCase();
                             const hayInsignias =
                               localizacion.esZbedepCentro || localizacion.esZbe || localizacion.espacioBaseProd || !!plazoInsignia || mostrarAsignacion || jornadas.length > 0 ||
-                              (!ocultarInterno && (permisoEstadoValido(g?.permisoEstado) || evaluarTramite(g?.tramite).requiereAtencion));
+                              (!ocultarInterno && (permisoEstadoValido(g?.permisoEstado) || evaluarTramite(g?.tramite).requiereAtencion || !!g?.clienteFeedback?.length));
                             return hayInsignias ? (
                               <div aria-label={t("Etiquetas técnicas")} className="tarjeta-insignias mt-2.5">
                                 {localizacion.esZbedepCentro && <span className="insignia-tec" data-tono="zona">ZBEDEP</span>}
@@ -5355,6 +5376,7 @@ function ExploradorInterno({
                                 {localizacion.espacioBaseProd && <span className="insignia-tec" data-tono="base">{t("Base prod.")}</span>}
                                 {!ocultarInterno && permisoEstadoValido(g?.permisoEstado) && <InsigniaPermiso compacta estado={g?.permisoEstado} />}
                                 {!ocultarInterno && <InsigniaTramite compacta tramite={g?.tramite} />}
+                                {!ocultarInterno && <InsigniaValoracion compacta valoraciones={g?.clienteFeedback} />}
                                 {plazoInsignia}
                                 {mostrarAsignacion && asignacionActiva && (
                                   <span className={`insignia-plazo ${colorEstadoProyecto(asignacionActiva.estadoScouting)}`}>{etiquetaAsignacion}</span>
@@ -5824,8 +5846,24 @@ function ExploradorInterno({
                   <InsigniaPermiso estado={gestionLocal[localizacionActiva.id]?.permisoEstado} />
                 )}
                 {!ocultarInterno && <InsigniaTramite tramite={gestionLocal[localizacionActiva.id]?.tramite} />}
+                {!ocultarInterno && <InsigniaValoracion valoraciones={gestionLocal[localizacionActiva.id]?.clienteFeedback} />}
                 <BadgesSemaforo gestion={gestionLocal[localizacionActiva.id]} />
               </div>
+              {!ocultarInterno && gestionLocal[localizacionActiva.id]?.clienteFeedback?.length ? (
+                <div className="mt-3">
+                  <ValoracionRecibida valoraciones={gestionLocal[localizacionActiva.id]?.clienteFeedback} />
+                </div>
+              ) : null}
+              {(() => {
+                // Invitados de consulta (y lo compartido desde otro espacio): pueden valorar, sin ver las valoraciones ajenas.
+                const consulta = !vistaCliente && supabaseConfigurado && (!puedeGestionarReal || !escribeEnEspacio(espacioPropio, localizacionActiva.id));
+                const proyecto = (localizacionActiva.asignaciones.find((a) => a.proyectoId === proyectoActivoId) ?? localizacionActiva.asignaciones[0])?.proyectoId;
+                return consulta && proyecto ? (
+                  <div className="mt-3">
+                    <SelectorValoracion key={`${proyecto}-${localizacionActiva.id}`} localizacionId={localizacionActiva.id} nombre={localizacionActiva.nombre} proyectoId={proyecto} />
+                  </div>
+                ) : null;
+              })()}
             </div>
             <div className="px-5 pb-10 pt-5 sm:px-7">
               <div aria-label={t("Secciones de la ficha")} className="ficha-bloques locamad-no-print sticky top-0 z-20 -mx-5 flex gap-0.5 overflow-x-auto border-b border-[#D6D3D1]/50 bg-white/95 px-5 backdrop-blur-md sm:-mx-7 sm:px-7" role="tablist">
@@ -6548,6 +6586,7 @@ function ExploradorInterno({
                         key={`permiso-${localizacionActiva.id}`}
                         onChange={(cambios) => actualizarGestion(localizacionActiva.id, cambios)}
                         onGenerarMemoria={() => setGeneradorDocs({ id: localizacionActiva.id, pestana: "memoria" })}
+                        plazoSugerido={DIAS_PLAZO[motivoPlazo(localizacionActiva, gestionLocal[localizacionActiva.id])]}
                         prefijo={`ficha-permiso-${localizacionActiva.id}`}
                         ubicacion={{
                           municipio: localizacionActiva.municipio,

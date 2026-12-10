@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import * as SunCalc from "suncalc";
 import { X } from "lucide-react";
 import EstudioFotografico from "./EstudioFotografico";
@@ -28,10 +28,13 @@ export default function FichaPresentacion({
   localizacion: l,
   onAmpliar,
   onCerrar,
+  valoracion,
 }: {
   localizacion: LocalizacionPresentacion;
   onAmpliar: (indice: number) => void;
   onCerrar: () => void;
+  /** Selector de valoración de quien revisa, si el enlace admite valoraciones. */
+  valoracion?: ReactNode;
 }) {
   const { t } = useIdioma();
   const panelRef = useRef<HTMLDivElement>(null);
@@ -51,7 +54,7 @@ export default function FichaPresentacion({
     const tecla = (evento: KeyboardEvent) => {
       if (evento.key === "Escape") alCerrarRef.current();
       if (evento.key !== "Tab") return;
-      const controles = Array.from(panelRef.current?.querySelectorAll<HTMLElement>("button:not(:disabled), input") ?? []).filter((control) => control.getClientRects().length > 0);
+      const controles = Array.from(panelRef.current?.querySelectorAll<HTMLElement>("button:not(:disabled), input, textarea") ?? []).filter((control) => control.getClientRects().length > 0);
       const posicion = controles.indexOf(document.activeElement as HTMLElement);
       controles[(posicion + (evento.shiftKey ? -1 : 1) + controles.length) % controles.length]?.focus();
       evento.preventDefault();
@@ -97,6 +100,7 @@ export default function FichaPresentacion({
           </div>
 
           <div className="pr-ficha-info">
+            {valoracion}
             {l.nota && (
               <section>
                 <h3>{t("Notas de dirección y arte")}</h3>

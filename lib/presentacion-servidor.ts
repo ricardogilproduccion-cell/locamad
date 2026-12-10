@@ -3,6 +3,7 @@ import { prisma } from "./prisma";
 import { clienteServicio } from "./supabase-servidor";
 import { TABLA_LOCALIZACIONES, TABLA_PROYECTOS } from "./supabase";
 import { filaDesdeSupabase, type FilaLocation } from "./supabase-mapeo";
+import { esFilaPortadora } from "./valoracion-cliente";
 import { construirPresentacion, depurarTexto, type DatosPresentacion, type LocalizacionBase } from "./presentacion-cliente";
 
 const ID_VALIDO = /^[A-Za-z0-9_-]{1,100}$/;
@@ -60,7 +61,8 @@ async function leerSincronizado(proyectoId: string, idsBase: string[]) {
   const filas = consultas
     .flatMap((consulta) => (consulta.data ?? []) as unknown[])
     .map(filaDesdeSupabase)
-    .filter((fila): fila is FilaLocation => fila !== null);
+    // Las filas que solo guardan valoraciones no aportan datos de ficha.
+    .filter((fila): fila is FilaLocation => fila !== null && !esFilaPortadora(fila));
   // Sin fila de proyecto en Supabase, las filas pedidas por id solo complementan a la base principal.
   return { nombre: proyecto ? String(proyecto.name ?? "") : null, filas };
 }
