@@ -330,7 +330,7 @@ export function FotoCinematografica({ fotos, nombre, ajustes, latitud, longitud,
   return (
     <div>
       <div
-        className={`relative aspect-video overflow-hidden rounded-xl bg-black ${onAmpliar && total > 0 ? "cursor-zoom-in" : ""}`}
+        className={`foto-cine-caja relative aspect-video overflow-hidden rounded-xl bg-black ${onAmpliar && total > 0 ? "cursor-zoom-in" : ""}`}
         onClick={(evento) => {
           // Los botones superpuestos conservan su función.
           if (!onAmpliar || total === 0 || (evento.target as HTMLElement).closest("button, a")) return;

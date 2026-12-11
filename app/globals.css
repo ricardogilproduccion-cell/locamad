@@ -14,6 +14,15 @@
   --font-serif: var(--font-editorial), "Iowan Old Style", Georgia, "Times New Roman", serif;
 }
 
+/* Sombras cálidas (tinta sepia en lugar de negro puro): dan relieve de papel en el modo claro. */
+@theme {
+  --shadow-sm: 0 1px 3px 0 rgb(74 52 20 / 0.1), 0 1px 2px -1px rgb(74 52 20 / 0.1);
+  --shadow-md: 0 6px 12px -4px rgb(74 52 20 / 0.14), 0 2px 4px -2px rgb(74 52 20 / 0.1);
+  --shadow-lg: 0 14px 24px -8px rgb(64 44 16 / 0.18), 0 4px 8px -4px rgb(64 44 16 / 0.12);
+  --shadow-xl: 0 24px 40px -14px rgb(54 38 14 / 0.24), 0 8px 14px -8px rgb(54 38 14 / 0.14);
+  --shadow-2xl: 0 36px 70px -22px rgb(40 28 8 / 0.36);
+}
+
 /* Modo "Sala Oscura" (grafito): se activa con data-theme="dark" en <html> (botón de la cabecera).
    Las clases de color de los componentes se adaptan en tema-oscuro.css (generado). */
 :root[data-theme="dark"] {
@@ -832,12 +841,12 @@ body {
   }
 
   html[data-theme="dark"] .leaflet-container {
-    background: #0D0D0C;
+    background: #0c0e0d;
   }
 
   html[data-theme="dark"] .leaflet-popup-content-wrapper,
   html[data-theme="dark"] .leaflet-popup-tip {
-    background: #161614;
+    background: #121614;
     color: #F4F1EA;
     box-shadow: 0 6px 20px rgb(0 0 0 / 0.5);
   }
@@ -856,21 +865,21 @@ body {
 
   html[data-theme="dark"] .leaflet-bar a,
   html[data-theme="dark"] .leaflet-bar a:hover {
-    background: #161614;
+    background: #121614;
     color: #F4F1EA;
-    border-bottom-color: #262321;
+    border-bottom-color: rgb(255 255 255 / 0.1);
   }
 
   html[data-theme="dark"] .leaflet-bar a:hover {
-    background: #1E1E1C;
+    background: #181e1b;
   }
 
   html[data-theme="dark"] .leaflet-bar {
-    border: 1px solid #262321;
+    border: 1px solid rgb(255 255 255 / 0.1);
   }
 
   html[data-theme="dark"] .leaflet-control-attribution {
-    background: rgb(13 13 12 / 0.8);
+    background: rgb(12 14 13 / 0.8);
     color: #8F8A7F;
   }
 
@@ -879,13 +888,13 @@ body {
   }
 
   html[data-theme="dark"] .locamad-capa-tooltip {
-    background: #161614;
-    border-color: #262321;
+    background: #121614;
+    border-color: rgb(255 255 255 / 0.1);
     color: #F4F1EA;
   }
 
   html[data-theme="dark"] .locamad-capa-tooltip::before {
-    border-top-color: #262321;
+    border-top-color: rgb(255 255 255 / 0.1);
   }
 }
 
@@ -1060,18 +1069,18 @@ body {
   }
   html[data-theme="dark"] .leaflet-bar a,
   html[data-theme="dark"] .leaflet-bar a:hover {
-    background: #161614;
+    background: #121614;
     color: #f4f1ea;
     border-bottom-color: rgb(237 234 227 / 0.1);
   }
   html[data-theme="dark"] .leaflet-bar a:hover {
-    background: #1B1B19;
+    background: #181e1b;
   }
   html[data-theme="dark"] .leaflet-bar {
     border: 0 !important;
   }
   html[data-theme="dark"] .leaflet-container {
-    background: #0d0d0c;
+    background: #0c0e0d;
   }
 }
 
@@ -1079,7 +1088,7 @@ body {
 @media screen {
   html[data-theme="dark"] option,
   html[data-theme="dark"] optgroup {
-    background-color: #1B1B19;
+    background-color: #181e1b;
     color: #f4f1ea;
   }
   html[data-theme="dark"] option:checked,
@@ -1089,7 +1098,7 @@ body {
   }
   /* Selects sin fondo propio (p. ej. el selector de proyecto de la cabecera): fondo y texto explícitos */
   html[data-theme="dark"] select.bg-transparent {
-    background-color: #1B1B19;
+    background-color: #181e1b;
     color: #f4f1ea;
   }
 }
@@ -1157,7 +1166,7 @@ body {
 
 @media screen {
   :root[data-theme="dark"] .insignia-permiso {
-    background: #161614;
+    background: #121614;
     color: #b0ab9f;
   }
 
@@ -1546,7 +1555,7 @@ html[data-theme="dark"] .gestor-etiqueta[data-activa="true"] {
 }
 
 :root[data-theme="dark"] .barra-presupuesto {
-  background: #262321;
+  background: #222a26;
 }
 
 :root[data-theme="dark"] .barra-presupuesto-negociacion {
@@ -1933,16 +1942,16 @@ html[data-theme="dark"] .gestor-etiqueta[data-activa="true"] {
 
 @media screen {
   html[data-theme="dark"] .mapa-capas {
-    border-color: #262321;
-    background: rgb(22 22 20 / 0.94);
+    border-color: rgb(255 255 255 / 0.1);
+    background: rgb(18 22 20 / 0.94);
     color: #f4f1ea;
     box-shadow: 0 14px 34px -14px rgb(0 0 0 / 0.8);
   }
-  html[data-theme="dark"] .mapa-region { border-color: #262321; background: rgb(22 22 20 / 0.94); color: #f4f1ea; }
-  html[data-theme="dark"] .mapa-region:hover { background: #1f1e1b; }
-  html[data-theme="dark"] .mapa-region-isla { background: rgb(30 29 26 / 0.94); }
+  html[data-theme="dark"] .mapa-region { border-color: rgb(255 255 255 / 0.1); background: rgb(18 22 20 / 0.94); color: #f4f1ea; }
+  html[data-theme="dark"] .mapa-region:hover { background: #1e2522; }
+  html[data-theme="dark"] .mapa-region-isla { background: rgb(24 30 27 / 0.94); }
   html[data-theme="dark"] .mapa-region[aria-pressed="true"] { border-color: #26805D; background: #26805D; color: #fff; }
-  html[data-theme="dark"] .mapa-capas-cuerpo { border-top-color: #262321; }
+  html[data-theme="dark"] .mapa-capas-cuerpo { border-top-color: rgb(255 255 255 / 0.1); }
   html[data-theme="dark"] .mapa-capas-contador { background: #26805D; color: #fff; }
   html[data-theme="dark"] .mapa-capas-fila { color: #e5e1d8; }
   html[data-theme="dark"] .mapa-capas-grupo { color: #c9a06a; }
@@ -1952,15 +1961,15 @@ html[data-theme="dark"] .gestor-etiqueta[data-activa="true"] {
   html[data-theme="dark"] .mapa-capas-pie { color: #b0ab9f; }
   html[data-theme="dark"] .mapa-capas-resumen,
   html[data-theme="dark"] .mapa-radios-cuenta li { color: #7fddb3; }
-  html[data-theme="dark"] .mapa-capas-select { border-color: #3a3631; background: #1e1e1c; color: #f4f1ea; }
-  html[data-theme="dark"] .mapa-radio { border-color: #3a3631; background: #1e1e1c; color: #e5e1d8; }
+  html[data-theme="dark"] .mapa-capas-select { border-color: rgb(197 164 93 / 0.22); background: #181e1b; color: #f4f1ea; }
+  html[data-theme="dark"] .mapa-radio { border-color: rgb(197 164 93 / 0.22); background: #181e1b; color: #e5e1d8; }
   html[data-theme="dark"] .mapa-radio[aria-pressed="true"] { border-color: #c27a2c; background: #c27a2c; color: #fff; }
-  html[data-theme="dark"] .locamad-tramo span { border-color: #3a3631; background: rgb(22 22 20 / 0.96); color: #7fddb3; }
+  html[data-theme="dark"] .locamad-tramo span { border-color: rgb(197 164 93 / 0.22); background: rgb(18 22 20 / 0.96); color: #7fddb3; }
   html[data-theme="dark"] .locamad-ruta-chip { background: #26805D; }
   html[data-theme="dark"] .locamad-ruta-linea { stroke: #7fddb3; stroke-opacity: 0.9; }
   html[data-theme="dark"] .locamad-ruta-chip.locamad-ruta-base { background: #a9803f; }
-  html[data-theme="dark"] .ficha-mapa { border-color: #262321; background: #161614; box-shadow: 0 22px 44px -16px rgb(0 0 0 / 0.85); }
-  html[data-theme="dark"] .ficha-mapa-foto { background: #1e1e1c; }
+  html[data-theme="dark"] .ficha-mapa { border-color: rgb(255 255 255 / 0.1); background: #121614; box-shadow: 0 22px 44px -16px rgb(0 0 0 / 0.85); }
+  html[data-theme="dark"] .ficha-mapa-foto { background: #181e1b; }
   html[data-theme="dark"] .ficha-mapa-sin-foto,
   html[data-theme="dark"] .ficha-mapa-sobre { color: #8f8a7f; }
   html[data-theme="dark"] .ficha-mapa-titulo { color: #f4f1ea; }
@@ -1972,7 +1981,7 @@ html[data-theme="dark"] .gestor-etiqueta[data-activa="true"] {
   html[data-theme="dark"] .ficha-mapa-estado-ambar { background: #3a3014; color: #e0c36a; }
   html[data-theme="dark"] .ficha-mapa-estado-rojo { background: #3d2118; color: #e59a80; }
   html[data-theme="dark"] .ficha-mapa-estado-verde { background: #17301f; color: #8fd0a6; }
-  html[data-theme="dark"] .ficha-mapa-estado-gris { background: #262321; color: #a8a398; }
+  html[data-theme="dark"] .ficha-mapa-estado-gris { background: #222a26; color: #a8a398; }
 }
 @media (prefers-reduced-motion: reduce) {
   .ficha-mapa { animation: none; }
@@ -2201,7 +2210,7 @@ html[data-theme="dark"] .gestor-etiqueta[data-activa="true"] {
     outline-color: #7fddb3;
   }
   html[data-theme="dark"] .tarjeta-tecnica > div {
-    border-right-color: #3a3a36;
+    border-right-color: rgb(197 164 93 / 0.22);
   }
   html[data-theme="dark"] .tarjeta-tecnica dt {
     color: #9a948a;
@@ -2289,12 +2298,12 @@ html[data-theme="dark"] .gestor-etiqueta[data-activa="true"] {
 
 @media screen {
   html[data-theme="dark"] .ficha-mapa-accion {
-    border-color: #3a3631;
-    background: #1e1e1c;
+    border-color: rgb(197 164 93 / 0.22);
+    background: #181e1b;
     color: #e5e1d8;
   }
   html[data-theme="dark"] .ficha-mapa-accion:hover {
-    background: #262321;
+    background: #222a26;
   }
 }
 
@@ -2467,7 +2476,7 @@ html[data-theme="dark"] .gestor-etiqueta[data-activa="true"] {
 @media screen {
   html[data-theme="dark"] .ficha-tecnica,
   html[data-theme="dark"] .ficha-tecnica > div {
-    border-color: #3a3a36;
+    border-color: rgb(197 164 93 / 0.22);
   }
   html[data-theme="dark"] .ficha-tecnica dt {
     color: #9a948a;
@@ -2497,7 +2506,7 @@ html[data-theme="dark"] .gestor-etiqueta[data-activa="true"] {
   display: none;
 }
 html[data-theme="dark"] .leaflet-tooltip.locamad-rumbo-solar {
-  background: rgba(20, 20, 19, 0.92);
+  background: rgba(18, 22, 20, 0.92);
   color: #e0b050;
 }
 

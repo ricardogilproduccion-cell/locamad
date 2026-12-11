@@ -24,12 +24,12 @@
 :root[data-theme="dark"] .es-ficha,
 :root[data-theme="dark"] .es-foto,
 :root[data-theme="dark"] .es-sol {
-  --es-fondo: #0d0d0c;
-  --es-tarjeta: #161614;
+  --es-fondo: #0c0e0d;
+  --es-tarjeta: #121614;
   --es-escena: #070707;
   --es-tinta: #f4f1ea;
   --es-suave: #b0ab9f;
-  --es-linea: #2c2926;
+  --es-linea: rgb(255 255 255 / 0.1);
   --es-verde: #26805d;
   --es-verde-texto: #7fddb3;
   --es-sobre-verde: #ffffff;

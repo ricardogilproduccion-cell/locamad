@@ -1,0 +1,309 @@
+/* =====================================================================================================================
+   Mejora 21 · Dirección de arte cinemática
+   Capas: base #0C0E0D · tarjeta #121614 · panel elevado #181E1B · verde bosque #1B3B2B · crema #F5F3EE · dorado #C5A45D.
+   Solo presentación y solo pantalla: no cambia datos, permisos ni lo que se imprime. Se carga la última.
+   Las superficies de las clases Tailwind salen de tema-oscuro.css (generado); aquí va lo que no es una clase de color.
+   ===================================================================================================================== */
+
+@media screen {
+  :root {
+    --sup-base: #f5f3ee;
+    --sup-tarjeta: #ffffff;
+    --sup-panel: #fbfaf6;
+    --oro: #c5a45d;
+    /* Dorado de trazo: sobre crema el #C5A45D no llega a 3:1, así que en papel se oscurece. */
+    --oro-trazo: #96782f;
+    --filo-oro: rgb(150 120 47 / 0.22);
+    --foco: #1b3b2b;
+    /* Grano fotográfico generado en CSS (ruido SVG en línea, sin peticiones): va como fondo, nunca encima de fotos ni texto. */
+    --grano: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .96 0 0 0 0 .95 0 0 0 0 .92 0 0 0 .075 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+    --luz-papel: radial-gradient(120% 70% at 50% -8%, rgb(197 164 93 / 0.14), transparent 62%), radial-gradient(90% 60% at 100% 100%, rgb(122 90 48 / 0.07), transparent 60%);
+    --luz-sala: radial-gradient(90% 60% at 50% -10%, rgb(197 164 93 / 0.075), transparent 60%), radial-gradient(70% 55% at 0% 100%, rgb(27 59 43 / 0.1), transparent 65%);
+  }
+
+  html[data-theme="dark"] {
+    --sup-base: #0c0e0d;
+    --sup-tarjeta: #121614;
+    --sup-panel: #181e1b;
+    --oro-trazo: #c5a45d;
+    --filo-oro: rgb(197 164 93 / 0.15);
+    --foco: #c5a45d;
+    --cine-vidrio: rgb(18 22 20 / 0.72);
+    --cine-vidrio-fuerte: rgb(24 30 27 / 0.88);
+    --cine-borde: rgb(197 164 93 / 0.15);
+  }
+
+  /* ---------- Lienzo: luz cálida en papel, grano en sala ---------- */
+  body,
+  .lienzo,
+  .lienzo > main > section:first-child,
+  .presentacion {
+    background-image: var(--luz-papel);
+  }
+  html[data-theme="dark"] body {
+    background: var(--grano), var(--luz-sala), var(--sup-base);
+  }
+  html[data-theme="dark"] :is(.lienzo, .lienzo > main > section:first-child, .presentacion) {
+    background-image: var(--grano), var(--luz-sala);
+  }
+  html[data-theme="dark"] .lienzo > main > section:first-child > div:first-child {
+    background-image: var(--grano);
+  }
+
+  /* ---------- Tipografía de estudio: cifras alineadas en todo dato, títulos serif con cifra editorial ---------- */
+  body {
+    font-variant-numeric: tabular-nums;
+  }
+  h1,
+  h2,
+  h3,
+  .font-serif {
+    font-variant-numeric: lining-nums;
+    text-wrap: balance;
+  }
+  .meta-tecnica,
+  .cine-mono {
+    font-variant-numeric: tabular-nums slashed-zero lining-nums;
+  }
+
+  /* ---------- Visor óptico: tarjetas del catálogo, Mesa de Luz y comparador ---------- */
+  .tarjeta-foto-caja::before,
+  .foto-cine-caja::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background: linear-gradient(180deg, rgb(8 11 10 / 0.3) 0%, transparent 24%, transparent 52%, rgb(8 11 10 / 0.62) 100%);
+  }
+  /* Las capas del visor quedan dentro de la foto: nunca velan la casilla, el estado ni la prioridad que van encima. */
+  .tarjeta-foto-caja,
+  .foto-cine-caja {
+    isolation: isolate;
+  }
+  /* Marcas de encuadre: cuatro escuadras finas hechas con degradados. */
+  .tarjeta-foto-caja::after,
+  .foto-cine-caja::after {
+    --marca: linear-gradient(rgb(245 243 238 / 0.85), rgb(245 243 238 / 0.85));
+    content: "";
+    position: absolute;
+    inset: 0.3rem;
+    z-index: 2;
+    pointer-events: none;
+    background:
+      var(--marca) left top / 14px 1px,
+      var(--marca) left top / 1px 14px,
+      var(--marca) right top / 14px 1px,
+      var(--marca) right top / 1px 14px,
+      var(--marca) left bottom / 14px 1px,
+      var(--marca) left bottom / 1px 14px,
+      var(--marca) right bottom / 14px 1px,
+      var(--marca) right bottom / 1px 14px;
+    background-repeat: no-repeat;
+    transition: opacity 200ms ease;
+  }
+  .tarjeta-foto-caja:has(.cine-cinta)::after,
+  .foto-cine-caja:has(.cine-cinta)::after {
+    bottom: 2.25rem;
+  }
+  /* Con el visor de formato encendido mandan sus propias esquinas: no se duplican. */
+  .tarjeta-cine:is(:hover, :focus-within, .tarjeta-activa) .tarjeta-foto-caja::after {
+    opacity: 0;
+  }
+
+  /* Micro-elevación (en la caja de la foto: la animación de entrada fija el transform de la tarjeta). */
+  .tarjeta-visor,
+  .tarjeta-cine .tarjeta-foto-caja,
+  .foto-cine-caja,
+  .comparador-columna {
+    transition: transform 200ms ease, box-shadow 200ms ease, border-color 200ms ease;
+  }
+  /* Sube la foto con su casilla y su estado a la vez. */
+  .tarjeta-cine:hover .tarjeta-visor {
+    transform: translateY(-3px);
+  }
+  .comparador-columna {
+    border-color: var(--filo-oro);
+  }
+  .comparador-columna:hover,
+  .comparador-columna:focus-within {
+    transform: translateY(-2px);
+    box-shadow: 0 18px 36px -24px rgb(54 38 14 / 0.5), 0 0 0 1px var(--filo-oro);
+  }
+
+  /* Borde dorado activo: ficha abierta o localización marcada (Dossier, Mesa de Luz, comparador). */
+  .tarjeta-cine:is(.tarjeta-activa, [data-seleccionada]) :is(.tarjeta-foto-caja, .foto-cine-caja) {
+    box-shadow: 0 0 0 2px var(--oro-trazo), 0 22px 44px -26px rgb(40 28 8 / 0.65);
+  }
+  .tarjeta-activa {
+    outline-color: var(--oro-trazo);
+  }
+  html[data-theme="dark"] .tarjeta-activa {
+    outline-color: var(--oro);
+  }
+
+  /* ---------- Insignias: punto indicador luminoso y una sola línea base ---------- */
+  .pildora-estado::before,
+  .insignia-permiso::before,
+  .tarjeta-insignias > :is(.insignia-tec, .insignia-plazo):not(:has(svg))::before {
+    content: "";
+    width: 5px;
+    height: 5px;
+    flex: none;
+    margin-right: 5px;
+    border-radius: 999px;
+    background: currentColor;
+    box-shadow: 0 0 0 2px color-mix(in srgb, currentColor 18%, transparent), 0 0 6px color-mix(in srgb, currentColor 75%, transparent);
+  }
+  /* La fila de insignias ya separa con gap: el punto no suma margen. */
+  .tarjeta-insignias > :is(.insignia-tec, .insignia-plazo, .insignia-permiso)::before {
+    margin-right: 0;
+  }
+  :is([data-prioridad], [data-valoracion-insignia], [data-tramite-insignia]) {
+    line-height: 1;
+  }
+  :is([data-prioridad], [data-valoracion-insignia], [data-tramite-insignia]) > svg {
+    filter: drop-shadow(0 0 3px currentColor);
+  }
+
+  /* Avisos del Tablero: en sala usan tinta clara sobre fondos hondos. */
+  html[data-theme="dark"] .tablero-aviso {
+    border-color: rgb(197 164 93 / 0.35);
+    background: var(--sup-tarjeta);
+    color: #d9b98c;
+  }
+  html[data-theme="dark"] .tablero-aviso-alto {
+    border-color: rgb(240 162 148 / 0.4);
+    background: #33201c;
+    color: #f0a294;
+  }
+  html[data-theme="dark"] .tablero-aviso-ok {
+    border-color: #6fa284;
+    background: #1b3b2b;
+    color: #f5f3ee;
+  }
+
+  /* ---------- Cabecera y dock: vista activa en dorado ---------- */
+  .selector-vista {
+    border-color: var(--filo-oro) !important;
+  }
+  .selector-vista-opcion[aria-pressed="true"],
+  .selector-vista-opcion[aria-pressed="true"]:hover {
+    color: var(--oro);
+  }
+  .selector-vista-fondo,
+  html[data-theme="dark"] .selector-vista-fondo {
+    background: #1b3b2b;
+    box-shadow: inset 0 0 0 1px rgb(197 164 93 / 0.6), 0 8px 18px -8px rgb(12 14 13 / 0.7);
+  }
+  html[data-theme="dark"] header.cine-cabecera {
+    background: linear-gradient(180deg, rgb(18 22 20 / 0.9), rgb(12 14 13 / 0.78));
+  }
+
+  /* Botón central de la navegación móvil: verde bosque con filete dorado. */
+  nav.cine-nav-movil .bg-emerald-600 {
+    background-color: #1f5440;
+    box-shadow: 0 0 0 1px rgb(197 164 93 / 0.7), 0 10px 22px -10px rgb(0 0 0 / 0.8);
+  }
+
+  /* La tarjeta flotante del mapa queda por encima del dock de vistas (y de la barra de selección, si la hay). */
+  @media (min-width: 768px) {
+    .ficha-mapa {
+      bottom: 5.25rem;
+    }
+    body:has(.barra-seleccion) .ficha-mapa {
+      bottom: 8.25rem;
+    }
+  }
+
+  /* ---------- Barra de filtros: aire y una altura común ---------- */
+  .barra-herramientas {
+    column-gap: 0.5rem;
+    row-gap: 0.625rem;
+  }
+  .barra-herramientas > fieldset > div {
+    height: 2rem;
+    align-items: center;
+  }
+  @media (min-width: 640px) {
+    .barra-herramientas > .cine-aspecto {
+      margin-left: auto;
+    }
+  }
+  @media (max-width: 639px) {
+    .barra-herramientas {
+      column-gap: 0.625rem;
+      row-gap: 0.75rem;
+    }
+    .barra-herramientas > [data-filtro-territorio] {
+      flex: 1 1 12rem;
+      min-width: 0;
+    }
+    .barra-herramientas > [data-filtro-territorio] > label {
+      flex: 1;
+      min-width: 0;
+    }
+    .barra-herramientas > [data-filtro-territorio] select {
+      width: 100%;
+      max-width: none;
+    }
+  }
+
+  /* ---------- Ficha, inspector y modales: mismas capas, filete dorado y botones coherentes ---------- */
+  /* El panel puede ser el propio diálogo o el primer hijo de su velo. Las capas a pantalla completa (visor, presentación,
+     lookbook, ficha) tienen sus propios estilos. */
+  [aria-modal="true"]:not(.fixed, .es-ficha, .cine-inspector, .visor-fotos, .pr-modal, .lb, .lb-resumen),
+  [role="dialog"].fixed:not(.visor-fotos, .popover-barra) > :first-child:not(button),
+  .popover-barra {
+    box-shadow: 0 0 0 1px var(--filo-oro), 0 36px 80px -36px rgb(30 20 6 / 0.6);
+  }
+  html[data-theme="dark"] [aria-modal="true"]:not(.fixed, .es-ficha, .cine-inspector, .visor-fotos, .pr-modal, .lb, .lb-resumen),
+  html[data-theme="dark"] [role="dialog"].fixed:not(.visor-fotos, .popover-barra) > :first-child:not(button),
+  html[data-theme="dark"] .popover-barra {
+    background-color: var(--sup-panel);
+  }
+  .ficha-bloque[data-activo="true"]::after,
+  html[data-theme="dark"] .ficha-bloque::after {
+    background: var(--oro-trazo);
+  }
+  .ficha-tecnica,
+  .ficha-tecnica > div {
+    border-color: var(--filo-oro);
+  }
+  button.bg-\[\#14362B\],
+  a.bg-\[\#14362B\] {
+    box-shadow: inset 0 -2px 0 rgb(197 164 93 / 0.65);
+  }
+}
+
+/* En la capa base para que cualquier utilidad de Tailwind del componente (outline-none, ring, transition-*) siga mandando. */
+@layer base {
+  @media screen {
+    :where(button, a, summary, input, select, textarea, [role="tab"], [role="button"]) {
+      transition:
+        color 180ms ease,
+        background-color 180ms ease,
+        border-color 180ms ease,
+        box-shadow 180ms ease,
+        opacity 180ms ease;
+    }
+    :where(button, a, summary, input, select, textarea, [role="tab"], [role="button"], [tabindex]):focus-visible {
+      outline: 2px solid var(--foco);
+      outline-offset: 2px;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tarjeta-visor,
+  .tarjeta-cine .tarjeta-foto-caja,
+  .foto-cine-caja,
+  .comparador-columna,
+  .tarjeta-foto-caja::after {
+    transition: none;
+  }
+  .tarjeta-cine:hover .tarjeta-visor,
+  .comparador-columna:is(:hover, :focus-within) {
+    transform: none;
+  }
+}

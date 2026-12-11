@@ -369,7 +369,7 @@ export default function ComparadorCaraACara({
           {/* Cabeceras: selector, portada (abre el visor), título y categoría */}
           <div className="comparador-etiqueta bg-[#F4F1EA]" />
           {columnas.map((l, indice) => (
-            <div className="min-w-0 rounded-2xl border border-[#D6D3D1]/70 bg-white p-2" data-columna={l.id} key={l.id}>
+            <div className="comparador-columna min-w-0 rounded-2xl border border-[#D6D3D1]/70 bg-white p-2" data-columna={l.id} key={l.id}>
               <div className="mb-2 flex items-center gap-1.5">
                 <select
                   aria-label={`${t("Localización")} ${indice + 1}`}

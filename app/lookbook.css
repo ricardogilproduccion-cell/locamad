@@ -25,16 +25,16 @@
 }
 
 :root[data-theme="dark"] .lb {
-  --lb-fondo: #0d0d0c;
-  --lb-tarjeta: #161614;
+  --lb-fondo: #0c0e0d;
+  --lb-tarjeta: #121614;
   --lb-tinta: #f4f1ea;
   --lb-suave: #b0ab9f;
-  --lb-linea: #2c2926;
+  --lb-linea: rgb(255 255 255 / 0.1);
   --lb-verde: #26805d;
   --lb-verde-texto: #7fddb3;
   --lb-sobre-verde: #ffffff;
   --lb-ambar: #d9b98c;
-  --lb-hueco: #20201e;
+  --lb-hueco: #1e2522;
 }
 
 /* La proyección es siempre oscura: es una sala. */

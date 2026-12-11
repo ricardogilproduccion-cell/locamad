@@ -50,7 +50,7 @@ export default function GaleriaFotosLocalizacion({
             {state.status === "error" && <span className="text-[#9b422d]">{state.message}</span>}
           </div>
           <button
-            className="locamad-no-print flex h-9 shrink-0 items-center gap-2 bg-[#1769aa] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#12558b] disabled:cursor-not-allowed disabled:opacity-50"
+            className="locamad-no-print flex h-9 shrink-0 items-center gap-2 bg-[#14362B] px-3 text-xs font-semibold text-white transition-colors hover:bg-[#0E271F] disabled:cursor-not-allowed disabled:opacity-50"
             disabled={pending || subiendo || !cambiosPendientes}
             type="submit"
           >

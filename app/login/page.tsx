@@ -32,7 +32,7 @@ async function LoginContent({ searchParams }: { searchParams: Parametros }) {
   const registro = parametros.modo === "registro";
 
   return (
-    <main className="grid min-h-screen place-items-center bg-[#F5F3EE] px-5 py-10 text-[#111111]">
+    <main className="lienzo grid min-h-screen place-items-center bg-[#F5F3EE] px-5 py-10 text-[#111111]">
       <LimpiezaSinSesion />
       <div className="w-full max-w-[440px] border border-[#D6D3D1] bg-[#FBFAF6] shadow-sm">
         <div className="border-b border-[#E0DCD0] px-7 py-6">

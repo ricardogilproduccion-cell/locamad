@@ -92,7 +92,7 @@ export default function ModalProyectoLocal({
           {error && <p className="text-xs text-[#a33c32]" role="alert">{error}</p>}
           <div className="flex justify-end gap-2 border-t border-[#e1e4dd] pt-4">
             <button className="h-10 border border-[#dfe3db] px-4 text-sm font-medium text-[#596158] hover:bg-white" onClick={onCancel} type="button">Cancelar</button>
-            <button className="h-10 bg-[#1769aa] px-5 text-sm font-semibold text-white hover:bg-[#12558b]" type="submit">Crear proyecto</button>
+            <button className="h-10 bg-[#14362B] px-5 text-sm font-semibold text-white hover:bg-[#0E271F]" type="submit">Crear proyecto</button>
           </div>
         </div>
       </form>

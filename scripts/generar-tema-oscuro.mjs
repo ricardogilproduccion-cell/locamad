@@ -14,15 +14,17 @@ const RAIZ = fileURLToPath(new URL("..", import.meta.url));
 const SALIDA = join(RAIZ, "app", "tema-oscuro.css");
 
 // ---------- Paleta de destino ----------
-const PAGINA = "#0D0D0C";
-const TARJETA = "#161614";
-const ELEVADO = "#1B1B19";
-const ELEVADO_2 = "#20201E";
-const BORDE = "#262321";
-const BORDE_SUAVE = "#1F1D1C";
-const BORDE_FUERTE = "#292524";
-const ACENTO = "#26805D";
-const ACENTO_OSCURO = "#1F6B4D";
+const PAGINA = "#0C0E0D";
+const TARJETA = "#121614";
+const ELEVADO = "#181E1B";
+const ELEVADO_2 = "#1E2522";
+// Filetes translúcidos (#rrggbbaa): blanco para separar, dorado apagado #C5A45D para el borde de tarjeta.
+const BORDE_SUAVE = "#ffffff12";
+const BORDE = "#ffffff1a";
+const BORDE_FUERTE = "#c5a45d29";
+const BORDE_CONTROL = "#ffffff2e";
+const ACENTO = "#1F5440";
+const ACENTO_OSCURO = "#1B3B2B";
 const ACENTO_LINEA = "#46B58A";
 const TEXTO_ACENTO = "#7FDDB3";
 
@@ -68,11 +70,12 @@ function mapear(util, hexOriginal) {
   const esMarca = MARCA.has(hex);
 
   if (util === "bg") {
-    if (hex === "#f4f1ea") return PAGINA;
+    if (hex === "#f4f1ea" || hex === "#f5f3ee") return PAGINA; // fondos de papel: en sala, la base
     if (hex === "#fbf9f6") return TARJETA;
     if (esMarca) return hex === "#0e271f" ? ACENTO_OSCURO : ACENTO;
     if (l >= 0.99) return TARJETA;
     if (l >= 0.965 && neutro) return PAGINA;
+    if (l >= 0.965 && h >= 30 && h <= 75) return TARJETA; // papel cálido casi blanco: es una tarjeta, no un aviso
     if (l >= 0.92 && neutro) return ELEVADO;
     if (l >= 0.86 && neutro) return ELEVADO_2;
     if (l >= 0.8) return deHsl(h, Math.min(0.5, s * 0.55), 0.13 + (1 - l) * 0.6);
@@ -96,7 +99,7 @@ function mapear(util, hexOriginal) {
       if (l >= 0.92) return BORDE_SUAVE;
       if (l >= 0.86) return BORDE;
       if (l >= 0.78) return BORDE_FUERTE;
-      if (l >= 0.55) return "#3A3633";
+      if (l >= 0.55) return BORDE_CONTROL;
       return null; // bordes oscuros (escala del mapa, etc.)
     }
     if (l >= 0.7) return deHsl(h, Math.min(0.4, s * 0.5), 0.27);
@@ -153,7 +156,9 @@ function resolverVariantes(variantes) {
 function colorCss(hex, alfa) {
   if (alfa === undefined) return hex;
   const [r, g, b] = aRgb(hex);
-  return `rgb(${r} ${g} ${b} / ${(alfa / 100).toFixed(2).replace(/0+$/, "").replace(/\.$/, "")})`;
+  // En un color ya translúcido (#rrggbbaa) el modificador de la clase solo lo atenúa a medias: multiplicado se perdería el filete.
+  const opacidad = hex.length === 9 ? (parseInt(hex.slice(7), 16) / 255) * (0.5 + alfa / 200) : alfa / 100;
+  return `rgb(${r} ${g} ${b} / ${opacidad.toFixed(2).replace(/0+$/, "").replace(/\.$/, "")})`;
 }
 
 // ---------- Recorrido de ficheros ----------

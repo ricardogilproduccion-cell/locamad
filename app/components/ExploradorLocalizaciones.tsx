@@ -3623,7 +3623,7 @@ function ExploradorInterno({
   });
 
   return (
-    <div className="min-h-screen bg-[#F4F1EA] text-[#111111] pb-[calc(4rem+env(safe-area-inset-bottom,0px))] md:flex md:h-screen md:flex-col md:overflow-hidden md:pb-0 print:h-auto print:overflow-visible">
+    <div className="lienzo min-h-screen bg-[#F4F1EA] text-[#111111] pb-[calc(4rem+env(safe-area-inset-bottom,0px))] md:flex md:h-screen md:flex-col md:overflow-hidden md:pb-0 print:h-auto print:overflow-visible">
       {/* Input oculto para asignar en 1 clic la foto de portada de cualquier localización */}
       <input
         accept="image/jpeg,image/png,image/webp"
@@ -4274,7 +4274,7 @@ function ExploradorInterno({
       {localizacionesSeleccionadas.length > 0 && (
         <div
           aria-label={t("Acciones sobre la selección")}
-          className={`fixed bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] left-1/2 z-[950] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-1.5 overflow-x-auto rounded-full border border-[#D6D3D1]/70 bg-white/95 p-1.5 shadow-xl backdrop-blur-sm md:bottom-[4.75rem] print:hidden ${vista === "dividida" ? "md:left-[22.5vw] md:max-w-[calc(45vw-1.5rem)]" : "md:left-1/2"}`}
+          className={`barra-seleccion fixed bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] left-1/2 z-[950] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-1.5 overflow-x-auto rounded-full border border-[#D6D3D1]/70 bg-white/95 p-1.5 shadow-xl backdrop-blur-sm md:bottom-[4.75rem] print:hidden ${vista === "dividida" ? "md:left-[22.5vw] md:max-w-[calc(45vw-1.5rem)]" : "md:left-1/2"}`}
           role="toolbar"
         >
           <span className="hidden shrink-0 pl-3 pr-1 text-[10px] font-bold uppercase tracking-[0.14em] text-[#7D5A30] sm:inline">
@@ -4464,7 +4464,7 @@ function ExploradorInterno({
               </label>
 
               {/* Barra contextual única: ámbito y zona, filtros, y los controles de cámara y luz de la Mesa de Luz */}
-              <div aria-label={t("Barra de herramientas del catálogo")} className="flex flex-wrap items-center gap-2" role="toolbar">
+              <div aria-label={t("Barra de herramientas del catálogo")} className="barra-herramientas flex flex-wrap items-center gap-2" role="toolbar">
                 <fieldset>
                   <legend className="sr-only">{t("Ámbito de búsqueda")}</legend>
                   <div className="flex rounded-full border border-[#D6D3D1]/70 bg-white p-0.5">
@@ -5164,7 +5164,7 @@ function ExploradorInterno({
                       <article
                         aria-current={activa ? "true" : undefined}
                         aria-label={`Abrir ficha técnica de ${localizacion.nombre}`}
-                        className={`group tarjeta-cine cine-entrada flex w-full scroll-mt-48 cursor-pointer flex-col pb-2 text-left transition-all duration-300 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#14362B] ${
+                        className={`group tarjeta-cine cine-entrada flex w-full scroll-mt-48 cursor-pointer flex-col pb-2 text-left transition-all duration-200 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#14362B] ${
                           activa
                             ? "tarjeta-activa"
                             : localizacionResaltadaId === localizacion.id
@@ -5175,6 +5175,7 @@ function ExploradorInterno({
                         }`}
                         id={`localizacion-${localizacion.id}`}
                         key={localizacion.id}
+                        data-seleccionada={seleccionada ? "" : undefined}
                         onClick={() => abrirInspector(localizacion.id)}
                         style={{ "--i": index } as CSSProperties}
                         onMouseEnter={() => setIdSobrevolado(localizacion.id)}
@@ -5184,7 +5185,7 @@ function ExploradorInterno({
                         tabIndex={0}
                       >
                         {/* Fotografía panorámica 16:9 con controles flotantes */}
-                        <div className="relative">
+                        <div className="tarjeta-visor relative">
                           {vista === "galeria" ? (
                             <FotoCinematografica
                               ajustes={ajustesMesa}
@@ -5362,7 +5363,7 @@ function ExploradorInterno({
                                 aria-expanded={menuEstadoId === localizacion.id}
                                 aria-haspopup="menu"
                                 aria-label={`Cambiar estado de ${localizacion.nombre}`}
-                                className={`flex h-7 items-center gap-1 rounded-[2px] px-2.5 font-mono text-[10px] font-medium uppercase tracking-wider [@media(pointer:coarse)]:h-10 ${colorEstadoLocalizacion(estadoActual(localizacion))}`}
+                                className={`pildora-estado flex h-7 items-center gap-1 rounded-[2px] px-2.5 font-mono text-[10px] font-medium uppercase tracking-wider [@media(pointer:coarse)]:h-10 ${colorEstadoLocalizacion(estadoActual(localizacion))}`}
                                 onClick={(event) => {
                                   event.stopPropagation();
                                   setMenuEstadoId((abierto) => (abierto === localizacion.id ? null : localizacion.id));
@@ -5373,7 +5374,7 @@ function ExploradorInterno({
                                 <ChevronDown size={11} />
                               </button>
                             ) : (
-                              <span className={`flex h-7 items-center rounded-[2px] px-2.5 font-mono text-[10px] font-medium uppercase tracking-wider ${colorEstadoLocalizacion(estadoActual(localizacion))}`}>
+                              <span className={`pildora-estado flex h-7 items-center rounded-[2px] px-2.5 font-mono text-[10px] font-medium uppercase tracking-wider ${colorEstadoLocalizacion(estadoActual(localizacion))}`}>
                                 {t(estadoLabel[estadoActual(localizacion)] ?? estadoActual(localizacion))}
                               </span>
                             )}

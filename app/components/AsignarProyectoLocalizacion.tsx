@@ -153,7 +153,7 @@ export default function AsignarProyectoLocalizacion({
               {state.status === "error" && <span className="text-[#9b422d]">{state.message}</span>}
             </div>
             <button
-              className="locamad-no-print flex h-8 shrink-0 items-center gap-1.5 bg-[#1769aa] px-2.5 text-[11px] font-semibold text-white transition-colors hover:bg-[#12558b] disabled:cursor-not-allowed disabled:opacity-50 sm:h-9 sm:px-3 sm:text-xs"
+              className="locamad-no-print flex h-8 shrink-0 items-center gap-1.5 bg-[#14362B] px-2.5 text-[11px] font-semibold text-white transition-colors hover:bg-[#0E271F] disabled:cursor-not-allowed disabled:opacity-50 sm:h-9 sm:px-3 sm:text-xs"
               disabled={pending || !proyectoId}
               type="submit"
             >

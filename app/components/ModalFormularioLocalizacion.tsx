@@ -1235,7 +1235,7 @@ export default function ModalFormularioLocalizacion({
               Cancelar
             </button>
             <button
-              className="flex h-10 items-center gap-2 bg-[#1769aa] px-5 text-sm font-semibold text-white hover:bg-[#12558b] disabled:opacity-60"
+              className="flex h-10 items-center gap-2 bg-[#14362B] px-5 text-sm font-semibold text-white hover:bg-[#0E271F] disabled:opacity-60"
               disabled={guardando || procesandoFotos}
               onClick={guardar}
               type="button"

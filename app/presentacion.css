@@ -18,16 +18,16 @@
 @media screen {
   :root[data-theme="dark"] .presentacion,
   :root[data-theme="dark"] .pr-modal {
-    --pr-fondo: #0d0d0c;
-    --pr-tarjeta: #161614;
+    --pr-fondo: #0c0e0d;
+    --pr-tarjeta: #121614;
     --pr-tinta: #f4f1ea;
     --pr-suave: #b0ab9f;
-    --pr-linea: #2c2926;
+    --pr-linea: rgb(255 255 255 / 0.1);
     --pr-verde: #26805d;
     --pr-verde-texto: #7fddb3;
     --pr-sobre-verde: #ffffff;
     --pr-ambar: #d9b98c;
-    --pr-hueco: #20201e;
+    --pr-hueco: #1e2522;
   }
 }
 
@@ -673,10 +673,10 @@
 
 @media screen {
   :root[data-theme="dark"] .vc {
-    --vc-fondo: #161614;
+    --vc-fondo: #121614;
     --vc-tinta: #f4f1ea;
     --vc-suave: #b0ab9f;
-    --vc-linea: #2c2926;
+    --vc-linea: rgb(255 255 255 / 0.1);
     --vc-verde: #26805d;
     --vc-sobre-verde: #ffffff;
     --vc-error: #f0a597;

@@ -393,7 +393,7 @@
 
 @media screen {
   :root[data-theme="dark"] .prep {
-    --prep-fondo: #262321;
+    --prep-fondo: #222a26;
     --prep-tinta: #b0ab9f;
     --prep-lleno: #8f8a7f;
   }
@@ -413,8 +413,8 @@
     --prep-lleno: #e0704f;
   }
   :root[data-theme="dark"] .prep-lista {
-    border-color: #262321;
-    background: #161614;
+    border-color: rgb(255 255 255 / 0.1);
+    background: #121614;
   }
   :root[data-theme="dark"] .prep-lista em {
     color: #b0ab9f;
@@ -427,7 +427,7 @@
     color: #e59a80;
   }
   :root[data-theme="dark"] .prep-resumen span {
-    background: #262321;
+    background: #222a26;
     color: #b0ab9f;
   }
   :root[data-theme="dark"] .prep-resumen span[data-nivel="lista"] {
@@ -443,7 +443,7 @@
     color: #e59a80;
   }
   :root[data-theme="dark"] .op-datos li {
-    border-color: #3a3631;
+    border-color: rgb(197 164 93 / 0.22);
     color: #e5e1d8;
   }
   :root[data-theme="dark"] .op-datos li[data-estado="falta"] {
@@ -525,8 +525,8 @@
 }
 
 :root[data-theme="dark"] .esquema-ruta {
-  border-color: #3a3631;
-  background: #161614;
+  border-color: rgb(197 164 93 / 0.22);
+  background: #121614;
 }
 :root[data-theme="dark"] .esquema-ruta-linea {
   stroke: #7fddb3;
