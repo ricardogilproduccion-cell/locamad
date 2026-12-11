@@ -5,7 +5,9 @@ import { Clapperboard, Plus, Trash2 } from "lucide-react";
 import { useIdioma } from "./IdiomaContexto";
 import {
   EFECTOS_SECUENCIA,
+  INTERIOR_EXTERIOR,
   MAX_AMBIENTACION,
+  MAX_SINOPSIS,
   MAX_MINUTOS_SECUENCIA,
   MAX_NUMERO_SECUENCIA,
   MAX_SECUENCIAS,
@@ -16,6 +18,7 @@ import {
   quitarSecuencia,
   resumenSecuencias,
   type EfectoSecuencia,
+  type InteriorExterior,
   type SecuenciaLocalizacion,
 } from "@/lib/secuencias-localizacion";
 
@@ -122,6 +125,38 @@ export default function SecuenciasLocalizacion({
                   value={secuencia.minutos ?? ""}
                 />
                 {secuencia.minutos !== null && secuencia.minutos >= 60 && <span className="mt-0.5 block text-[10px] font-normal text-[#5D645B]">{formatoDuracion(secuencia.minutos)}</span>}
+              </label>
+            </div>
+            <div className="mt-2.5 grid gap-2.5 sm:grid-cols-[7rem_1fr]">
+              <label className={rotulo} htmlFor={`${id}-${secuencia.id}-ie`}>
+                INT / EXT
+                <select
+                  className={campo}
+                  data-secuencia-ie=""
+                  disabled={!editable}
+                  id={`${id}-${secuencia.id}-ie`}
+                  onChange={(evento) => onCambiar(cambiarSecuencia(secuencias, secuencia.id, { ie: (evento.target.value || undefined) as InteriorExterior | undefined }))}
+                  value={secuencia.ie ?? ""}
+                >
+                  <option value="">{t("Sin indicar")}</option>
+                  {INTERIOR_EXTERIOR.map((opcion) => (
+                    <option key={opcion.id} value={opcion.id}>
+                      {opcion.etiqueta}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className={rotulo} htmlFor={`${id}-${secuencia.id}-sinopsis`}>
+                {t("Sinopsis breve")}
+                <input
+                  className={campo}
+                  data-secuencia-sinopsis=""
+                  disabled={!editable}
+                  id={`${id}-${secuencia.id}-sinopsis`}
+                  maxLength={MAX_SINOPSIS}
+                  onChange={(evento) => onCambiar(cambiarSecuencia(secuencias, secuencia.id, { sinopsis: evento.target.value }))}
+                  value={secuencia.sinopsis ?? ""}
+                />
               </label>
             </div>
             <label className={`${rotulo} mt-2.5`} htmlFor={`${id}-${secuencia.id}-arte`}>

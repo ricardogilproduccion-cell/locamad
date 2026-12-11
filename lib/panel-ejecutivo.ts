@@ -4,6 +4,7 @@
 
 import { filaMando, resumenMando, type ResumenMando } from "./centro-mando";
 import { contextoCover, type EntradaCover } from "./cover-sets";
+import { puntosDocumentales, type PuntoDocumental } from "./estado-documental";
 import { evaluarExpediente, hayExpediente } from "./expediente-plazos";
 import type { GestionLocalizacion } from "./gestion-localizacion";
 import { detectarCondiciones } from "./plazos-tramitacion";
@@ -154,11 +155,30 @@ export interface Panel {
     descubiertos: string[];
   };
   valoraciones: { recientes: ValoracionReciente[]; favorita: number; posible: number; descartada: number; total: number };
+  /** Cierre documental de las localizaciones confirmadas o en gestión. */
+  documental: {
+    base: number;
+    puntos: Array<{ id: PuntoDocumental["id"]; etiqueta: string; resueltos: number; faltan: string[] }>;
+  };
+}
+
+/** De cada punto documental, cuántas localizaciones lo tienen resuelto (en verde o no aplicable) y cuáles no. */
+function resumenDocumental(filas: readonly FilaSet[]): Panel["documental"] {
+  const porFila = filas.map((f) => ({ nombre: f.set.entrada.nombre, puntos: puntosDocumentales(f.set.gestion, f.permiso) }));
+  const puntos = puntosDocumentales(undefined, "sinIniciar").map(({ id, etiqueta }) => {
+    const faltan = porFila.flatMap(({ nombre, puntos: lista }) => {
+      const punto = lista.find((x) => x.id === id);
+      // La entrega solo se da por resuelta cuando está hecha; en lo demás, «no aplica» o «sin fianza» no faltan.
+      return punto && (punto.tono === "aviso" || punto.tono === "alerta" || (id === "entrega" && punto.tono !== "ok")) ? [nombre] : [];
+    });
+    return { id, etiqueta, resueltos: filas.length - faltan.length, faltan };
+  });
+  return { base: filas.length, puntos };
 }
 
 export const MAX_VALORACIONES_RECIENTES = 8;
 
-const esExterior = (set: SetProyecto) => {
+export const esExterior = (set: Pick<SetProyecto, "gestion" | "entrada">) => {
   const ambito = set.gestion?.ambito;
   if (ambito === "Exterior" || ambito === "Mixto") return true;
   return ambito === "Interior" ? false : detectarCondiciones(set.entrada).viaPublica;
@@ -226,6 +246,7 @@ export function construirPanel({ proyectoId, sets, catalogoCover, jornadas, obje
       sinPermiso: vivas.filter((f) => f.set.entrada.esZbedepCentro && f.permiso !== "concedido").length,
     },
     finanzas,
+    documental: resumenDocumental(enMarcha),
     cobertura: {
       jornadas: jornadas.length,
       proximas: futuras.length,

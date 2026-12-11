@@ -5,6 +5,7 @@ import type { TramitePermiso } from "./tramite-permiso";
 import type { CroquisLogistico } from "./croquis-logistico";
 import type { SecuenciaLocalizacion } from "./secuencias-localizacion";
 import type { CierreLocalizacion } from "./cierre-localizacion";
+import type { EstadoDocumental } from "./estado-documental";
 import type { EntradaHistorial } from "./historial-ficha";
 import type { ValoracionCliente } from "./valoracion-cliente";
 import type { Prioridad } from "./prioridad-candidato";
@@ -46,6 +47,8 @@ export interface GestionLocalizacion {
   secuencias?: SecuenciaLocalizacion[];
   /** Acta de cierre (wrap-out) y estado de la fianza (ver lib/cierre-localizacion.ts). INTERNO: no está en la lista blanca de privacidad. */
   cierre?: CierreLocalizacion;
+  /** Estado del contrato y de la póliza/RC (ver lib/estado-documental.ts). INTERNO: no está en la lista blanca de privacidad. */
+  documental?: EstadoDocumental;
   // Control de permisos y presupuesto del proyecto.
   fechaRodaje?: string;
   jornadasRodaje?: number;

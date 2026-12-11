@@ -9,6 +9,7 @@ import { leerCoverSet } from "./cover-sets";
 import { leerSecuencias } from "./secuencias-localizacion";
 import { etiquetaNivel, leerRadar } from "./epoca-anacronismos";
 import { CHECKLIST_CIERRE, etiquetaEstadoFianza, leerCierre, type EstadoFianza } from "./cierre-localizacion";
+import { etiquetaContrato, etiquetaPoliza, leerDocumental, type EstadoContrato, type EstadoPoliza } from "./estado-documental";
 import { etiquetaPrioridad, leerPrioridad } from "./prioridad-candidato";
 
 export type TipoHistorial = "estado" | "permiso" | "presupuesto" | "jornada" | "galeria" | "cover" | "secuencias" | "epoca" | "cierre" | "prioridad" | "cliente";
@@ -166,6 +167,8 @@ const CAMPOS: Record<string, DefinicionCampo> = {
     formato: (v) => v,
     redactar: (_antes, despues) => (despues.startsWith("1|") ? "Incidencias de cierre actualizadas" : "Incidencias de cierre borradas"),
   },
+  "documental.contrato": { tipo: "cierre", etiqueta: "Contrato", formato: (v) => etiquetaContrato(v as EstadoContrato) },
+  "documental.poliza": { tipo: "cierre", etiqueta: "Póliza / RC", formato: (v) => etiquetaPoliza(v as EstadoPoliza) },
   prioridad: {
     tipo: "prioridad",
     etiqueta: "Prioridad",
@@ -210,6 +213,8 @@ function valoresVigilados(gestion: Partial<GestionLocalizacion> | undefined): Re
     "cierre.fianza": cierre.fianza,
     "cierre.checklist": `${cierre.checklist.length}|${huella(cierre.checklist.join(","))}`,
     "cierre.incidencias": `${cierre.incidencias.trim() ? 1 : 0}|${huella(cierre.incidencias)}`,
+    "documental.contrato": leerDocumental(gestion?.documental).contrato,
+    "documental.poliza": leerDocumental(gestion?.documental).poliza,
     prioridad: leerPrioridad(gestion?.prioridad),
   };
 }

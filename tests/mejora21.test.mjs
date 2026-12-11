@@ -267,7 +267,8 @@ describe("Panel y Pack son internos", () => {
     const importadores = (nombre) => todos.filter((f) => new RegExp(`(?:from |import\\()"[^"]*[/]${nombre}"`).test(fuente(f))).sort();
     assert.deepEqual(importadores("PanelEjecutivo"), ["app/components/ExploradorLocalizaciones.tsx"]);
     assert.deepEqual(importadores("pack-operativo"), ["app/components/PanelEjecutivo.tsx"]);
-    assert.deepEqual(importadores("panel-ejecutivo"), ["app/components/ExploradorLocalizaciones.tsx", "app/components/PanelEjecutivo.tsx", "lib/pack-operativo.ts"]);
+    // Estado documental y Plan de Rodaje (internos, ver mejora24).
+    assert.deepEqual(importadores("panel-ejecutivo"), ["app/components/EstadoDocumental.tsx", "app/components/ExploradorLocalizaciones.tsx", "app/components/PanelEjecutivo.tsx", "lib/estado-documental.ts", "lib/pack-operativo.ts", "lib/plan-rodaje.ts"]);
     assert.deepEqual(importadores("firma-cliente"), ["app/api/valoracion/firma/route.ts", "app/api/valoracion/route.ts", "app/page.tsx"]);
   });
 

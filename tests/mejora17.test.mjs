@@ -433,6 +433,8 @@ describe("Cover Sets, scouting de campo y matriz son internos", () => {
       "app/components/CoverSetFicha.tsx",
       "app/components/CoverSetParada.tsx",
       "app/components/ExploradorLocalizaciones.tsx",
+      // Plan de Rodaje (interno, ver mejora24).
+      "app/components/PlanRodaje.tsx",
       "lib/filtros-rapidos.ts",
       "lib/gestion-localizacion.ts",
       "lib/historial-ficha.ts",
@@ -441,6 +443,7 @@ describe("Cover Sets, scouting de campo y matriz son internos", () => {
       // Panel Ejecutivo y Pack de Producción (internos): cobertura de planes B.
       "lib/pack-operativo.ts",
       "lib/panel-ejecutivo.ts",
+      "lib/plan-rodaje.ts",
     ]);
     assert.deepEqual(importadoresDe(/from ["'][^"']*[/]MatrizDistancias["']/, ""), ["app/components/MapaLocalizaciones.tsx"]);
     assert.deepEqual(importadoresDe(/from "[^"]*[/]scouting-campo"/, "lib/scouting-campo.ts"), ["app/components/CapturaRapida.tsx"]);

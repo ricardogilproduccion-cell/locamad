@@ -106,7 +106,7 @@ export default function PanelEjecutivo({
     document.body.appendChild(marco);
   };
 
-  const { permisos, cobertura, finanzas, valoraciones, alertas } = panel;
+  const { permisos, cobertura, finanzas, valoraciones, alertas, documental } = panel;
   const rojas = alertas.filter((a) => a.nivel === "rojo").length;
   const maximoEtapa = Math.max(1, ...panel.embudo.map((e) => e.cantidad));
   const botonSecundario = "flex h-9 items-center gap-1.5 rounded-full border border-[#14362B]/25 bg-white px-3.5 text-xs font-semibold text-[#14362B] hover:bg-[#F1F4F1]";
@@ -270,6 +270,29 @@ export default function PanelEjecutivo({
                     </p>
                   </div>
                 ) : null,
+              )}
+            </Tarjeta>
+
+            <Tarjeta clase="md:col-span-2" titulo={t("Cierre documental")}>
+              {documental.base === 0 ? (
+                <p className="mt-2 text-xs text-[#5D645B]">{t("Todavía no hay localizaciones confirmadas ni en gestión.")}</p>
+              ) : (
+                <ul className="mt-2 grid gap-2 sm:grid-cols-5" data-documental-panel="">
+                  {documental.puntos.map((punto) => (
+                    <li className="min-w-0 border-l-2 border-[#C5A45D] pl-2.5" data-documental-resumen={punto.id} key={punto.id}>
+                      <p className="text-[11px] text-[#4A4842]">{t(punto.etiqueta)}</p>
+                      <p className="font-mono text-sm font-semibold text-[#14362B]">
+                        {punto.resueltos}/{documental.base}
+                      </p>
+                      {punto.faltan.length > 0 && (
+                        <p className="text-[10px] leading-4 text-[#8a6410] [overflow-wrap:anywhere]">
+                          {t("Falta")}: {punto.faltan.slice(0, 3).join(" · ")}
+                          {punto.faltan.length > 3 ? ` · +${punto.faltan.length - 3}` : ""}
+                        </p>
+                      )}
+                    </li>
+                  ))}
+                </ul>
               )}
             </Tarjeta>
 

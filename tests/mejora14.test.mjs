@@ -378,16 +378,21 @@ describe("todo lo nuevo es interno: nada llega a invitados, a la vista de client
   test("las secuencias, el cierre y el pase solo los conocen las pantallas internas", () => {
     assert.deepEqual(importadores(/secuencias-localizacion/, ["lib/secuencias-localizacion.ts"]), [
       "app/components/ExploradorLocalizaciones.tsx",
+      // Plan de Rodaje (interno, ver mejora24).
+      "app/components/PlanRodaje.tsx",
       "app/components/SecuenciasLocalizacion.tsx",
       "lib/gestion-localizacion.ts",
       "lib/historial-ficha.ts",
       "lib/jornada.ts",
+      "lib/plan-rodaje.ts",
     ]);
     assert.deepEqual(importadores(/cierre-localizacion/, ["lib/cierre-localizacion.ts"]), [
       "app/components/CierreLocalizacion.tsx",
+      "app/components/EstadoDocumental.tsx",
       "app/components/PanelControlProyecto.tsx",
       "app/components/cuadroControlPdf.tsx",
       "lib/centro-mando.ts",
+      "lib/estado-documental.ts",
       "lib/filtros-rapidos.ts",
       "lib/gestion-localizacion.ts",
       "lib/historial-ficha.ts",

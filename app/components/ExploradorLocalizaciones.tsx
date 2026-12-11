@@ -117,6 +117,10 @@ import { leerSecuencias, resumenSecuenciasOpcional } from "@/lib/secuencias-loca
 import type { DatosPase } from "@/lib/pase-operativo";
 import SecuenciasLocalizacion from "./SecuenciasLocalizacion";
 import CierreLocalizacionBloque from "./CierreLocalizacion";
+import EstadoDocumental from "./EstadoDocumental";
+import type { DatosPlanRodaje } from "@/lib/plan-rodaje";
+import { diapositivaSala, type DiapositivaSala } from "@/lib/sala-proyeccion";
+import { esExterior } from "@/lib/panel-ejecutivo";
 import PaseOperativo from "./PaseOperativo";
 import {
   ClipboardList,
@@ -189,6 +193,8 @@ import {
   Wallet,
   Zap,
   type LucideIcon,
+  ListVideo,
+  Presentation,
 } from "lucide-react";
 import ModalProyectoLocal from "./ModalProyectoLocal";
 import EstudioSolar, { type ConoSolar } from "./EstudioSolar";
@@ -277,6 +283,8 @@ const DocumentacionOperativa = dynamic(() => import("./DocumentacionOperativa").
 const CalculadoraLogistica = dynamic(() => import("./CalculadoraLogistica").catch(falloCarga), { ssr: false, loading: CargandoModal });
 const PanelControlProyecto = dynamic(() => import("./PanelControlProyecto").catch(falloCarga), { ssr: false, loading: CargandoModal });
 const PanelEjecutivo = dynamic(() => import("./PanelEjecutivo").catch(falloCarga), { ssr: false, loading: CargandoModal });
+const PlanRodaje = dynamic(() => import("./PlanRodaje").catch(falloCarga), { ssr: false, loading: CargandoModal });
+const SalaProyeccion = dynamic(() => import("./SalaProyeccion").catch(falloCarga), { ssr: false, loading: CargandoModal });
 const ModalVentanilla = dynamic(() => import("./VentanillaPermisos").then((m) => m.ModalVentanilla).catch(falloCarga), { ssr: false, loading: CargandoModal });
 const ModalFilmCommissions = dynamic(() => import("./FilmCommissions").then((m) => m.ModalFilmCommissions).catch(falloCarga), { ssr: false, loading: CargandoModal });
 const ModalGestionProyectos = dynamic(() => import("./GestionProyectos").then((m) => m.ModalGestionProyectos).catch(falloCarga), { ssr: false, loading: CargandoModal });
@@ -854,6 +862,9 @@ function ExploradorInterno({
   const [modalFilmCommissions, setModalFilmCommissions] = useState(false);
   const [modalPanelProyecto, setModalPanelProyecto] = useState(false);
   const [modalEjecutivo, setModalEjecutivo] = useState(false);
+  const [modalPlanRodaje, setModalPlanRodaje] = useState(false);
+  // Sala de Proyección / Pase de Reunión: localización por la que empieza ("" = la primera).
+  const [salaDesde, setSalaDesde] = useState<string | null>(null);
   const [importandoListado, setImportandoListado] = useState(false);
   const [lookbookAbierto, setLookbookAbierto] = useState(false);
   const [resumenAbierto, setResumenAbierto] = useState(false);
@@ -2230,6 +2241,34 @@ function ExploradorInterno({
       }),
   });
 
+  // Plan de Rodaje (INTERNO): las secuencias, localizaciones y jornadas del proyecto activo.
+  const datosPlanRodaje = (): DatosPlanRodaje => ({
+    proyectoId: proyectoActivoId,
+    hoy: fechaMadridIso(),
+    catalogoCover: entradasCover,
+    catalogoJornada,
+    jornadas: proyectoActivoId === "todos" ? Object.values(rutas).flatMap((plan) => plan.jornadas) : (rutas[proyectoActivoId] ?? planVacio()).jornadas,
+    localizaciones: localizacionesCatalogo
+      .filter((localizacion) => proyectoActivoId === "todos" || localizacion.asignaciones.some((asignacion) => asignacion.proyectoId === proyectoActivoId))
+      // Una descartada solo sigue en el plan si tiene secuencias que reubicar.
+      .filter((localizacion) => estadoActual(localizacion) !== "DESCARTADA" || leerSecuencias(gestionLocal[localizacion.id]?.secuencias).length > 0)
+      .map((localizacion) => {
+        const gestion = gestionLocal[localizacion.id];
+        const sinUbicar = estaSinUbicar(gestion);
+        const entrada = entradaPresupuesto(localizacion);
+        return {
+          id: localizacion.id,
+          nombre: localizacion.nombre,
+          latitud: sinUbicar ? null : Number(localizacion.latitud),
+          longitud: sinUbicar ? null : Number(localizacion.longitud),
+          exterior: esExterior({ gestion, entrada }),
+          zbedep: entrada.esZbedepCentro,
+          gestion,
+          entrada,
+        };
+      }),
+  });
+
   // Hoja de jornada: catálogo en formato reducido y jornada del proyecto activo.
   const catalogoJornada = useMemo<LocalizacionJornada[]>(
     () =>
@@ -3153,6 +3192,25 @@ function ExploradorInterno({
       return [ocultarInterno ? ficha : { ...ficha, permiso: PERMISO_ESTADOS.find(([id]) => id === gestion?.permisoEstado)?.[1] ?? "Sin registrar" }];
     });
 
+  /** Pase de reunión: lo que muestra el listado, por la lista blanca de cliente y la de la sala (sin permisos ni tarifas). */
+  const diapositivasSala = (): DiapositivaSala[] =>
+    filtradas.flatMap((localizacion) => {
+      const gestion = gestionLocal[localizacion.id];
+      const estado = estadoActual(localizacion);
+      return construirPresentacion([{ ...localizacion, estado }], [localizacionAFila(localizacion, gestion, estado, undefined)], proyectoActivoId).map((ficha) =>
+        diapositivaSala(ficha, estado, gestion?.clienteFeedback, proyectoActivoId),
+      );
+    });
+  const abrirSala = (inicioId = "") => {
+    if (diapositivasSala().length === 0) {
+      setNotificacion("No hay localizaciones para presentar con los filtros actuales.");
+      return;
+    }
+    setLocalizacionActivaId(null);
+    setLookbookAbierto(false);
+    setSalaDesde(inicioId);
+  };
+
   /** Fichas publicables de un conjunto de localizaciones (la misma lista blanca que la vista de cliente), en su orden. */
   const presentacionDe = (lista: readonly Localizacion[] | null) =>
     (lista ?? []).flatMap((localizacion) => {
@@ -3975,6 +4033,34 @@ function ExploradorInterno({
                   >
                     <LayoutDashboard size={15} className="text-[#14362B]" /> {t("Panel Ejecutivo de Proyecto")}
                   </button>
+                  )}
+                  {puedeGestionarReal && (
+                    <>
+                      <button
+                        className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F4F1EA]"
+                        data-abrir-plan-rodaje=""
+                        onClick={() => {
+                          setMenuBackup(false);
+                          setModalPlanRodaje(true);
+                        }}
+                        role="menuitem"
+                        type="button"
+                      >
+                        <ListVideo size={15} className="text-[#14362B]" /> {t("Plan de Rodaje")}
+                      </button>
+                      <button
+                        className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F4F1EA]"
+                        data-abrir-sala=""
+                        onClick={() => {
+                          setMenuBackup(false);
+                          abrirSala();
+                        }}
+                        role="menuitem"
+                        type="button"
+                      >
+                        <Presentation size={15} className="text-[#14362B]" /> {t("Sala de Proyección")}
+                      </button>
+                    </>
                   )}
                   {puedeGestionarReal && (
                   <button
@@ -6708,6 +6794,13 @@ function ExploradorInterno({
                           />
                         );
                       })()}
+                      <EstadoDocumental
+                        editable={puedeGestionar}
+                        gestion={gestionLocal[localizacionActiva.id]}
+                        hoy={fechaMadridIso()}
+                        key={`documental-${localizacionActiva.id}`}
+                        onCambiar={(cambios) => actualizarGestion(localizacionActiva.id, cambios)}
+                      />
                       <CierreLocalizacionBloque
                         editable={puedeGestionar}
                         fianza={gestionLocal[localizacionActiva.id]?.costes}
@@ -7004,6 +7097,8 @@ function ExploradorInterno({
               puedeGestionar && { id: "captura", etiqueta: t("Captura rápida"), claves: "foto calle gps scouting movil", icono: <Camera size={16} />, ejecutar: () => setCapturaRapida(true) },
               !ocultarInterno && { id: "tablero", etiqueta: t("Abrir Tablero"), claves: "kanban estados columnas produccion", icono: <SquareKanban size={16} />, ejecutar: () => fijarVista("tablero") },
               !ocultarInterno && { id: "panel-ejecutivo", etiqueta: t("Panel Ejecutivo de Proyecto"), claves: "resumen global embudo pack produccion exportar direccion", icono: <LayoutDashboard size={16} />, ejecutar: () => setModalEjecutivo(true) },
+              !ocultarInterno && { id: "plan-rodaje", etiqueta: t("Plan de Rodaje"), claves: "desglose secuencias guion jornadas cover set", icono: <ListVideo size={16} />, ejecutar: () => setModalPlanRodaje(true) },
+              !ocultarInterno && { id: "sala", etiqueta: t("Sala de Proyección"), claves: "pase reunion presentacion pantalla completa", icono: <Presentation size={16} />, ejecutar: () => abrirSala() },
               { id: "mesa", etiqueta: t("Abrir Mesa de Luz"), claves: "galeria grid fotos", icono: <Film size={16} />, ejecutar: () => fijarVista("galeria") },
               { id: "comparador", etiqueta: t("Abrir Comparador"), claves: "comparar cara a cara", icono: <SlidersHorizontal size={16} />, ejecutar: () => fijarVista("comparador") },
               puedeGestionar && !vistaCliente && proyectoActivoId !== "todos" && { id: "enlace-cliente", etiqueta: t("Copiar enlace cliente"), claves: "presentacion compartir direccion arte url", icono: <Link2 size={16} />, ejecutar: () => void copiarEnlaceCliente() },
@@ -7149,6 +7244,7 @@ function ExploradorInterno({
           firmante={usuario?.nombre}
           diapositivas={diapositivas()}
           onCerrar={() => setLookbookAbierto(false)}
+          onPaseReunion={ocultarInterno ? undefined : abrirSala}
           titulo={proyectos.find((proyecto) => proyecto.id === proyectoActivoId)?.nombre ?? t("Todos los proyectos")}
         />
       )}
@@ -7209,6 +7305,32 @@ function ExploradorInterno({
           onClose={() => setModalPanelProyecto(false)}
           onNotificar={setNotificacion}
           proyectoId={proyectoActivoId}
+        />
+      )}
+
+      {salaDesde !== null && !ocultarInterno && (
+        <SalaProyeccion
+          canalDe={canalValoracion}
+          diapositivas={diapositivasSala()}
+          inicioId={salaDesde}
+          onCerrar={() => setSalaDesde(null)}
+          titulo={proyectos.find((proyecto) => proyecto.id === proyectoActivoId)?.nombre ?? t("Todos los proyectos")}
+        />
+      )}
+
+      {modalPlanRodaje && !ocultarInterno && (
+        <PlanRodaje
+          datos={datosPlanRodaje()}
+          editable={puedeGestionar}
+          gestionDe={(id) => gestionLocal[id]}
+          nombreProyecto={proyectos.find((proyecto) => proyecto.id === proyectoActivoId)?.nombre ?? null}
+          onAbrirLocalizacion={(id) => {
+            setModalPlanRodaje(false);
+            seleccionarLocalizacion(id);
+          }}
+          onCambiar={(id, secuencias) => actualizarGestion(id, { secuencias })}
+          onClose={() => setModalPlanRodaje(false)}
+          onNotificar={setNotificacion}
         />
       )}
 

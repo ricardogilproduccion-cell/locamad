@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent, type WheelEvent } from "react";
 import { createPortal } from "react-dom";
-import { Ban, ChevronLeft, ChevronRight, ClipboardList, Columns2, GalleryThumbnails, Maximize2, MessageSquare, Minimize2, Star, ThumbsUp, X } from "lucide-react";
+import { Ban, ChevronLeft, ChevronRight, ClipboardList, Columns2, GalleryThumbnails, Maximize2, MessageSquare, Minimize2, Presentation, Star, ThumbsUp, X } from "lucide-react";
 import ImagenSegura from "./ImagenSegura";
 import VisorFotos from "./VisorFotos";
 import { useIdioma } from "./IdiomaContexto";
@@ -101,6 +101,7 @@ export default function Lookbook({
   canalDe,
   firmante = "",
   onCerrar,
+  onPaseReunion,
 }: {
   titulo: string;
   diapositivas: readonly Diapositiva[];
@@ -108,6 +109,8 @@ export default function Lookbook({
   canalDe: (localizacionId: string) => CanalValoracion;
   firmante?: string;
   onCerrar: () => void;
+  /** Abre la Sala de Proyección en la localización actual; solo lo pasa el equipo interno. */
+  onPaseReunion?: (localizacionId: string) => void;
 }) {
   const { t } = useIdioma();
   const todas = useMisValoraciones();
@@ -439,6 +442,11 @@ export default function Lookbook({
               <ClipboardList aria-hidden="true" size={13} /> {t("Resumen")}
             </button>
             {botonSoloFavoritas}
+            {onPaseReunion && (
+              <button className="lb-boton" data-lookbook-pase="" onClick={() => onPaseReunion(actual.id)} type="button">
+                <Presentation aria-hidden="true" size={13} /> {t("Pase de reunión")}
+              </button>
+            )}
             <button className="lb-boton" onClick={entrarSala} title="F" type="button">
               <Maximize2 aria-hidden="true" size={13} /> {t("Proyectar")}
             </button>
