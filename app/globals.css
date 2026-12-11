@@ -25,10 +25,12 @@
 
 /* Modo "Sala Oscura" (grafito): se activa con data-theme="dark" en <html> (botón de la cabecera).
    Las clases de color de los componentes se adaptan en tema-oscuro.css (generado). */
-:root[data-theme="dark"] {
-  --background: #0C0E0D;
-  --foreground: #F4F1EA;
-  color-scheme: dark;
+@media screen {
+  :root[data-theme="dark"] {
+    --background: #0C0E0D;
+    --foreground: #F4F1EA;
+    color-scheme: dark;
+  }
 }
 
 body {
@@ -399,6 +401,22 @@ body {
   .locamad-dossier-location {
     page-break-before: always;
     break-before: page;
+  }
+
+  /* Portada de la ficha técnica en A4 (269 mm útiles): con el resumen económico y la logística, el pie saltaba a una hoja en blanco. */
+  @media print {
+    .locamad-dossier-cover {
+      min-height: 262mm;
+      padding: 6mm 8mm 0;
+    }
+
+    .locamad-dossier-cover-rule {
+      margin: 8mm 0 5mm;
+    }
+
+    .locamad-dossier-cover footer {
+      padding-top: 5mm;
+    }
   }
 
   .locamad-dossier-summary {
@@ -1387,16 +1405,18 @@ body {
   color: #f5f3ee;
 }
 
-html[data-theme="dark"] .gestor-etiqueta {
-  border-color: rgb(111 162 132 / 0.45);
-  background: #1a211d;
-  color: #d9e4dc;
-}
+@media screen {
+  html[data-theme="dark"] .gestor-etiqueta {
+    border-color: rgb(111 162 132 / 0.45);
+    background: #1a211d;
+    color: #d9e4dc;
+  }
 
-html[data-theme="dark"] .gestor-etiqueta[data-activa="true"] {
-  border-color: #6fa284;
-  background: #6fa284;
-  color: #0f1612;
+  html[data-theme="dark"] .gestor-etiqueta[data-activa="true"] {
+    border-color: #6fa284;
+    background: #6fa284;
+    color: #0f1612;
+  }
 }
 
 /* ---------- Tablero por estado de producción ---------- */
@@ -1468,12 +1488,14 @@ html[data-theme="dark"] .gestor-etiqueta[data-activa="true"] {
   outline-offset: 8px;
 }
 
-:root[data-theme="dark"] .tarjeta-sobrevolada {
-  outline-color: rgb(111 162 132 / 0.55);
-}
+@media screen {
+  :root[data-theme="dark"] .tarjeta-sobrevolada {
+    outline-color: rgb(111 162 132 / 0.55);
+  }
 
-:root[data-theme="dark"] .tarjeta-resaltada {
-  outline-color: #6fa284;
+  :root[data-theme="dark"] .tarjeta-resaltada {
+    outline-color: #6fa284;
+  }
 }
 
 /* ---------- Comparador cara a cara ---------- */
@@ -1554,20 +1576,22 @@ html[data-theme="dark"] .gestor-etiqueta[data-activa="true"] {
   background: #a24e32;
 }
 
-:root[data-theme="dark"] .barra-presupuesto {
-  background: #222a26;
-}
+@media screen {
+  :root[data-theme="dark"] .barra-presupuesto {
+    background: #222a26;
+  }
 
-:root[data-theme="dark"] .barra-presupuesto-negociacion {
-  background: repeating-linear-gradient(135deg, #6e5a38 0 3px, #3d3426 3px 6px);
-}
+  :root[data-theme="dark"] .barra-presupuesto-negociacion {
+    background: repeating-linear-gradient(135deg, #6e5a38 0 3px, #3d3426 3px 6px);
+  }
 
-:root[data-theme="dark"] .barra-presupuesto-comprometido {
-  background: #26805D;
-}
+  :root[data-theme="dark"] .barra-presupuesto-comprometido {
+    background: #26805D;
+  }
 
-:root[data-theme="dark"] .barra-presupuesto-excedido {
-  background: #c4603f;
+  :root[data-theme="dark"] .barra-presupuesto-excedido {
+    background: #c4603f;
+  }
 }
 
 /* ---------- Mapa Pro: selector de capas, tarjeta flotante, radios y tramos ---------- */
@@ -2004,7 +2028,7 @@ html[data-theme="dark"] .gestor-etiqueta[data-activa="true"] {
   filter: saturate(0.88) brightness(0.95);
 }
 .tarjeta-velo {
-  background: linear-gradient(180deg, rgb(14 26 21 / 0.1) 0%, transparent 38%, rgb(14 26 21 / 0.42) 100%);
+  background: linear-gradient(180deg, rgb(14 26 21 / 0.04) 0%, transparent 28%, transparent 62%, rgb(14 26 21 / 0.2) 100%);
   transition: opacity 0.6s ease;
 }
 .tarjeta-cine:hover .tarjeta-foto,
@@ -2505,15 +2529,19 @@ html[data-theme="dark"] .gestor-etiqueta[data-activa="true"] {
 .leaflet-tooltip.locamad-rumbo-solar::before {
   display: none;
 }
-html[data-theme="dark"] .leaflet-tooltip.locamad-rumbo-solar {
-  background: rgba(18, 22, 20, 0.92);
-  color: #e0b050;
+@media screen {
+  html[data-theme="dark"] .leaflet-tooltip.locamad-rumbo-solar {
+    background: rgba(18, 22, 20, 0.92);
+    color: #e0b050;
+  }
 }
 
 /* La hoja de la vista previa es papel: se ve blanca con tinta negra también en Sala Oscura (lo que se ve es lo que se imprime o descarga). */
-html[data-theme="dark"] .locamad-hoja-rodaje.locamad-hoja-rodaje {
-  background-color: #ffffff;
-  color: #000000;
+@media screen {
+  html[data-theme="dark"] .locamad-hoja-rodaje.locamad-hoja-rodaje {
+    background-color: #ffffff;
+    color: #000000;
+  }
 }
 
 /* Margen inferior de las áreas con scroll del catálogo (listado, galería, tablero, comparador y jornada): la barra flotante de

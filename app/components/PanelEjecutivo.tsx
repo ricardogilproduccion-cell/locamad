@@ -38,7 +38,7 @@ function Cifra({ rotulo, valor, detalle }: { rotulo: string; valor: string; deta
   return (
     <div className="min-w-0 rounded-2xl border border-[#D6D3D1]/70 bg-white p-4">
       <p className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">{rotulo}</p>
-      <p className="mt-1 text-2xl font-semibold tracking-tight text-[#14362B] [overflow-wrap:anywhere]">{valor}</p>
+      <p className="mt-1 font-serif text-3xl font-normal tracking-tight text-[#14362B] [overflow-wrap:anywhere]">{valor}</p>
       <p className="text-[11px] text-[#5D645B]">{detalle}</p>
     </div>
   );
@@ -119,7 +119,7 @@ export default function PanelEjecutivo({
             <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#7D5A30]">
               {t("Resumen global de producción")} · {titulo}
             </p>
-            <h2 className="text-lg font-semibold tracking-tight text-[#14362B]">{t("Panel Ejecutivo de Proyecto")}</h2>
+            <h2 className="font-serif text-2xl font-normal tracking-tight text-[#14362B]">{t("Panel Ejecutivo de Proyecto")}</h2>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <label className="flex items-center gap-1.5 text-[11px] text-[#4A4842]">

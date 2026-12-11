@@ -74,7 +74,7 @@
     inset: 0;
     z-index: 1;
     pointer-events: none;
-    background: linear-gradient(180deg, rgb(8 11 10 / 0.3) 0%, transparent 24%, transparent 52%, rgb(8 11 10 / 0.62) 100%);
+    background: linear-gradient(180deg, rgb(8 11 10 / 0.16) 0%, transparent 18%, transparent 66%, rgb(8 11 10 / 0.42) 100%);
   }
   /* Las capas del visor quedan dentro de la foto: nunca velan la casilla, el estado ni la prioridad que van encima. */
   .tarjeta-foto-caja,
@@ -100,6 +100,8 @@
       var(--marca) right bottom / 14px 1px,
       var(--marca) right bottom / 1px 14px;
     background-repeat: no-repeat;
+    /* Sin velo fuerte arriba, la sombra mantiene las escuadras visibles sobre cielos blancos. */
+    filter: drop-shadow(0 0 1px rgb(0 0 0 / 0.65));
     transition: opacity 200ms ease;
   }
   .tarjeta-foto-caja:has(.cine-cinta)::after,
@@ -198,6 +200,14 @@
   }
   html[data-theme="dark"] header.cine-cabecera {
     background: linear-gradient(180deg, rgb(18 22 20 / 0.9), rgb(12 14 13 / 0.78));
+  }
+
+  /* ---------- Panel Ejecutivo: las barras en verde bosque se perdían sobre la tarjeta oscura ---------- */
+  html[data-theme="dark"] [data-panel-ejecutivo] :is(.bg-\[\#1B3B2B\], .bg-\[\#2c6b44\]) {
+    background-color: #46b58a;
+  }
+  html[data-theme="dark"] [data-panel-ejecutivo] .bg-\[\#F0EEE9\] {
+    background-color: rgb(255 255 255 / 0.1);
   }
 
   /* Botón central de la navegación móvil: verde bosque con filete dorado. */

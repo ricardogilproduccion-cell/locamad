@@ -22,7 +22,7 @@
     --pr-tarjeta: #121614;
     --pr-tinta: #f4f1ea;
     --pr-suave: #b0ab9f;
-    --pr-linea: rgb(255 255 255 / 0.1);
+    --pr-linea: rgb(255 255 255 / 0.15);
     --pr-verde: #26805d;
     --pr-verde-texto: #7fddb3;
     --pr-sobre-verde: #ffffff;
@@ -371,6 +371,15 @@
   cursor: zoom-in;
 }
 
+/* Filete fino: una fachada o un cielo claros no se funden con el papel. */
+.pr-portada::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 0 1px rgb(31 36 32 / 0.16);
+  pointer-events: none;
+}
+
 .pr-portada img {
   width: 100%;
   height: 100%;
@@ -401,9 +410,10 @@
   display: flex;
   align-items: center;
   gap: 5px;
+  border: 1px solid rgb(255 255 255 / 0.32);
   border-radius: 999px;
   padding: 3px 10px;
-  background: rgb(0 0 0 / 0.65);
+  background: rgb(8 11 10 / 0.76);
   color: #f5f3ee;
   font-size: 11px;
   font-weight: 700;
@@ -661,7 +671,7 @@
   --vc-fondo: #ffffff;
   --vc-tinta: #1f2420;
   --vc-suave: #6b6962;
-  --vc-linea: #ddd9cf;
+  --vc-linea: #cfcabd;
   --vc-verde: #1b3b2b;
   --vc-sobre-verde: #f5f3ee;
   --vc-dorado: #c5a45d;
@@ -676,7 +686,7 @@
     --vc-fondo: #121614;
     --vc-tinta: #f4f1ea;
     --vc-suave: #b0ab9f;
-    --vc-linea: rgb(255 255 255 / 0.1);
+    --vc-linea: rgb(255 255 255 / 0.18);
     --vc-verde: #26805d;
     --vc-sobre-verde: #ffffff;
     --vc-error: #f0a597;
@@ -703,10 +713,24 @@
   font-weight: 600;
 }
 
+.vc-opcion:hover,
+.vc-reaccion:hover {
+  border-color: var(--vc-dorado);
+}
+
 .vc-opcion[aria-pressed="true"] {
   border-color: var(--vc-verde);
   background: var(--vc-verde);
+  box-shadow: inset 0 -2px 0 var(--vc-dorado);
   color: var(--vc-sobre-verde);
+}
+
+/* Descartada no se pinta en verde: el mismo rojo apagado que en el Lookbook. */
+.vc-opcion[aria-pressed="true"][data-valor="descartada"] {
+  border-color: #8f3b32;
+  background: #8f3b32;
+  box-shadow: none;
+  color: #ffffff;
 }
 
 .vc-opcion[aria-pressed="true"][data-valor="favorita"] svg {
@@ -747,7 +771,7 @@
 
 .vc-aviso-privacidad {
   color: var(--vc-suave);
-  font-size: 10px;
+  font-size: 11px;
 }
 
 .vc-reintentar {
@@ -773,8 +797,9 @@
 .vc-detalle input {
   width: 100%;
   border: 1px solid var(--vc-linea);
+  border-radius: 12px;
   background: var(--vc-fondo);
-  padding: 8px 10px;
+  padding: 8px 12px;
   color: var(--vc-tinta);
   /* 16px evita que iOS haga zoom al escribir. */
   font-size: 16px;

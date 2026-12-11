@@ -370,9 +370,8 @@ export function FotoCinematografica({ fotos, nombre, ajustes, latitud, longitud,
         <MarcasEncuadre encuadre={ajustes.encuadre} tercios={ajustes.tercios} />
         {cinta}
 
-        <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-14 bg-gradient-to-b from-black/30 to-transparent" />
         {golden && (
-          <span className="pointer-events-none absolute bottom-9 left-2 flex items-center gap-1 rounded-full bg-black/60 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#FFD08A] backdrop-blur-sm">
+          <span className="pointer-events-none absolute bottom-9 left-2 flex items-center gap-1 rounded-full bg-black/75 px-2 py-0.5 font-mono text-[10px] font-semibold text-[#FFD08A] backdrop-blur-sm">
             <Sun aria-hidden="true" size={11} /> {t("Golden Hour")} {golden.inicio}–{golden.ocaso}
           </span>
         )}

@@ -5,8 +5,10 @@
   outline-offset: 2px;
 }
 
-:root[data-theme="dark"] .parada-destino {
-  outline-color: #6fa284;
+@media screen {
+  :root[data-theme="dark"] .parada-destino {
+    outline-color: #6fa284;
+  }
 }
 
 .hoja-ruta-impresa {
@@ -370,7 +372,8 @@
 
 .op-datos li[data-estado="falta"] {
   border-style: dashed;
-  color: #8c8a82;
+  border-color: #b9b5aa;
+  color: #6b6962;
 }
 
 .op-datos li[data-estado="alerta"] {
@@ -524,36 +527,38 @@
   background: #9b2c2c;
 }
 
-:root[data-theme="dark"] .esquema-ruta {
-  border-color: rgb(197 164 93 / 0.22);
-  background: #121614;
-}
-:root[data-theme="dark"] .esquema-ruta-linea {
-  stroke: #7fddb3;
-}
-:root[data-theme="dark"] .esquema-ruta-nodo,
-:root[data-theme="dark"] .esquema-ruta figcaption i[data-nivel="ok"] {
-  fill: #26805d;
-  background: #26805d;
-}
-:root[data-theme="dark"] .esquema-ruta-base {
-  fill: #a9803f;
-}
-:root[data-theme="dark"] .esquema-ruta g[data-nivel="aviso"] .esquema-ruta-nodo,
-:root[data-theme="dark"] .esquema-ruta figcaption i[data-nivel="aviso"] {
-  fill: #a9803f;
-  background: #a9803f;
-}
-:root[data-theme="dark"] .esquema-ruta g[data-nivel="alerta"] .esquema-ruta-nodo,
-:root[data-theme="dark"] .esquema-ruta figcaption i[data-nivel="alerta"] {
-  fill: #c0504d;
-  background: #c0504d;
-}
-:root[data-theme="dark"] .esquema-ruta figcaption {
-  color: #a8a398;
-}
-:root[data-theme="dark"] .esquema-ruta figcaption strong {
-  color: #7fddb3;
+@media screen {
+  :root[data-theme="dark"] .esquema-ruta {
+    border-color: rgb(197 164 93 / 0.22);
+    background: #121614;
+  }
+  :root[data-theme="dark"] .esquema-ruta-linea {
+    stroke: #7fddb3;
+  }
+  :root[data-theme="dark"] .esquema-ruta-nodo,
+  :root[data-theme="dark"] .esquema-ruta figcaption i[data-nivel="ok"] {
+    fill: #26805d;
+    background: #26805d;
+  }
+  :root[data-theme="dark"] .esquema-ruta-base {
+    fill: #a9803f;
+  }
+  :root[data-theme="dark"] .esquema-ruta g[data-nivel="aviso"] .esquema-ruta-nodo,
+  :root[data-theme="dark"] .esquema-ruta figcaption i[data-nivel="aviso"] {
+    fill: #a9803f;
+    background: #a9803f;
+  }
+  :root[data-theme="dark"] .esquema-ruta g[data-nivel="alerta"] .esquema-ruta-nodo,
+  :root[data-theme="dark"] .esquema-ruta figcaption i[data-nivel="alerta"] {
+    fill: #c0504d;
+    background: #c0504d;
+  }
+  :root[data-theme="dark"] .esquema-ruta figcaption {
+    color: #a8a398;
+  }
+  :root[data-theme="dark"] .esquema-ruta figcaption strong {
+    color: #7fddb3;
+  }
 }
 @media print {
   .esquema-ruta {

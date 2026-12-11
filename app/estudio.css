@@ -21,24 +21,26 @@
   --es-serif: var(--font-editorial), Georgia, "Times New Roman", serif;
 }
 
-:root[data-theme="dark"] .es-ficha,
-:root[data-theme="dark"] .es-foto,
-:root[data-theme="dark"] .es-sol {
-  --es-fondo: #0c0e0d;
-  --es-tarjeta: #121614;
-  --es-escena: #070707;
-  --es-tinta: #f4f1ea;
-  --es-suave: #b0ab9f;
-  --es-linea: rgb(255 255 255 / 0.1);
-  --es-verde: #26805d;
-  --es-verde-texto: #7fddb3;
-  --es-sobre-verde: #ffffff;
-  --es-ambar: #d9b98c;
-  --es-sol-color: #f0b04a;
-  --es-directa: #d69a35;
-  --es-rasante: #8c7340;
-  --es-sombra: #3f6076;
-  --es-noche: #3a3835;
+@media screen {
+  :root[data-theme="dark"] .es-ficha,
+  :root[data-theme="dark"] .es-foto,
+  :root[data-theme="dark"] .es-sol {
+    --es-fondo: #0c0e0d;
+    --es-tarjeta: #121614;
+    --es-escena: #070707;
+    --es-tinta: #f4f1ea;
+    --es-suave: #b0ab9f;
+    --es-linea: rgb(255 255 255 / 0.1);
+    --es-verde: #26805d;
+    --es-verde-texto: #7fddb3;
+    --es-sobre-verde: #ffffff;
+    --es-ambar: #d9b98c;
+    --es-sol-color: #f0b04a;
+    --es-directa: #d69a35;
+    --es-rasante: #8c7340;
+    --es-sombra: #3f6076;
+    --es-noche: #3a3835;
+  }
 }
 
 /* ---------- Ficha en doble columna ---------- */
@@ -269,8 +271,10 @@
   place-items: center;
   width: 34px;
   height: 34px;
+  border: 1px solid rgb(255 255 255 / 0.4);
   border-radius: 999px;
-  background: rgb(14 20 17 / 0.55);
+  background: rgb(14 20 17 / 0.66);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 0.25);
   color: #fff;
 }
 .es-ampliar {
@@ -389,9 +393,11 @@
   font-size: 13px;
   color-scheme: light;
 }
-:root[data-theme="dark"] .es-formulario > input,
-:root[data-theme="dark"] .es-fecha input {
-  color-scheme: dark;
+@media screen {
+  :root[data-theme="dark"] .es-formulario > input,
+  :root[data-theme="dark"] .es-fecha input {
+    color-scheme: dark;
+  }
 }
 .es-ejemplos,
 .es-tipos,
@@ -437,8 +443,10 @@
 .es-boton-borrar {
   color: #a8432f;
 }
-:root[data-theme="dark"] .es-boton-borrar {
-  color: #f09a87;
+@media screen {
+  :root[data-theme="dark"] .es-boton-borrar {
+    color: #f09a87;
+  }
 }
 
 .es-tira {
