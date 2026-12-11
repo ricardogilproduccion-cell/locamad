@@ -15,7 +15,7 @@ import { ORIENTACIONES, type Orientacion } from "@/lib/luz-solar";
 import { PERMISO_TIPOS } from "@/lib/propiedad-permisos";
 import { formatoEuros } from "@/lib/gestion-localizacion";
 import type { DesgloseCoste } from "@/lib/costes-localizacion";
-import { evaluarTramite } from "@/lib/tramite-permiso";
+import { evaluarTramite, leerTramite, tramiteSegunPermiso } from "@/lib/tramite-permiso";
 import { MAX_COMPARADAS } from "@/lib/comparador";
 
 
@@ -191,12 +191,14 @@ export default function ComparadorCaraACara({
           );
         }),
         fila("tramite", "Trámite del permiso", (l) => {
-          const alerta = evaluarTramite(gestion[l.id]?.tramite);
+          const mostrado = tramiteSegunPermiso(gestion[l.id]);
+          const alerta = evaluarTramite(mostrado);
+          const denegado = leerTramite(mostrado).estado === "denegado";
           if (alerta.nivel === "sin_datos") return nada;
           const tono = alerta.nivel === "vencido" ? "bg-[#FBEDEA] text-[#9A3B2C]" : alerta.nivel === "ok" ? "bg-[#E1F0E5] text-[#2C6B44]" : "bg-[#FBF3E6] text-[#7A4E14]";
           return (
             <span className={`rounded-sm px-2 py-0.5 text-[11px] font-semibold ${tono}`} data-comparador-tramite={alerta.nivel}>
-              {t(alerta.nivel === "ok" ? "Permiso concedido" : alerta.nivel === "vencido" ? "Fuera de plazo" : alerta.nivel === "urgente" ? "Urgente" : "Pendiente")}
+              {t(denegado ? "Permiso denegado" : alerta.nivel === "ok" ? "Permiso concedido" : alerta.nivel === "vencido" ? "Fuera de plazo" : alerta.nivel === "urgente" ? "Urgente" : "Pendiente")}
             </span>
           );
         }),

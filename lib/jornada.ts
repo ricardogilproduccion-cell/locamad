@@ -6,7 +6,8 @@ import { formatearKm, trasladoUrbano } from "./direccion";
 import { diagnosticoEntorno } from "./entorno-rodaje";
 import { calcularLuzSolar, fechaIsoMadrid, formatoHoraMadrid } from "./solar";
 import type { MotivoPlazo } from "./plazos-tramitacion";
-import { evaluarTramite } from "./tramite-permiso";
+import { PERMISO_ESTADOS, PERMISO_TIPOS } from "./propiedad-permisos";
+import { etiquetaOrganismo, evaluarTramite, leerTramite, permisoResuelto, tramiteSegunPermiso } from "./tramite-permiso";
 import type { ResumenCroquisCompacto } from "./croquis-logistico";
 import type { ResumenSecuenciasCompacto } from "./secuencias-localizacion";
 import { leerOrdenOpcional, type OrdenJornada } from "./orden-jornada";
@@ -331,6 +332,45 @@ const minutosDe = (fecha: Date | null | undefined) => (fecha ? aMinutos(formatoH
 /** Ocaso (minutos) en un punto y una fecha, o null si no se puede calcular. */
 export const ocasoEn = (latitud: number, longitud: number, fecha: string) => minutosDe(calcularLuzSolar(latitud, longitud, fecha)?.sunset);
 
+/** El trámite de una parada según la regla única del permiso (trámite y campo antiguo). */
+const tramiteDeParada = (loc: LocalizacionJornada) => tramiteSegunPermiso({ tramite: loc.operativa?.tramite, permisoEstado: loc.permisoEstado });
+
+/** Paradas cuyo permiso pide atención. Un denegado la pide, pero no cuenta como «fuera de plazo». */
+export function permisosPorAtender(paradas: readonly { loc: LocalizacionJornada | null }[]) {
+  const conAviso = paradas.flatMap(({ loc }) => {
+    if (!loc?.operativa) return [];
+    const mostrado = tramiteDeParada(loc);
+    const alerta = evaluarTramite(mostrado);
+    return alerta.requiereAtencion ? [{ loc, alerta, denegado: leerTramite(mostrado).estado === "denegado" }] : [];
+  });
+  return {
+    paradas: conAviso,
+    vencidos: conAviso.filter((c) => !c.denegado && c.alerta.nivel === "vencido").length,
+    denegados: conAviso.filter((c) => c.denegado).length,
+  };
+}
+
+const fechaDiaMes = (fecha: string) => fecha.split("-").reverse().join("/");
+
+/** Línea de permiso de la hoja de jornada. Con el permiso resuelto no se imprime ninguna fecha límite. */
+export function lineaPermiso(loc: LocalizacionJornada): string {
+  const tramite = leerTramite(loc.operativa?.tramite);
+  const mostrado = tramiteDeParada(loc);
+  const alerta = evaluarTramite(mostrado);
+  const resuelto = permisoResuelto({ tramite: loc.operativa?.tramite, permisoEstado: loc.permisoEstado });
+  const yaDicho = resuelto === "denegado" && loc.permisoEstado === "DENEGADO";
+  return [
+    PERMISO_ESTADOS.find(([id]) => id === loc.permisoEstado)?.[1] ?? "Sin registrar",
+    PERMISO_TIPOS.find(([id]) => id === loc.permisoTipo)?.[1],
+    etiquetaOrganismo(tramite.organismo) || null,
+    tramite.expediente ? `exp. ${tramite.expediente}` : null,
+    !resuelto && loc.permisoFecha ? `límite ${fechaDiaMes(loc.permisoFecha)}` : null,
+    alerta.requiereAtencion && !yaDicho ? `⚠ ${alerta.texto}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 function avisosDe(loc: LocalizacionJornada, fecha: string, llegada: number, fin: number): AvisoRuta[] {
   const avisos: AvisoRuta[] = [];
   const entorno = diagnosticoEntorno(
@@ -338,8 +378,8 @@ function avisosDe(loc: LocalizacionJornada, fecha: string, llegada: number, fin:
     loc.parquePatrimonio,
   );
   // Permiso de rodaje pendiente o fuera de plazo (solo hay datos operativos para quien gestiona).
-  if (loc.operativa?.tramite !== undefined) {
-    const alerta = evaluarTramite(loc.operativa.tramite);
+  if (loc.operativa) {
+    const alerta = evaluarTramite(tramiteDeParada(loc));
     if (alerta.requiereAtencion) avisos.push({ tono: alerta.nivel === "vencido" || alerta.nivel === "urgente" ? "alerta" : "aviso", texto: alerta.texto });
   }
   if (entorno.zbedep) avisos.push({ tono: "alerta", texto: `ZBEDEP ${entorno.zbedep}: gestionar el acceso de vehículos.` });
@@ -423,16 +463,19 @@ export function alertasLogisticas(loc: LocalizacionJornada | null): AlertaLogist
   if (o.potenciaKw === null) alertas.push({ tipo: "potencia", nivel: "aviso", corto: "kW sin confirmar", texto: "Potencia eléctrica sin confirmar." });
   else alertas.push({ tipo: "potencia", nivel: "ok", corto: `${numeroCorto(o.potenciaKw)} kW`, texto: `Potencia disponible: ${numeroCorto(o.potenciaKw)} kW.` });
 
-  const tramite = evaluarTramite(o.tramite);
-  if (tramite.requiereAtencion) {
+  const gestion = { tramite: o.tramite, permisoEstado: loc.permisoEstado };
+  const resuelto = permisoResuelto(gestion);
+  const tramite = evaluarTramite(tramiteDeParada(loc));
+  if (resuelto === "denegado") {
+    alertas.push({ tipo: "permiso", nivel: "alerta", corto: "Permiso denegado", texto: "El permiso de rodaje está denegado." });
+  } else if (resuelto === "concedido") {
+    if (loc.permisoEstado === "CONDICIONADO") alertas.push({ tipo: "permiso", nivel: "aviso", corto: "Permiso condicionado", texto: "Permiso concedido con condiciones." });
+    else alertas.push({ tipo: "permiso", nivel: "ok", corto: "Permiso aprobado", texto: "Permiso de rodaje aprobado." });
+  } else if (tramite.requiereAtencion) {
     const critico = tramite.nivel === "vencido" || tramite.nivel === "urgente";
     alertas.push({ tipo: "permiso", nivel: critico ? "alerta" : "aviso", corto: tramite.nivel === "vencido" ? "Permiso vencido" : tramite.nivel === "urgente" ? "Permiso urgente" : "Permiso pendiente", texto: tramite.texto });
-  } else if (loc.permisoEstado === "DENEGADO") {
-    alertas.push({ tipo: "permiso", nivel: "alerta", corto: "Permiso denegado", texto: "El permiso de rodaje está denegado." });
-  } else if (loc.permisoEstado === "APROBADO") {
-    alertas.push({ tipo: "permiso", nivel: "ok", corto: "Permiso aprobado", texto: "Permiso de rodaje aprobado." });
-  } else if (["PENDIENTE", "EN_TRAMITE", "CONDICIONADO"].includes(loc.permisoEstado)) {
-    alertas.push({ tipo: "permiso", nivel: "aviso", corto: loc.permisoEstado === "CONDICIONADO" ? "Permiso condicionado" : "Permiso pendiente", texto: loc.permisoEstado === "CONDICIONADO" ? "Permiso concedido con condiciones." : "Permiso de rodaje en gestión." });
+  } else if (["PENDIENTE", "EN_TRAMITE"].includes(loc.permisoEstado)) {
+    alertas.push({ tipo: "permiso", nivel: "aviso", corto: "Permiso pendiente", texto: "Permiso de rodaje en gestión." });
   } else {
     alertas.push({ tipo: "permiso", nivel: "aviso", corto: "Permiso sin registrar", texto: "Todavía no hay permiso registrado." });
   }

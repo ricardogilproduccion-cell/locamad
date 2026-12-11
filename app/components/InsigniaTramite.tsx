@@ -1,7 +1,7 @@
 "use client";
 
 import { CircleAlert } from "lucide-react";
-import { evaluarTramite, leerTramite, type NivelAlertaTramite } from "@/lib/tramite-permiso";
+import { evaluarTramite, hayTramite, leerTramite, tramiteSegunPermiso, type NivelAlertaTramite } from "@/lib/tramite-permiso";
 import { useIdioma } from "./IdiomaContexto";
 
 export const claseNivel: Record<NivelAlertaTramite, string> = {
@@ -12,12 +12,16 @@ export const claseNivel: Record<NivelAlertaTramite, string> = {
   vencido: "bg-[#f1e3e0] text-[#9a4338]",
 };
 
-/** Aviso corto de un permiso pendiente o fuera de plazo (nada si está concedido o sin datos). Solo equipo interno. */
-export function InsigniaTramite({ tramite, compacta = false }: { tramite: unknown; compacta?: boolean }) {
+/**
+ * Aviso corto de un permiso pendiente, denegado o fuera de plazo (nada si está concedido o sin trámite: entonces manda la
+ * insignia del campo antiguo). Solo equipo interno.
+ */
+export function InsigniaTramite({ tramite, permisoEstado, compacta = false }: { tramite: unknown; permisoEstado?: string; compacta?: boolean }) {
   const { t } = useIdioma();
-  const alerta = evaluarTramite(tramite);
-  if (!alerta.requiereAtencion) return null;
-  const estado = leerTramite(tramite).estado;
+  const mostrado = tramiteSegunPermiso({ tramite, permisoEstado });
+  const alerta = evaluarTramite(mostrado);
+  if (!hayTramite(tramite) || !alerta.requiereAtencion) return null;
+  const estado = leerTramite(mostrado).estado;
   const corto =
     estado === "denegado" ? "Permiso denegado" : alerta.nivel === "vencido" ? "Permiso fuera de plazo" : estado === "subsanacion" ? "Subsanación" : alerta.nivel === "urgente" ? "Permiso urgente" : "Permiso pendiente";
   return (

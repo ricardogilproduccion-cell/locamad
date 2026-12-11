@@ -5,6 +5,7 @@ import { diagnosticoEntorno } from "@/lib/entorno-rodaje";
 import { calcularPlazo, CLASE_ESTADO_PLAZO, DIAS_PLAZO, ETIQUETA_ESTADO_PLAZO } from "@/lib/plazos-tramitacion";
 import { ETIQUETA_NIVEL, evaluarPreparacion, type ResultadoPreparacion } from "@/lib/preparacion";
 import { alertasLogisticas, type LocalizacionJornada } from "@/lib/jornada";
+import { permisoResuelto } from "@/lib/tramite-permiso";
 import { useIdioma } from "./IdiomaContexto";
 
 const fechaCorta = (fecha: string) => fecha.split("-").reverse().join("/");
@@ -73,7 +74,8 @@ export function DatosOperativos({ loc, fechaJornada }: { loc: LocalizacionJornad
   if (!o) return null;
   const entorno = Number.isFinite(loc.latitud) ? diagnosticoEntorno({ ...loc, distritoBarrio: loc.distrito, afeccionTrafico: null }, loc.parquePatrimonio) : null;
   const otraZona = entorno?.zbedep ? null : (entorno?.parque ?? (entorno?.interiorM30 ? t("Zona SER") : null));
-  const plazo = DIAS_PLAZO[o.motivoPermiso] > 0 && loc.permisoEstado !== "APROBADO" ? calcularPlazo(o.motivoPermiso, fechaJornada) : null;
+  const sinResolver = permisoResuelto({ tramite: o.tramite, permisoEstado: loc.permisoEstado }) === null;
+  const plazo = DIAS_PLAZO[o.motivoPermiso] > 0 && sinResolver ? calcularPlazo(o.motivoPermiso, fechaJornada) : null;
   return (
     <ul aria-label={t("Datos operativos")} className="op-datos">
       <li data-estado={o.baseProd ? "ok" : "falta"}>

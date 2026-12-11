@@ -8,7 +8,7 @@ import { leerCoverSet } from "./cover-sets";
 import { leerRadar } from "./epoca-anacronismos";
 import { fianzaPendiente, leerCierre } from "./cierre-localizacion";
 import { leerPrioridad, type Prioridad } from "./prioridad-candidato";
-import { evaluarTramite } from "./tramite-permiso";
+import { evaluarTramite, tramiteSegunPermiso } from "./tramite-permiso";
 
 export type FiltroRapido = "cover" | "epoca" | "avisos";
 
@@ -43,8 +43,7 @@ export function tieneAlertaEpoca(gestion: Partial<GestionLocalizacion> | undefin
 export function avisosActivos(entrada: EntradaRapida): AvisoActivo[] {
   const avisos: AvisoActivo[] = [];
   if (entrada.esZbedepCentro) avisos.push({ id: "zbedep", etiqueta: "ZBEDEP Centro" });
-  const tramite = evaluarTramite(entrada.gestion?.tramite);
-  if (tramite.requiereAtencion || entrada.gestion?.permisoEstado === "DENEGADO") avisos.push({ id: "permiso", etiqueta: "Permiso por atender" });
+  if (evaluarTramite(tramiteSegunPermiso(entrada.gestion)).requiereAtencion) avisos.push({ id: "permiso", etiqueta: "Permiso por atender" });
   if (fianzaPendiente(leerCierre(entrada.gestion?.cierre).fianza)) avisos.push({ id: "fianza", etiqueta: "Fianza pendiente" });
   return avisos;
 }

@@ -29,6 +29,8 @@ interface Props {
   notasJefatura: Record<string, string>;
   /** Sin estados de producción ni notas internas. */
   ocultarInterno?: boolean;
+  /** Localizaciones con el permiso ya resuelto (solo equipo interno): en ellas no se pide presentar nada. */
+  permisosResueltos?: Record<string, "concedido" | "denegado">;
   titulo: string;
   cliente: string;
   tema: TemaDossier;
@@ -100,7 +102,7 @@ function Placeholder({ localizacion, categoria }: { localizacion: Localizacion; 
 }
 
 /** Dossier editorial apaisado (A4): portada + una ficha lookbook por localización. */
-export default function DossierEditorial({ localizaciones, gestion, notasJefatura, titulo, cliente, tema, proyecto, alcance, ocultarInterno = false }: Props) {
+export default function DossierEditorial({ localizaciones, gestion, notasJefatura, titulo, cliente, tema, proyecto, alcance, ocultarInterno = false, permisosResueltos }: Props) {
   const { t, locale } = useIdioma();
   const contenedor = useRef<HTMLDivElement | null>(null);
   const [escala, setEscala] = useState(1);
@@ -259,7 +261,9 @@ export default function DossierEditorial({ localizaciones, gestion, notasJefatur
           const sol = resolverSunTrack(localizacion.latitud, localizacion.orientacionLuz, g?.orientacionFachada, g?.horaLuz);
           const orientacion = ORIENTACIONES.find((o) => o.id === sol.orientacion);
           const motivo = motivoPlazo(localizacion, { corteTotal: g?.corteTotal, parquePatrimonio: g?.parquePatrimonio });
-          const plazo = calcularPlazo(motivo, g?.fechaRodaje, hoy);
+          // La fecha de presentación y la situación del permiso son internas: el dossier de cliente no las lleva.
+          const resuelto = ocultarInterno ? undefined : permisosResueltos?.[localizacion.id];
+          const plazo = calcularPlazo(motivo, ocultarInterno ? undefined : g?.fechaRodaje, hoy);
           // Quien solo consulta ve la nota de dirección y arte en lugar de las internas.
           const notas = (ocultarInterno ? [g?.notaArte] : [notasJefatura[localizacion.id], ...localizacion.asignaciones.map((a) => a.notasProduccion)])
             .map((n) => n?.trim())
@@ -381,10 +385,12 @@ export default function DossierEditorial({ localizaciones, gestion, notasJefatur
                     </p>
                     {(entorno.parque || entorno.patrimonioManual) && <p className="dsr-texto">{t("Requiere autorización específica de Parques y Jardines / Patrimonio.")}</p>}
                     <p className="dsr-texto">
-                      {DIAS_PLAZO[motivo] > 0
+                      {resuelto
+                        ? `${t(resuelto === "concedido" ? "Permiso concedido" : "Permiso denegado")}.`
+                        : DIAS_PLAZO[motivo] > 0
                         ? `${t("Permiso de ocupación: presentar con")} ${DIAS_PLAZO[motivo]} ${t("días hábiles")} ${t("de antelación")} (${t(ETIQUETA_MOTIVO[motivo])}).`
                         : t("Sin permiso municipal de ocupación previsto; si hay reserva de aparcamiento técnico, tramítala con antelación.")}
-                      {plazo.limite && ` ${t("Presentar antes del")} ${new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${plazo.limite}T12:00:00Z`))}.`}
+                      {!resuelto && plazo.limite && ` ${t("Presentar antes del")} ${new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(`${plazo.limite}T12:00:00Z`))}.`}
                     </p>
                   </div>
 

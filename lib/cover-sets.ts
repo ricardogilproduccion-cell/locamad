@@ -6,7 +6,7 @@
 // lista blanca de privacidad (lib/privacidad.ts), así que no sale para invitados, vista=cliente ni el Dossier de cliente.
 import { formatearKm, trasladoUrbano } from "./direccion";
 import { etiquetaPermisoCorta } from "./propiedad-permisos";
-import { evaluarTramite } from "./tramite-permiso";
+import { evaluarTramite, permisoResuelto, tramiteSegunPermiso } from "./tramite-permiso";
 
 export const MAX_NOTA_COVER = 160;
 /** Minutos de traslado a partir de los cuales se avisa de que el Plan B queda lejos. */
@@ -83,10 +83,11 @@ export interface PermisoCover {
 
 /** Estado del permiso de un Cover Set: lo que hay que saber para confiar en él. */
 export function permisoDeCover(entrada: Pick<EntradaCover, "permisoEstado" | "tramite">): PermisoCover {
-  const tramite = evaluarTramite(entrada.tramite);
+  const resuelto = permisoResuelto(entrada);
+  if (resuelto === "denegado") return { etiqueta: "Permiso denegado", nivel: "alerta" };
+  if (resuelto === "concedido" && entrada.permisoEstado !== "CONDICIONADO") return { etiqueta: "Permiso aprobado", nivel: "ok" };
+  const tramite = evaluarTramite(tramiteSegunPermiso(entrada));
   if (tramite.requiereAtencion) return { etiqueta: tramite.texto, nivel: tramite.nivel === "vencido" || tramite.nivel === "urgente" ? "alerta" : "aviso" };
-  if (entrada.permisoEstado === "DENEGADO") return { etiqueta: "Permiso denegado", nivel: "alerta" };
-  if (entrada.permisoEstado === "APROBADO" || tramite.nivel === "ok") return { etiqueta: "Permiso aprobado", nivel: "ok" };
   const etiqueta = etiquetaPermisoCorta(entrada.permisoEstado);
   return etiqueta ? { etiqueta: `Permiso ${etiqueta.toLowerCase()}`, nivel: "aviso" } : { etiqueta: "Permiso sin registrar", nivel: "aviso" };
 }

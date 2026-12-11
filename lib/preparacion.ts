@@ -3,7 +3,7 @@
 // plazo respecto a la fecha de la jornada), visita y contacto. Es información INTERNA de producción: nunca se calcula
 // ni se pinta para invitados ni en la vista de cliente.
 import { calcularPlazo, DIAS_PLAZO, type MotivoPlazo } from "./plazos-tramitacion";
-import { evaluarTramite } from "./tramite-permiso";
+import { evaluarTramite, permisoResuelto } from "./tramite-permiso";
 
 export type NivelPreparacion = "lista" | "casi" | "pendiente" | "bloqueada";
 export type EstadoItem = "ok" | "falta" | "alerta" | "na";
@@ -92,13 +92,13 @@ export function evaluarPreparacion(datos: DatosPreparacion): ResultadoPreparacio
     items.push({ id: "permiso", etiqueta: "Permiso", estado: "na", detalle: "No requerido" });
   } else {
     const plazo = calcularPlazo(datos.motivoPermiso, datos.fechaJornada);
-    if (datos.permisoEstado === "DENEGADO") {
+    const resuelto = permisoResuelto(datos);
+    if (resuelto === "denegado") {
       items.push({ id: "permiso", etiqueta: "Permiso", estado: "alerta", detalle: "Denegado" });
       bloqueos.push("Permiso denegado");
-    } else if (datos.permisoEstado === "APROBADO") {
-      items.push({ id: "permiso", etiqueta: "Permiso", estado: "ok", detalle: "Aprobado" });
-    } else if (datos.permisoEstado === "CONDICIONADO") {
-      items.push({ id: "permiso", etiqueta: "Permiso", estado: "alerta", detalle: "Aprobado con condiciones" });
+    } else if (resuelto === "concedido") {
+      if (datos.permisoEstado === "CONDICIONADO") items.push({ id: "permiso", etiqueta: "Permiso", estado: "alerta", detalle: "Aprobado con condiciones" });
+      else items.push({ id: "permiso", etiqueta: "Permiso", estado: "ok", detalle: "Aprobado" });
     } else if (alertaTramite.nivel === "vencido") {
       items.push({ id: "permiso", etiqueta: "Permiso", estado: "alerta", detalle: "Trámite fuera de plazo" });
       bloqueos.push("Fecha límite del trámite del permiso vencida");

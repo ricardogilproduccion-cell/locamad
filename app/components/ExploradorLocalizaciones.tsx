@@ -86,7 +86,7 @@ import { subirFotoDataUrl, supabaseConfigurado } from "@/lib/supabase";
 import { useSyncRemota } from "./useSyncRemota";
 import BloquePropiedadPermisos, { AccionesContacto, InsigniaPermiso, ResumenPermiso } from "./PropiedadPermisos";
 import { permisoEstadoValido, emailPrincipal, telefonoPrincipal } from "@/lib/propiedad-permisos";
-import { etiquetaOrganismo, evaluarTramite, tramiteSegunPermiso } from "@/lib/tramite-permiso";
+import { etiquetaOrganismo, evaluarTramite, permisosResueltos, plazoSegunPermiso } from "@/lib/tramite-permiso";
 import { bloqueValido, siguienteBloque, type PestanaFicha } from "@/lib/ficha-bloques";
 import { formatearContador, formatearCoordenadas, formatearGalibo, formatearPotencia } from "@/lib/formato-tecnico";
 import BloqueEntorno, { AccesosCampo, AvisosEntorno, useReferenciaCatastral } from "./EntornoRodaje";
@@ -97,7 +97,7 @@ import SetPlotter, { SetPlotterImpresion } from "./SetPlotter";
 import dynamic from "next/dynamic";
 import VentanaMeteo from "./VentanaMeteo";
 import type { DatosPanel } from "@/lib/panel-ejecutivo";
-import { CLASE_ESTADO_PLAZO, DIAS_PLAZO, ETIQUETA_ESTADO_PLAZO, calcularPlazo, detectarCondiciones, fechaMadridIso, motivoPlazo } from "@/lib/plazos-tramitacion";
+import { CLASE_ESTADO_PLAZO, DIAS_PLAZO, ETIQUETA_ESTADO_PLAZO, detectarCondiciones, fechaMadridIso, motivoPlazo } from "@/lib/plazos-tramitacion";
 import { calcularFila, resumenCompromiso, type EntradaPresupuesto } from "@/lib/presupuesto-proyecto";
 import HistorialFicha from "./HistorialFicha";
 import { desgloseCoste, importe, leerCostes } from "@/lib/costes-localizacion";
@@ -5532,7 +5532,7 @@ function ExploradorInterno({
                             const g = gestionLocal[localizacion.id];
                             let plazoInsignia: ReactElement | null = null;
                             if (!ocultarInterno && g?.fechaRodaje) {
-                              const plazo = calcularPlazo(motivoPlazo(localizacion, g), g.fechaRodaje, fechaMadridIso());
+                              const plazo = plazoSegunPermiso(motivoPlazo(localizacion, g), g.fechaRodaje, g, fechaMadridIso());
                               if (plazo.limite && (plazo.estado === "enPlazo" || plazo.estado === "urgente" || plazo.estado === "fuera")) {
                                 const limite = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${plazo.limite}T12:00:00Z`));
                                 plazoInsignia = (
@@ -5556,7 +5556,7 @@ function ExploradorInterno({
                                 {localizacion.esZbe && <span className="insignia-tec" data-tono="aviso">ZBE</span>}
                                 {localizacion.espacioBaseProd && <span className="insignia-tec" data-tono="base">{t("Base prod.")}</span>}
                                 {!ocultarInterno && permisoEstadoValido(g?.permisoEstado) && <InsigniaPermiso compacta estado={g?.permisoEstado} />}
-                                {!ocultarInterno && <InsigniaTramite compacta tramite={g?.tramite} />}
+                                {!ocultarInterno && <InsigniaTramite compacta permisoEstado={g?.permisoEstado} tramite={g?.tramite} />}
                                 {!ocultarInterno && <InsigniaValoracion compacta valoraciones={g?.clienteFeedback} />}
                                 {plazoInsignia}
                                 {mostrarAsignacion && asignacionActiva && (
@@ -6026,7 +6026,7 @@ function ExploradorInterno({
                 {!ocultarInterno && permisoEstadoValido(gestionLocal[localizacionActiva.id]?.permisoEstado) && (
                   <InsigniaPermiso estado={gestionLocal[localizacionActiva.id]?.permisoEstado} />
                 )}
-                {!ocultarInterno && gestionLocal[localizacionActiva.id]?.tramite && <InsigniaTramite tramite={tramiteSegunPermiso(gestionLocal[localizacionActiva.id])} />}
+                {!ocultarInterno && <InsigniaTramite permisoEstado={gestionLocal[localizacionActiva.id]?.permisoEstado} tramite={gestionLocal[localizacionActiva.id]?.tramite} />}
                 {!ocultarInterno && <InsigniaValoracion valoraciones={gestionLocal[localizacionActiva.id]?.clienteFeedback} />}
                 <BadgesSemaforo gestion={gestionLocal[localizacionActiva.id]} />
               </div>
@@ -7538,6 +7538,7 @@ function ExploradorInterno({
                     localizaciones={dossierVisibles}
                     notasJefatura={notasJefatura}
                     ocultarInterno={ocultarInterno}
+                    permisosResueltos={ocultarInterno ? undefined : permisosResueltos(gestionLocal)}
                     tema={temaDossier}
                     titulo={
                       tituloDossier ||

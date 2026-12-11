@@ -6,7 +6,7 @@ import { urlGoogleMaps } from "./direccion";
 import { diagnosticoEntorno } from "./entorno-rodaje";
 import { CHECKLIST_SCOUTING, NIVELES_VERIFICACION, checklistMarcada, nivelVerificacion, parseImporte, type GestionLocalizacion } from "./gestion-localizacion";
 import { desgloseCoste, grupoEconomico, leerCostes } from "./costes-localizacion";
-import { etiquetaEstadoTramite, etiquetaOrganismo, evaluarTramite, leerTramite } from "./tramite-permiso";
+import { etiquetaEstadoTramite, etiquetaOrganismo, evaluarTramite, leerTramite, tramiteSegunPermiso } from "./tramite-permiso";
 import { PERMISO_ESTADOS, PERMISO_TIPOS, TARIFA_UNIDADES, emailPrincipal, telefonoPrincipal } from "./propiedad-permisos";
 
 export interface EntradaTabla {
@@ -105,7 +105,7 @@ const COLUMNAS: ReadonlyArray<readonly [string, (e: EntradaTabla) => Celda]> = [
   ["Expediente", (e) => leerTramite(e.gestion.tramite).expediente],
   ["Fecha límite de tramitación", (e) => leerTramite(e.gestion.tramite).fechaLimite],
   ["Aviso de permiso", (e) => {
-    const alerta = evaluarTramite(e.gestion.tramite);
+    const alerta = evaluarTramite(tramiteSegunPermiso(e.gestion));
     return alerta.requiereAtencion ? alerta.texto : "";
   }],
   ["Tasas y vía pública (€)", (e) => parseImporte(leerCostes(e.gestion.costes).tasas)],

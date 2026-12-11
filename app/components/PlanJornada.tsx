@@ -17,9 +17,11 @@ import {
   fechaLargaJornada,
   guardarJornada,
   hhmm,
+  lineaPermiso,
   moverParada,
   nuevaJornada,
   ocasoEn,
+  permisosPorAtender,
   quitarParada,
   resumenAlertas,
   resumenRutaJornada,
@@ -32,14 +34,13 @@ import {
   type ParadaCalculada,
   type PlanProyecto,
 } from "@/lib/jornada";
-import { PERMISO_ESTADOS, PERMISO_TIPOS, enlaceLlamada, enlaceWhatsApp, mensajeContacto } from "@/lib/propiedad-permisos";
+import { enlaceLlamada, enlaceWhatsApp, mensajeContacto } from "@/lib/propiedad-permisos";
 import { fechaIsoMadrid } from "@/lib/solar";
 import { ETIQUETA_NIVEL, resumenNiveles } from "@/lib/preparacion";
 import CoverSetParada, { textoCover } from "./CoverSetParada";
 import { DatosOperativos, IndicadorPreparacion, InsigniaEstado, preparacionDe } from "./OperativaParada";
 import { InsigniaPermiso } from "./PropiedadPermisos";
 import { InsigniaTramite } from "./InsigniaTramite";
-import { etiquetaOrganismo, evaluarTramite, leerTramite } from "@/lib/tramite-permiso";
 import { BotonTramitarPermiso } from "./VentanillaPermisos";
 import { useToast } from "./ToastContext";
 import PaseOperativo from "./PaseOperativo";
@@ -56,20 +57,6 @@ const botonIcono = "grid size-8 place-items-center rounded-[2px] border border-[
 const botonSecundario = "flex min-h-10 items-center justify-center gap-1.5 rounded-[2px] border border-[#D6D3D1]/70 bg-white px-3.5 font-mono text-[11px] uppercase tracking-wider text-[#111111] hover:bg-[#F1F0EC] disabled:opacity-40";
 
 const fechaCorta = (fecha: string) => fecha.split("-").reverse().join("/");
-const etiquetaPermiso = (loc: LocalizacionJornada) => {
-  const tramite = leerTramite(loc.operativa?.tramite);
-  const alerta = evaluarTramite(tramite);
-  return [
-    PERMISO_ESTADOS.find(([id]) => id === loc.permisoEstado)?.[1] ?? "Sin registrar",
-    PERMISO_TIPOS.find(([id]) => id === loc.permisoTipo)?.[1],
-    etiquetaOrganismo(tramite.organismo) || null,
-    tramite.expediente ? `exp. ${tramite.expediente}` : null,
-    loc.permisoFecha ? `límite ${fechaCorta(loc.permisoFecha)}` : null,
-    alerta.requiereAtencion ? `⚠ ${alerta.texto}` : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-};
 const direccionDe = (loc: LocalizacionJornada) => [loc.direccion, loc.distrito || loc.municipio].filter(Boolean).join(" · ");
 
 /** Línea operativa para la hoja impresa (solo quien gestiona): base, potencia, gálibo y preparación. */
@@ -213,7 +200,7 @@ function HojaImpresa({ proyecto, jornada, paradas, resumen, enlaces, ocultarInte
                               <b>Contacto:</b> {[p.loc.contacto, p.loc.telefono, p.loc.email].filter(Boolean).join(" · ") || "Sin registrar"}
                             </p>
                             <p>
-                              <b>Permiso:</b> {etiquetaPermiso(p.loc)}
+                              <b>Permiso:</b> {lineaPermiso(p.loc)}
                             </p>
                             {p.loc.operativa && (
                               <p>
@@ -558,18 +545,17 @@ export default function PlanJornada({
           })()}
 
           {!ocultarInterno && (() => {
-            const conAviso = paradas.flatMap((p) => {
-              const alerta = evaluarTramite(p.loc?.operativa?.tramite);
-              return p.loc && alerta.requiereAtencion ? [{ nombre: p.loc.nombre, alerta, municipio: p.loc.municipio, direccion: p.loc.direccion }] : [];
-            });
-            if (conAviso.length === 0) return null;
-            const vencidos = conAviso.filter((c) => c.alerta.nivel === "vencido").length;
+            const { paradas: porAtender, vencidos, denegados } = permisosPorAtender(paradas);
+            if (porAtender.length === 0) return null;
+            const conAviso = porAtender.map(({ loc }) => ({ nombre: loc.nombre, municipio: loc.municipio, direccion: loc.direccion }));
+            const grave = vencidos > 0 || denegados > 0;
+            const detalle = [vencidos > 0 ? `${vencidos} fuera de plazo` : "", denegados > 0 ? `${denegados} ${denegados === 1 ? "denegado" : "denegados"}` : ""].filter(Boolean).join(", ");
             return (
               <div className="mt-3">
-              <p className={`flex items-start gap-1.5 border-l-4 px-3 py-2 text-xs font-semibold ${vencidos > 0 ? "border-[#9a4338] bg-[#f1e3e0] text-[#9a4338]" : "border-[#b68a3a] bg-[#fbf0d2] text-[#8a6410]"}`} data-aviso-permisos-jornada={vencidos > 0 ? "vencido" : "pendiente"} role="status">
+              <p className={`flex items-start gap-1.5 border-l-4 px-3 py-2 text-xs font-semibold ${grave ? "border-[#9a4338] bg-[#f1e3e0] text-[#9a4338]" : "border-[#b68a3a] bg-[#fbf0d2] text-[#8a6410]"}`} data-aviso-permisos-jornada={vencidos > 0 ? "vencido" : denegados > 0 ? "denegado" : "pendiente"} role="status">
                 <TriangleAlert aria-hidden="true" className="mt-px shrink-0" size={14} />
                 <span>
-                  {conAviso.length} {conAviso.length === 1 ? "parada con permiso pendiente" : "paradas con permiso pendiente"}{vencidos > 0 ? ` (${vencidos} fuera de plazo)` : ""}: {conAviso.map((c) => c.nombre).join(", ")}
+                  {conAviso.length} {conAviso.length === 1 ? "parada con permiso por atender" : "paradas con permiso por atender"}{detalle ? ` (${detalle})` : ""}: {conAviso.map((c) => c.nombre).join(", ")}
                 </span>
               </p>
               <div className="locamad-no-print mt-1.5 flex flex-wrap gap-1.5" data-tramitar-jornada="">
@@ -807,7 +793,7 @@ export default function PlanJornada({
                         {p.loc && !ocultarInterno && (
                           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-[#2B2F2A]" data-contacto>
                             <InsigniaPermiso compacta estado={p.loc.permisoEstado} />
-                            <InsigniaTramite compacta tramite={p.loc.operativa?.tramite} />
+                            <InsigniaTramite compacta permisoEstado={p.loc.permisoEstado} tramite={p.loc.operativa?.tramite} />
                             <span>{[p.loc.contacto, p.loc.telefono].filter(Boolean).join(" · ") || "Sin contacto registrado"}</span>
                             {llamada && (
                               <a className="font-semibold text-[#14362B] underline" href={llamada}>

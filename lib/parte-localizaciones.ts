@@ -5,7 +5,7 @@
 import type { Celda } from "./csv";
 import type { GestionLocalizacion } from "./gestion-localizacion";
 import { PERMISO_TIPOS, etiquetaPermisoCorta } from "./propiedad-permisos";
-import { evaluarTramite } from "./tramite-permiso";
+import { evaluarTramite, tramiteSegunPermiso } from "./tramite-permiso";
 import { territorioDe } from "./territorio";
 import { leerRadar, resumenRadar } from "./epoca-anacronismos";
 
@@ -49,7 +49,7 @@ export function filaDeParte(e: EntradaParte, hoy?: string): FilaParte {
   const territorio = territorioDe({ municipio: e.municipio, direccion: e.direccion, latitud: g.ubicacionPendiente ? null : e.latitud, longitud: g.ubicacionPendiente ? null : e.longitud });
   const permisoEstado = etiquetaPermisoCorta(g.permisoEstado) ?? "Sin registrar";
   const permisoTipo = PERMISO_TIPOS.find(([id]) => id === g.permisoTipo)?.[1] ?? "";
-  const alerta = evaluarTramite(g.tramite, hoy);
+  const alerta = evaluarTramite(tramiteSegunPermiso(g), hoy);
   const disponibilidad = [g.fechaRodaje ? `Rodaje ${g.fechaRodaje}` : "", limpio(g.horario), g.jornadasRodaje ? `${g.jornadasRodaje} ${g.jornadasRodaje === 1 ? "jornada" : "jornadas"}` : ""].filter(Boolean).join(" · ");
   const radar = leerRadar(g.anacronismos);
   const epoca = radar.nivel === "" && radar.corregir.length === 0 ? "" : resumenRadar(radar).frase;

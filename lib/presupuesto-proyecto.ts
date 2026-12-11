@@ -1,7 +1,7 @@
 import { parseImporte } from "./gestion-localizacion";
 import { desgloseCoste } from "./costes-localizacion";
-import { calcularPlazo, detectarCondiciones, motivoPlazo, type MotivoPlazo, type ResultadoPlazo } from "./plazos-tramitacion";
-import { situacionPermiso } from "./tramite-permiso";
+import { detectarCondiciones, motivoPlazo, type MotivoPlazo, type ResultadoPlazo } from "./plazos-tramitacion";
+import { plazoSegunPermiso } from "./tramite-permiso";
 import type { GestionLocalizacion } from "./gestion-localizacion";
 import { calcularTasasOcupacion, categoriaFiscalPorDistrito, type CategoriaFiscal, type CorteCarril, type DesgloseTasas } from "./tasas-madrid";
 
@@ -65,10 +65,7 @@ const jornadasValidas = (valor: unknown): number | null =>
 export function calcularFila(entrada: EntradaPresupuesto, gestion: GestionPresupuesto | undefined, hoy?: string): FilaPresupuesto {
   const g = gestion ?? {};
   const motivo = motivoPlazo(entrada, { corteTotal: g.corteTotal, parquePatrimonio: g.parquePatrimonio });
-  const calculado = calcularPlazo(motivo, g.fechaRodaje, hoy);
-  const permiso = situacionPermiso(g);
-  // Los días del plazo legal se conservan: el semáforo del expediente los usa como plazo orientativo.
-  const plazo: ResultadoPlazo = permiso === "concedido" || permiso === "denegado" ? { ...calculado, estado: permiso, limite: null, diasHabiles: null } : calculado;
+  const plazo = plazoSegunPermiso(motivo, g.fechaRodaje, g, hoy);
   const corteTotal = g.corteTotal ?? detectarCondiciones(entrada).corteTotal;
 
   const tarifaRodaje = parseImporte(g.tarifaRodaje);

@@ -5,7 +5,7 @@
 // (quien solo consulta no puede deducir el estado de un permiso filtrando por él).
 import { DEPARTAMENTOS_SCOUTING, NIVELES_VERIFICACION, nivelVerificacion, type GestionLocalizacion, type NivelVerificacion } from "./gestion-localizacion";
 import { permisoEstadoValido } from "./propiedad-permisos";
-import { evaluarTramite } from "./tramite-permiso";
+import { evaluarTramite, permisoResuelto, tramiteSegunPermiso } from "./tramite-permiso";
 
 export type PermisoFiltro = "aprobado" | "pendiente" | "en_tramite" | "condicionado" | "denegado" | "sin_registrar" | "vencido" | "con_aviso";
 
@@ -51,8 +51,8 @@ function cumplePermiso(filtro: PermisoFiltro, gestion: Partial<GestionLocalizaci
     case "condicionado": return estado === "CONDICIONADO";
     case "denegado": return estado === "DENEGADO";
     case "sin_registrar": return estado === null;
-    case "con_aviso": return evaluarTramite(gestion?.tramite, hoy).requiereAtencion;
-    case "vencido": return evaluarTramite(gestion?.tramite, hoy).nivel === "vencido";
+    case "con_aviso": return evaluarTramite(tramiteSegunPermiso(gestion), hoy).requiereAtencion;
+    case "vencido": return permisoResuelto(gestion) === null && evaluarTramite(gestion?.tramite, hoy).nivel === "vencido";
   }
 }
 

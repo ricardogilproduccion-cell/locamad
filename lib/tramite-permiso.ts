@@ -4,6 +4,7 @@
 // lista blanca de salida (lib/privacidad.ts, lib/presentacion-cliente.ts) y nunca llega a invitados ni a ?vista=cliente.
 // Lógica pura, sin acceso a datos ni al navegador.
 import type { GestionLocalizacion } from "./gestion-localizacion";
+import { calcularPlazo, type MotivoPlazo, type ResultadoPlazo } from "./plazos-tramitacion";
 import type { PermisoEstado } from "./propiedad-permisos";
 
 export const ORGANISMOS_TRAMITE = [
@@ -159,7 +160,7 @@ export function cambiosDeTramite(tramite: TramitePermiso, actual: Partial<Gestio
 
 export type SituacionPermiso = "concedido" | "tramite" | "sinIniciar" | "denegado";
 
-type GestionPermiso = Partial<Pick<GestionLocalizacion, "tramite" | "permisoEstado">> | undefined;
+type GestionPermiso = { tramite?: unknown; permisoEstado?: string } | undefined;
 
 /** En qué punto está el permiso, mirando el trámite y el campo antiguo (permisoEstado). */
 export function situacionPermiso(gestion: GestionPermiso): SituacionPermiso {
@@ -171,13 +172,39 @@ export function situacionPermiso(gestion: GestionPermiso): SituacionPermiso {
   return "sinIniciar";
 }
 
+/** Concedido (también con condiciones) o denegado: ya no hay plazo que vigilar. null si sigue sin resolver. */
+export function permisoResuelto(gestion: GestionPermiso): "concedido" | "denegado" | null {
+  const situacion = situacionPermiso(gestion);
+  return situacion === "concedido" || situacion === "denegado" ? situacion : null;
+}
+
+/** Las localizaciones con el permiso resuelto, para pasarlas ya calculadas a vistas que no pueden leer el trámite. */
+export function permisosResueltos(gestion: Record<string, GestionPermiso>): Record<string, "concedido" | "denegado"> {
+  const salida: Record<string, "concedido" | "denegado"> = {};
+  for (const [id, datos] of Object.entries(gestion)) {
+    const resuelto = permisoResuelto(datos);
+    if (resuelto) salida[id] = resuelto;
+  }
+  return salida;
+}
+
+/**
+ * Plazo de presentación teniendo en cuenta el permiso: resuelto, no hay fecha límite ni días de retraso. Los días del plazo
+ * legal se conservan porque el semáforo del expediente los usa como plazo orientativo.
+ */
+export function plazoSegunPermiso(motivo: MotivoPlazo, fechaRodaje: string | null | undefined, gestion: GestionPermiso, hoy?: string): ResultadoPlazo {
+  const plazo = calcularPlazo(motivo, fechaRodaje, hoy);
+  const resuelto = permisoResuelto(gestion);
+  return resuelto ? { ...plazo, estado: resuelto, limite: null, diasHabiles: null } : plazo;
+}
+
 /**
  * El trámite con el estado que da por bueno situacionPermiso: un permiso concedido o denegado en el campo antiguo también
  * está resuelto y no tiene plazo que vigilar. Solo para leer y avisar: al editar se parte siempre del trámite guardado.
  */
 export function tramiteSegunPermiso(gestion: GestionPermiso): unknown {
-  const situacion = situacionPermiso(gestion);
-  return situacion === "concedido" || situacion === "denegado" ? { ...leerTramite(gestion?.tramite), estado: situacion } : gestion?.tramite;
+  const resuelto = permisoResuelto(gestion);
+  return resuelto ? { ...leerTramite(gestion?.tramite), estado: resuelto } : gestion?.tramite;
 }
 
 // ---------- Alertas ----------

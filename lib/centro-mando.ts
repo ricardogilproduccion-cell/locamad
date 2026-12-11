@@ -257,7 +257,7 @@ export function eventosCalendario(
       eventos.push({ fecha: fila.plazo.limite, tipo: "limite", titulo: `Presentar permiso: ${nombre}`, detalle: ETIQUETA_ESTADO_PLAZO[fila.plazo.estado], nivel, localizacionId: fila.entrada.id });
     }
     const tramite = leerTramite(tramites[fila.entrada.id]);
-    if (tramite.fechaLimite && esIsoValido(tramite.fechaLimite) && tramite.estado !== "concedido") {
+    if (tramite.fechaLimite && esIsoValido(tramite.fechaLimite) && tramite.estado !== "concedido" && tramite.estado !== "denegado") {
       const alerta = evaluarTramite(tramite, hoy);
       const nivel: NivelEvento = alerta.nivel === "vencido" ? "fuera" : alerta.nivel === "urgente" ? "urgente" : "enPlazo";
       eventos.push({ fecha: tramite.fechaLimite, tipo: "limite", titulo: `Trámite del permiso: ${nombre}`, detalle: alerta.texto, nivel, localizacionId: fila.entrada.id });
