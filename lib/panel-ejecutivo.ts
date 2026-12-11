@@ -108,13 +108,23 @@ export interface AlertaPanel {
   zbedep: boolean;
 }
 
+/**
+ * El trámite con el estado que da por bueno situacionPermiso: un permiso concedido o denegado en el campo antiguo
+ * (permisoEstado) también está resuelto y no tiene plazo que vigilar. Es el criterio del Panel, el Pack y el Plan de Rodaje.
+ */
+export function tramiteSegunPermiso(gestion: Partial<GestionLocalizacion> | undefined): unknown {
+  const situacion = situacionPermiso(gestion);
+  return situacion === "concedido" || situacion === "denegado" ? { ...leerTramite(gestion?.tramite), estado: situacion } : gestion?.tramite;
+}
+
 /** La alerta de plazo de una localización (expediente frente a la fecha de rodaje, o trámite vencido); null si no hay. */
 export function alertaDe(fila: FilaPresupuesto, gestion: Partial<GestionLocalizacion> | undefined, hoy: string): Omit<AlertaPanel, "id" | "nombre" | "zbedep"> | null {
-  if (fila.plazo.dias > 0 || hayExpediente(gestion?.tramite)) {
-    const expediente = evaluarExpediente(gestion?.tramite, gestion?.fechaRodaje, hoy, fila.plazo.dias);
+  const delPermiso = tramiteSegunPermiso(gestion);
+  if (fila.plazo.dias > 0 || hayExpediente(delPermiso)) {
+    const expediente = evaluarExpediente(delPermiso, gestion?.fechaRodaje, hoy, fila.plazo.dias);
     if (expediente.semaforo === "rojo" || expediente.semaforo === "ambar") return { nivel: expediente.semaforo, texto: expediente.texto, fecha: expediente.fecha };
   }
-  const tramite = evaluarTramite(gestion?.tramite, hoy);
+  const tramite = evaluarTramite(delPermiso, hoy);
   if (tramite.nivel === "vencido" || tramite.nivel === "urgente") return { nivel: tramite.nivel === "vencido" ? "rojo" : "ambar", texto: tramite.texto, fecha: null };
   return null;
 }

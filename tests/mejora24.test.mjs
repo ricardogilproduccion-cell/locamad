@@ -22,7 +22,7 @@ before(async () => {
   const de = (modulo) => join(RAIZ, modulo).replace(/\\/g, "/");
   writeFileSync(
     entrada,
-    ["secuencias-localizacion", "plan-rodaje", "estado-documental", "sala-proyeccion", "panel-ejecutivo", "privacidad", "presentacion-cliente", "historial-ficha", "jornada", "i18n"]
+    ["secuencias-localizacion", "plan-rodaje", "estado-documental", "sala-proyeccion", "panel-ejecutivo", "pack-operativo", "privacidad", "presentacion-cliente", "historial-ficha", "jornada", "i18n"]
       .map((m) => `export * as ${m.replace(/-/g, "_")} from "${de(`lib/${m}`)}";`)
       .join("\n"),
   );
@@ -230,6 +230,61 @@ describe("estado documental", () => {
     assert.equal(entradas.length, 1);
     assert.match(JSON.stringify(entradas), /Contrato: Pendiente → Firmado/);
     assert.equal(L.historial_ficha.cambiosDeGestion({}, { documental: { contrato: "pendiente", poliza: "pendiente" } }).length, 0);
+  });
+});
+
+describe("regresión: «Plazo vencido» con el permiso ya resuelto", () => {
+  const HOY = "2026-12-01";
+  const conRodaje = (gestion) => ({ fechaRodaje: "2026-12-02", ...gestion });
+  const set = (gestion) => ({
+    entrada: entradaDe("a", "Ateneo", { esZbedepCentro: true }),
+    estadoScouting: "",
+    gestion,
+    direccion: "",
+    municipio: "Madrid",
+    latitud: 40.416,
+    longitud: -3.703,
+    potenciaKw: null,
+    tomaAgua: false,
+    galiboM: null,
+    contactos: [],
+  });
+  const panel = (gestion) => L.panel_ejecutivo.construirPanel({ proyectoId: "p1", sets: [set(gestion)], catalogoCover: [], jornadas: [], objetivo: null, hoy: HOY });
+  const plazosDelPlan = (gestion) =>
+    L.plan_rodaje
+      .construirPlanRodaje({
+        proyectoId: "p1",
+        localizaciones: [sitio("a", "Ateneo", { ...gestion, secuencias: [secuencia()] }, { zbedep: true, entrada: entradaDe("a", "Ateneo", { esZbedepCentro: true }) })],
+        jornadas: [],
+        catalogoJornada: [],
+        catalogoCover: [],
+        hoy: HOY,
+      })
+      .filas[0].avisos.filter((v) => v.tipo === "plazo");
+  const semaforoDelPack = (gestion) => Object.fromEntries(L.pack_operativo.permisoDe(panel(gestion).filas[0], HOY))["Semáforo"] ?? "";
+
+  test("sin permiso, el plazo vencido se sigue avisando en el Panel, el Pack y el Plan", () => {
+    const sinPermiso = conRodaje({ tramite: { organismo: "ayuntamiento", plazoHabiles: 10 } });
+    assert.match(panel(sinPermiso).alertas[0].texto, /Plazo vencido/);
+    assert.match(semaforoDelPack(sinPermiso), /Plazo vencido/);
+    assert.equal(plazosDelPlan(sinPermiso).length, 1);
+  });
+
+  test("aprobado o condicionado en el campo antiguo, o concedido en el trámite: no hay plazo que avisar", () => {
+    for (const gestion of [{ permisoEstado: "APROBADO" }, { permisoEstado: "CONDICIONADO" }, { tramite: { estado: "concedido" } }, { permisoEstado: "APROBADO", tramite: { organismo: "ayuntamiento", fechaLimite: "2026-11-20" } }]) {
+      const resuelto = conRodaje(gestion);
+      assert.deepEqual(panel(resuelto).alertas, [], JSON.stringify(gestion));
+      assert.doesNotMatch(semaforoDelPack(resuelto), /Plazo|Alerta/, JSON.stringify(gestion));
+      assert.deepEqual(plazosDelPlan(resuelto), [], JSON.stringify(gestion));
+    }
+  });
+
+  test("denegado en el campo antiguo: se avisa de la denegación, no de un plazo", () => {
+    const denegado = conRodaje({ permisoEstado: "DENEGADO" });
+    assert.equal(panel(denegado).alertas[0].nivel, "rojo");
+    assert.match(panel(denegado).alertas[0].texto, /^Permiso denegado/);
+    assert.match(semaforoDelPack(denegado), /Permiso denegado/);
+    assert.deepEqual(plazosDelPlan(denegado), []);
   });
 });
 

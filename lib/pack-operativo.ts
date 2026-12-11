@@ -6,7 +6,7 @@ import { generarCsv, type Celda } from "./csv";
 import { contextoCover, type EntradaCover } from "./cover-sets";
 import { evaluarExpediente, hayExpediente, ETIQUETA_SEMAFORO } from "./expediente-plazos";
 import { formatoEuros } from "./gestion-localizacion";
-import { ETAPAS_EMBUDO, SITUACIONES_PERMISO, REGLA_EMBUDO, type FilaSet, type Panel } from "./panel-ejecutivo";
+import { ETAPAS_EMBUDO, SITUACIONES_PERMISO, REGLA_EMBUDO, tramiteSegunPermiso, type FilaSet, type Panel } from "./panel-ejecutivo";
 import { emailPrincipal, telefonoPrincipal } from "./propiedad-permisos";
 import { etiquetaEstadoTramite, etiquetaOrganismo, leerTramite } from "./tramite-permiso";
 import { etiquetaValorCliente } from "./valoracion-cliente";
@@ -63,7 +63,7 @@ export function accesosDe(f: FilaSet): Array<[string, string]> {
 export function permisoDe(f: FilaSet, hoy: string): Array<[string, string]> {
   const g = f.set.gestion ?? {};
   const tramite = leerTramite(g.tramite);
-  const expediente = hayExpediente(g.tramite) || g.fechaRodaje ? evaluarExpediente(g.tramite, g.fechaRodaje, hoy) : null;
+  const expediente = hayExpediente(g.tramite) || g.fechaRodaje ? evaluarExpediente(tramiteSegunPermiso(g), g.fechaRodaje, hoy) : null;
   const pares: Array<[string, string | undefined]> = [
     ["Situación", SITUACIONES_PERMISO.find((s) => s.id === f.permiso)?.etiqueta],
     ["Estado del trámite", etiquetaEstadoTramite(tramite.estado)],

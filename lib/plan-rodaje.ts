@@ -143,9 +143,9 @@ export function construirPlanRodaje({ proyectoId, localizaciones, catalogoCover,
     if (localizacion.zbedep) fila.avisos.push({ tipo: "zbedep", nivel: "ambar", texto: "ZBEDEP: gestionar el acceso de vehículos", detalle: "" });
 
     const fecha = jornada?.fecha ?? gestion?.fechaRodaje ?? null;
-    // El plazo se mide contra el día en que está planificada, y solo importa mientras el permiso se pueda conseguir.
+    // El plazo se mide contra el día en que está planificada. Concedido, alertaDe no avisa; denegado ya se ha dicho arriba.
     const conFecha = fecha ? { ...gestion, fechaRodaje: fecha } : gestion;
-    const plazo = permiso === "tramite" || permiso === "sinIniciar" ? alertaDe(calcularFila(localizacion.entrada, conFecha, hoy), conFecha, hoy) : null;
+    const plazo = permiso === "denegado" ? null : alertaDe(calcularFila(localizacion.entrada, conFecha, hoy), conFecha, hoy);
     if (plazo) fila.avisos.push({ tipo: "plazo", nivel: plazo.nivel, texto: plazo.texto, detalle: plazo.fecha ? plazo.fecha.split("-").reverse().join("/") : "" });
 
     if (!fecha || !necesitaLuz(secuencia, localizacion)) continue;
