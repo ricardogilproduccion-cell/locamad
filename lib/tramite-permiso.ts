@@ -155,6 +155,31 @@ export function cambiosDeTramite(tramite: TramitePermiso, actual: Partial<Gestio
   return { tramite, ...camposLegadoDe(tramite, actual) };
 }
 
+// ---------- Situación del permiso ----------
+
+export type SituacionPermiso = "concedido" | "tramite" | "sinIniciar" | "denegado";
+
+type GestionPermiso = Partial<Pick<GestionLocalizacion, "tramite" | "permisoEstado">> | undefined;
+
+/** En qué punto está el permiso, mirando el trámite y el campo antiguo (permisoEstado). */
+export function situacionPermiso(gestion: GestionPermiso): SituacionPermiso {
+  const estado = leerTramite(gestion?.tramite).estado;
+  const legado = gestion?.permisoEstado ?? "";
+  if (estado === "concedido" || legado === "APROBADO" || legado === "CONDICIONADO") return "concedido";
+  if (estado === "denegado" || legado === "DENEGADO") return "denegado";
+  if (estado === "presentado" || estado === "tasa_pagada" || estado === "subsanacion" || legado === "EN_TRAMITE") return "tramite";
+  return "sinIniciar";
+}
+
+/**
+ * El trámite con el estado que da por bueno situacionPermiso: un permiso concedido o denegado en el campo antiguo también
+ * está resuelto y no tiene plazo que vigilar. Solo para leer y avisar: al editar se parte siempre del trámite guardado.
+ */
+export function tramiteSegunPermiso(gestion: GestionPermiso): unknown {
+  const situacion = situacionPermiso(gestion);
+  return situacion === "concedido" || situacion === "denegado" ? { ...leerTramite(gestion?.tramite), estado: situacion } : gestion?.tramite;
+}
+
 // ---------- Alertas ----------
 
 export type NivelAlertaTramite = "sin_datos" | "ok" | "pendiente" | "urgente" | "vencido";

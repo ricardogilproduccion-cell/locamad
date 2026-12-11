@@ -29,6 +29,7 @@ import {
   conTramite,
   evaluarTramite,
   leerTramite,
+  tramiteSegunPermiso,
 } from "@/lib/tramite-permiso";
 import { CLASE_SEMAFORO_EXPEDIENTE, ETIQUETA_SEMAFORO, PRESETS_PLAZO, evaluarExpediente } from "@/lib/expediente-plazos";
 import { conCoste } from "@/lib/costes-localizacion";
@@ -65,8 +66,10 @@ export default function PermisoRodaje({
   const base = useId();
   const id = prefijo ?? base;
   const tramite = leerTramite(gestion.tramite);
-  const alerta = evaluarTramite(tramite);
-  const expediente = evaluarExpediente(tramite, gestion.fechaRodaje, undefined, plazoSugerido);
+  // Chip, aviso y semáforo: un permiso resuelto en el campo antiguo cuenta, como en el Panel. Los campos editan «tramite».
+  const mostrado = leerTramite(tramiteSegunPermiso(gestion));
+  const alerta = evaluarTramite(mostrado);
+  const expediente = evaluarExpediente(mostrado, gestion.fechaRodaje, undefined, plazoSugerido);
   const fechaLarga = (iso: string) => iso.split("-").reverse().join("/");
   const cambiar = (cambios: Parameters<typeof conTramite>[1]) => onChange(cambiosDeTramite(conTramite(tramite, cambios), gestion));
   const marcarDocumento = (documento: Parameters<typeof conDocumento>[1], marcado: boolean) => onChange(cambiosDeTramite(conDocumento(tramite, documento, marcado), gestion));
@@ -89,7 +92,7 @@ export default function PermisoRodaje({
         </h3>
         {alerta.nivel !== "sin_datos" && (
           <span className={`px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.06em] ${claseNivel[alerta.nivel]}`} data-nivel-tramite={alerta.nivel}>
-            {tramite.estado === "denegado" ? t("Denegado") : alerta.nivel === "ok" ? t("Concedido") : alerta.nivel === "vencido" ? t("Fuera de plazo") : alerta.nivel === "urgente" ? t("Urgente") : t("Pendiente")}
+            {mostrado.estado === "denegado" ? t("Denegado") : alerta.nivel === "ok" ? t("Concedido") : alerta.nivel === "vencido" ? t("Fuera de plazo") : alerta.nivel === "urgente" ? t("Urgente") : t("Pendiente")}
           </span>
         )}
       </div>

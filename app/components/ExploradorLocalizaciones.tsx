@@ -86,7 +86,7 @@ import { subirFotoDataUrl, supabaseConfigurado } from "@/lib/supabase";
 import { useSyncRemota } from "./useSyncRemota";
 import BloquePropiedadPermisos, { AccionesContacto, InsigniaPermiso, ResumenPermiso } from "./PropiedadPermisos";
 import { permisoEstadoValido, emailPrincipal, telefonoPrincipal } from "@/lib/propiedad-permisos";
-import { etiquetaOrganismo, evaluarTramite } from "@/lib/tramite-permiso";
+import { etiquetaOrganismo, evaluarTramite, tramiteSegunPermiso } from "@/lib/tramite-permiso";
 import { bloqueValido, siguienteBloque, type PestanaFicha } from "@/lib/ficha-bloques";
 import { formatearContador, formatearCoordenadas, formatearGalibo, formatearPotencia } from "@/lib/formato-tecnico";
 import BloqueEntorno, { AccesosCampo, AvisosEntorno, useReferenciaCatastral } from "./EntornoRodaje";
@@ -6026,7 +6026,7 @@ function ExploradorInterno({
                 {!ocultarInterno && permisoEstadoValido(gestionLocal[localizacionActiva.id]?.permisoEstado) && (
                   <InsigniaPermiso estado={gestionLocal[localizacionActiva.id]?.permisoEstado} />
                 )}
-                {!ocultarInterno && <InsigniaTramite tramite={gestionLocal[localizacionActiva.id]?.tramite} />}
+                {!ocultarInterno && gestionLocal[localizacionActiva.id]?.tramite && <InsigniaTramite tramite={tramiteSegunPermiso(gestionLocal[localizacionActiva.id])} />}
                 {!ocultarInterno && <InsigniaValoracion valoraciones={gestionLocal[localizacionActiva.id]?.clienteFeedback} />}
                 <BadgesSemaforo gestion={gestionLocal[localizacionActiva.id]} />
               </div>

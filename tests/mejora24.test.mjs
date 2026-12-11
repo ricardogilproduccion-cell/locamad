@@ -22,7 +22,7 @@ before(async () => {
   const de = (modulo) => join(RAIZ, modulo).replace(/\\/g, "/");
   writeFileSync(
     entrada,
-    ["secuencias-localizacion", "plan-rodaje", "estado-documental", "sala-proyeccion", "panel-ejecutivo", "pack-operativo", "privacidad", "presentacion-cliente", "historial-ficha", "jornada", "i18n"]
+    ["secuencias-localizacion", "plan-rodaje", "estado-documental", "sala-proyeccion", "panel-ejecutivo", "pack-operativo", "presupuesto-proyecto", "centro-mando", "expediente-plazos", "tramite-permiso", "privacidad", "presentacion-cliente", "historial-ficha", "jornada", "i18n"]
       .map((m) => `export * as ${m.replace(/-/g, "_")} from "${de(`lib/${m}`)}";`)
       .join("\n"),
   );
@@ -285,6 +285,71 @@ describe("regresión: «Plazo vencido» con el permiso ya resuelto", () => {
     assert.match(panel(denegado).alertas[0].texto, /^Permiso denegado/);
     assert.match(semaforoDelPack(denegado), /Permiso denegado/);
     assert.deepEqual(plazosDelPlan(denegado), []);
+  });
+});
+
+describe("regresión: Centro de Mando y ficha siguen el mismo criterio que el Panel", () => {
+  const HOY = "2026-12-01";
+  const zbedep = () => entradaDe("a", "Ateneo", { esZbedepCentro: true });
+  const gestionDe = (cambios) => ({ fechaRodaje: "2026-12-02", ...cambios });
+  const fila = (gestion) => L.presupuesto_proyecto.calcularFila(zbedep(), gestion, HOY);
+  const limites = (gestion) =>
+    L.centro_mando.eventosCalendario([fila(gestion)], [], { a: L.tramite_permiso.tramiteSegunPermiso(gestion) }, HOY).filter((e) => e.tipo === "limite");
+  const RESUELTOS = [{ permisoEstado: "APROBADO" }, { permisoEstado: "CONDICIONADO" }, { tramite: { estado: "concedido" } }, { permisoEstado: "APROBADO", tramite: { organismo: "ayuntamiento", fechaLimite: "2026-11-20" } }];
+
+  test("sin permiso, el Centro de Mando sigue marcando el plazo vencido", () => {
+    const sinPermiso = gestionDe({});
+    assert.equal(fila(sinPermiso).plazo.estado, "fuera");
+    assert.equal(limites(sinPermiso).length, 1);
+  });
+
+  test("con el permiso concedido no hay estado «fuera de plazo», ni límite en el calendario, ni en el CSV", () => {
+    for (const cambios of RESUELTOS) {
+      const gestion = gestionDe(cambios);
+      assert.equal(fila(gestion).plazo.estado, "concedido", JSON.stringify(cambios));
+      assert.equal(fila(gestion).plazo.limite, null, JSON.stringify(cambios));
+      assert.deepEqual(limites(gestion), [], JSON.stringify(cambios));
+      const resumen = L.centro_mando.resumenMando([L.centro_mando.filaMando(fila(gestion), undefined, undefined, HOY)], null);
+      const csv = L.centro_mando.csvCuadroControl(resumen);
+      assert.match(csv, /Permiso concedido/);
+      assert.doesNotMatch(csv, /Fuera de plazo/);
+      const expediente = L.expediente_plazos.evaluarExpediente(L.tramite_permiso.tramiteSegunPermiso(gestion), gestion.fechaRodaje, HOY, fila(gestion).plazo.dias);
+      assert.equal(expediente.semaforo, "verde", JSON.stringify(cambios));
+    }
+  });
+
+  test("denegado en el campo antiguo: el plazo dice «denegado», no «fuera de plazo»", () => {
+    const denegado = gestionDe({ permisoEstado: "DENEGADO" });
+    assert.equal(fila(denegado).plazo.estado, "denegado");
+    assert.deepEqual(limites(denegado), []);
+  });
+
+  test("el semáforo de la ficha, renderizado, no contradice al Panel", async () => {
+    const entrada = join(temporal, "ficha.tsx");
+    writeFileSync(
+      entrada,
+      `import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import PermisoRodaje from "${join(RAIZ, "app/components/PermisoRodaje").replace(/\\/g, "/")}";
+export const pintar = (gestion) => renderToStaticMarkup(createElement(PermisoRodaje, { gestion, onChange: () => {}, editable: true, plazoSugerido: 7 }));`,
+    );
+    const salida = join(temporal, "ficha.mjs");
+    await build({ entryPoints: [entrada], outfile: salida, bundle: true, platform: "node", format: "esm", logLevel: "silent", jsx: "automatic", tsconfig: join(RAIZ, "tsconfig.json"), external: ["react", "react-dom", "next", "lucide-react", "@supabase/supabase-js"] });
+    const { pintar } = await import(pathToFileURL(salida).href);
+    const semaforo = (html) => /data-semaforo-expediente="([a-z]+)"/.exec(html)?.[1];
+
+    const sinPermiso = pintar({ fechaRodaje: "2020-01-02" });
+    assert.equal(semaforo(sinPermiso), "rojo");
+    const aprobado = pintar({ fechaRodaje: "2020-01-02", permisoEstado: "APROBADO", tramite: { organismo: "ayuntamiento", fechaLimite: "2019-12-20" } });
+    assert.equal(semaforo(aprobado), "verde");
+    assert.match(aprobado, /Permiso concedido/);
+    assert.doesNotMatch(aprobado, /Plazo vencido|Fuera de plazo|data-aviso-tramite/);
+  });
+
+  test("el Centro de Mando alimenta sus semáforos y su calendario con el mismo criterio", () => {
+    const centro = fuente("app/components/PanelControlProyecto.tsx");
+    assert.doesNotMatch(centro, /evaluarExpediente\(gestion[^,]*\?\.tramite,/);
+    assert.equal(centro.match(/tramiteSegunPermiso\(/g).length >= 3, true);
   });
 });
 

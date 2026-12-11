@@ -2,7 +2,8 @@
 import { esComunidadDeMadrid } from "./territorio";
 
 export type MotivoPlazo = "parque" | "corte" | "zbedep" | "via" | "ninguno";
-export type EstadoPlazo = "sinFecha" | "noAplica" | "enPlazo" | "urgente" | "fuera";
+/** «concedido» y «denegado» los pone calcularFila: con el permiso resuelto ya no hay plazo de presentación que vigilar. */
+export type EstadoPlazo = "sinFecha" | "noAplica" | "enPlazo" | "urgente" | "fuera" | "concedido" | "denegado";
 
 /** Días hábiles de antelación según la tipología (ajustar aquí si cambia el criterio de producción). */
 export const DIAS_PLAZO: Record<MotivoPlazo, number> = {
@@ -194,6 +195,8 @@ export const ETIQUETA_ESTADO_PLAZO: Record<EstadoPlazo, string> = {
   enPlazo: "En plazo",
   urgente: "Urgente",
   fuera: "Fuera de plazo",
+  concedido: "Permiso concedido",
+  denegado: "Permiso denegado",
 };
 
 export const CLASE_ESTADO_PLAZO: Record<EstadoPlazo, string> = {
@@ -202,7 +205,9 @@ export const CLASE_ESTADO_PLAZO: Record<EstadoPlazo, string> = {
   enPlazo: "bg-[#E1F0E5] text-[#2C6B44]",
   urgente: "bg-[#FBF0D2] text-[#8A6410]",
   fuera: "bg-[#F6E1DC] text-[#9A3B2C]",
+  concedido: "bg-[#E1F0E5] text-[#2C6B44]",
+  denegado: "bg-[#F6E1DC] text-[#9A3B2C]",
 };
 
 /** Orden de prioridad para listar primero lo más crítico. */
-export const PRIORIDAD_PLAZO: Record<EstadoPlazo, number> = { fuera: 0, urgente: 1, enPlazo: 2, sinFecha: 3, noAplica: 4 };
+export const PRIORIDAD_PLAZO: Record<EstadoPlazo, number> = { fuera: 0, denegado: 1, urgente: 2, enPlazo: 3, sinFecha: 4, noAplica: 5, concedido: 6 };

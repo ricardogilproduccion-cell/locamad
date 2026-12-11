@@ -9,7 +9,7 @@ import { evaluarExpediente, hayExpediente } from "./expediente-plazos";
 import type { GestionLocalizacion } from "./gestion-localizacion";
 import { detectarCondiciones } from "./plazos-tramitacion";
 import { ESTADOS_PRESUPUESTO, calcularFila, type EntradaPresupuesto, type FilaPresupuesto } from "./presupuesto-proyecto";
-import { evaluarTramite, leerTramite } from "./tramite-permiso";
+import { evaluarTramite, situacionPermiso, tramiteSegunPermiso, type SituacionPermiso } from "./tramite-permiso";
 import { leerValoraciones, type ValoracionCliente } from "./valoracion-cliente";
 
 export interface ContactoSet {
@@ -80,7 +80,7 @@ export function etapaDe(estado: string, estadoScouting: string, valorada: boolea
 
 // ---------------------------------------------------------------- Permisos
 
-export type SituacionPermiso = "concedido" | "tramite" | "sinIniciar" | "denegado";
+export { situacionPermiso, tramiteSegunPermiso, type SituacionPermiso };
 
 export const SITUACIONES_PERMISO: ReadonlyArray<{ id: SituacionPermiso; etiqueta: string }> = [
   { id: "concedido", etiqueta: "Concedido" },
@@ -88,15 +88,6 @@ export const SITUACIONES_PERMISO: ReadonlyArray<{ id: SituacionPermiso; etiqueta
   { id: "sinIniciar", etiqueta: "Sin iniciar" },
   { id: "denegado", etiqueta: "Denegado" },
 ];
-
-export function situacionPermiso(gestion: Partial<GestionLocalizacion> | undefined): SituacionPermiso {
-  const estado = leerTramite(gestion?.tramite).estado;
-  const legado = gestion?.permisoEstado ?? "";
-  if (estado === "concedido" || legado === "APROBADO" || legado === "CONDICIONADO") return "concedido";
-  if (estado === "denegado" || legado === "DENEGADO") return "denegado";
-  if (estado === "presentado" || estado === "tasa_pagada" || estado === "subsanacion" || legado === "EN_TRAMITE") return "tramite";
-  return "sinIniciar";
-}
 
 export interface AlertaPanel {
   id: string;
@@ -106,15 +97,6 @@ export interface AlertaPanel {
   texto: string;
   fecha: string | null;
   zbedep: boolean;
-}
-
-/**
- * El trámite con el estado que da por bueno situacionPermiso: un permiso concedido o denegado en el campo antiguo
- * (permisoEstado) también está resuelto y no tiene plazo que vigilar. Es el criterio del Panel, el Pack y el Plan de Rodaje.
- */
-export function tramiteSegunPermiso(gestion: Partial<GestionLocalizacion> | undefined): unknown {
-  const situacion = situacionPermiso(gestion);
-  return situacion === "concedido" || situacion === "denegado" ? { ...leerTramite(gestion?.tramite), estado: situacion } : gestion?.tramite;
 }
 
 /** La alerta de plazo de una localización (expediente frente a la fecha de rodaje, o trámite vencido); null si no hay. */

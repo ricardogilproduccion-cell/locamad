@@ -42,7 +42,7 @@ import {
   type ResumenMando,
 } from "@/lib/centro-mando";
 import { CLASE_SEMAFORO_EXPEDIENTE, ETIQUETA_SEMAFORO, evaluarExpediente, hayExpediente } from "@/lib/expediente-plazos";
-import { etiquetaEstadoTramite, leerTramite } from "@/lib/tramite-permiso";
+import { etiquetaEstadoTramite, leerTramite, tramiteSegunPermiso } from "@/lib/tramite-permiso";
 import { useIdioma } from "./IdiomaContexto";
 
 type Pestana = "mando" | "calendario" | "plazos" | "presupuesto";
@@ -99,15 +99,16 @@ export default function PanelControlProyecto({ proyectoId, nombreProyecto, entra
   const mando = useMemo(() => resumenMando(filasBase.map((fila) => filaMando(fila, gestion[fila.entrada.id]?.costes, gestion[fila.entrada.id]?.cierre, hoy)), objetivo), [filasBase, gestion, objetivo, hoy]);
   const eventos = useMemo(() => {
     const tramites: Record<string, unknown> = {};
-    for (const fila of filasBase) tramites[fila.entrada.id] = gestion[fila.entrada.id]?.tramite;
+    for (const fila of filasBase) tramites[fila.entrada.id] = tramiteSegunPermiso(gestion[fila.entrada.id]);
     return eventosCalendario(filasBase, jornadasProyecto, tramites, hoy);
   }, [filasBase, gestion, jornadasProyecto, hoy]);
   const [mes, setMes] = useState(() => mesInicialCalendario(eventos, hoy));
   // Expedientes que van justos o vencidos: se avisa en cualquier pestaña.
   const alertasExpediente = useMemo(() => {
     const semaforos = resumen.filas
-      .filter((fila) => fila.plazo.dias > 0 || hayExpediente(gestion[fila.entrada.id]?.tramite))
-      .map((fila) => evaluarExpediente(gestion[fila.entrada.id]?.tramite, gestion[fila.entrada.id]?.fechaRodaje, hoy, fila.plazo.dias).semaforo);
+      .map((fila) => ({ fila, permiso: tramiteSegunPermiso(gestion[fila.entrada.id]) }))
+      .filter(({ fila, permiso }) => fila.plazo.dias > 0 || hayExpediente(permiso))
+      .map(({ fila, permiso }) => evaluarExpediente(permiso, gestion[fila.entrada.id]?.fechaRodaje, hoy, fila.plazo.dias).semaforo);
     return { rojo: semaforos.filter((s) => s === "rojo").length, ambar: semaforos.filter((s) => s === "ambar").length };
   }, [resumen.filas, gestion, hoy]);
   const conteo = (estado: EstadoPlazo) => resumen.filas.filter((f) => f.plazo.estado === estado).length;
@@ -259,7 +260,7 @@ export default function PanelControlProyecto({ proyectoId, nombreProyecto, entra
             ) : pestana === "plazos" ? (
               <div className="space-y-3">
                 <div className="flex flex-wrap gap-2 text-xs font-semibold">
-                  {(["fuera", "urgente", "enPlazo", "sinFecha"] as const).map((estado) => (
+                  {(["fuera", "urgente", "enPlazo", "sinFecha", "concedido", "denegado"] as const).filter((estado) => (estado !== "concedido" && estado !== "denegado") || conteo(estado) > 0).map((estado) => (
                     <span className={`rounded-full px-3 py-1 ${CLASE_ESTADO_PLAZO[estado]}`} key={estado}>
                       {conteo(estado)} · {t(ETIQUETA_ESTADO_PLAZO[estado])}
                     </span>
@@ -566,8 +567,9 @@ export default function PanelControlProyecto({ proyectoId, nombreProyecto, entra
 /** Semáforo del expediente de una localización en la tabla de plazos: estado, número y qué hay que hacer. */
 function CeldaExpediente({ gestion, plazoSugerido }: { gestion: Partial<GestionLocalizacion> | undefined; plazoSugerido: number }) {
   const { t } = useIdioma();
-  if (plazoSugerido === 0 && !hayExpediente(gestion?.tramite)) return <p className="text-[10px] text-[#6B6962]">{t("Sin expediente")}</p>;
-  const tramite = leerTramite(gestion?.tramite);
+  const permiso = tramiteSegunPermiso(gestion);
+  if (plazoSugerido === 0 && !hayExpediente(permiso)) return <p className="text-[10px] text-[#6B6962]">{t("Sin expediente")}</p>;
+  const tramite = leerTramite(permiso);
   const expediente = evaluarExpediente(tramite, gestion?.fechaRodaje, undefined, plazoSugerido);
   return (
     <div data-celda-expediente={expediente.semaforo}>
