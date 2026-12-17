@@ -56,9 +56,28 @@ export async function accederConSupabase(email: string, password: string, client
   return { ok: true, cuenta: { id: usuario.id, email: usuario.email.toLowerCase(), nombre, espacio } };
 }
 
-export type ResultadoRegistro = { ok: true } | { ok: false; motivo: "limite" | "no-disponible" | "rechazado" };
+/**
+ * ¿Está desactivado «Confirm email» en Supabase? Es un ajuste público del proyecto. Solo decide qué mensaje se enseña
+ * cuando no se llega a llamar a signUp; si no se puede saber, se supone que la confirmación está activada.
+ */
+export async function confirmacionDesactivada(pedir: typeof fetch = fetch): Promise<boolean> {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  const clave = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
+  if (!url || !clave) return false;
+  try {
+    const respuesta = await pedir(`${url.replace(/\/+$/, "")}/auth/v1/settings`, { headers: { apikey: clave }, signal: AbortSignal.timeout(4000) });
+    if (!respuesta.ok) return false;
+    const ajustes: unknown = await respuesta.json();
+    return typeof ajustes === "object" && ajustes !== null && (ajustes as { mailer_autoconfirm?: unknown }).mailer_autoconfirm === true;
+  } catch {
+    return false;
+  }
+}
 
-/** Crea la cuenta y pide a Supabase que envíe el enlace de confirmación. No devuelve si el correo ya existía. */
+/** `sesion`: Supabase ha devuelto sesión al crear la cuenta, es decir, no hay nada que confirmar por correo. */
+export type ResultadoRegistro = { ok: true; sesion?: true } | { ok: false; motivo: "limite" | "no-disponible" | "rechazado" };
+
+/** Crea la cuenta; si el proyecto exige confirmar el correo, Supabase envía el enlace. */
 export async function registrarEnSupabase(
   datos: { email: string; password: string; nombre: string; redirigirA: string },
   cliente: ClienteAcceso | null = clienteAuth(),
@@ -67,12 +86,12 @@ export async function registrarEnSupabase(
   try {
     // Sin error es éxito, haya o no sesión: con confirmación por correo no la hay, y para un correo que ya existía
     // Supabase devuelve `identities` vacío. Los dos casos se responden igual.
-    const { error } = await cliente.auth.signUp({
+    const { data, error } = await cliente.auth.signUp({
       email: datos.email,
       password: datos.password,
       options: { data: { nombre: datos.nombre }, emailRedirectTo: datos.redirigirA },
     });
-    if (!error) return { ok: true };
+    if (!error) return data?.session ? { ok: true, sesion: true } : { ok: true };
     // Solo estado y código: el mensaje de Supabase puede llevar el correo dentro.
     console.error(`Registro: signUp falló (estado ${error.status ?? "-"}, código ${error.code ?? error.name ?? "-"}).`);
     if (error.status === 429 || /rate limit|too many/i.test(`${error.code ?? ""} ${error.message}`)) return { ok: false, motivo: "limite" };

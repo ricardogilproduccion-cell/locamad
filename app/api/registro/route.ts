@@ -1,15 +1,18 @@
 import { prisma } from "@/lib/prisma";
 import { destinoSeguro, validarRegistro } from "@/lib/espacio";
-import { registrarEnSupabase } from "@/lib/supabase-auth";
-import { MENSAJE_VERIFICACION } from "@/lib/alta-cuenta";
+import { confirmacionDesactivada, registrarEnSupabase } from "@/lib/supabase-auth";
+import { MENSAJE_SIN_CONFIRMACION, MENSAJE_VERIFICACION } from "@/lib/alta-cuenta";
 
 /**
- * Alta de una cuenta propia. El correo, la contraseña y la confirmación por email los gestiona Supabase Auth: hasta que
- * la persona pulse el enlace del correo no puede acceder (ni aquí ni en Supabase). La respuesta es la misma exista o no
- * ya el correo, para que el formulario no sirva para averiguar quién tiene cuenta.
+ * Alta de una cuenta propia. El correo, la contraseña y la confirmación por email los gestiona Supabase Auth: con
+ * «Confirm email» activado, hasta que la persona pulse el enlace del correo no puede acceder; desactivado, puede entrar
+ * directamente y no se le habla de ningún correo. Un correo del equipo recibe la misma respuesta que uno nuevo.
  */
 
 const MENSAJE_OK = MENSAJE_VERIFICACION;
+
+const respuestaOk = (sinConfirmacion: boolean) =>
+  Response.json(sinConfirmacion ? { ok: true, confirmacion: false, mensaje: MENSAJE_SIN_CONFIRMACION } : { ok: true, confirmacion: true, mensaje: MENSAJE_OK });
 
 // Freno básico por IP (en memoria: orientativo en funciones serverless; Supabase aplica además su propio límite por correo).
 const VENTANA_MS = 15 * 60_000;
@@ -54,7 +57,7 @@ export async function POST(request: Request) {
   }
 
   // Campo trampa: un navegador real no lo rellena. Se responde como si todo fuera bien.
-  if (typeof cuerpo.web === "string" && cuerpo.web.trim() !== "") return Response.json({ ok: true, mensaje: MENSAJE_OK });
+  if (typeof cuerpo.web === "string" && cuerpo.web.trim() !== "") return respuestaOk(await confirmacionDesactivada());
 
   const datos = {
     email: typeof cuerpo.email === "string" ? cuerpo.email.trim().toLowerCase() : "",
@@ -68,7 +71,7 @@ export async function POST(request: Request) {
   // Un correo de una cuenta del equipo no se registra por aquí (y no se dice que existe).
   try {
     const existente = await prisma.usuario.findUnique({ where: { email: datos.email }, select: { id: true } });
-    if (existente) return Response.json({ ok: true, mensaje: MENSAJE_OK });
+    if (existente) return respuestaOk(await confirmacionDesactivada());
   } catch (error) {
     console.error("Registro: no se pudo comprobar el correo.", error instanceof Error ? error.message : error);
     return Response.json({ error: "El registro no está disponible ahora mismo. Inténtalo más tarde." }, { status: 503 });
@@ -77,7 +80,7 @@ export async function POST(request: Request) {
   const destino = destinoSeguro(cuerpo.destino);
   const redirigirA = `${origenPublico(request)}/login?confirmado=1${destino !== "/" ? `&destino=${encodeURIComponent(destino)}` : ""}`;
   const resultado = await registrarEnSupabase({ email: datos.email, password: datos.password, nombre: datos.nombre, redirigirA });
-  if (resultado.ok) return Response.json({ ok: true, mensaje: MENSAJE_OK });
+  if (resultado.ok) return respuestaOk(resultado.sesion === true);
   if (resultado.motivo === "limite") return Response.json({ error: "Se han enviado demasiados correos de confirmación. Espera unos minutos y vuelve a probar." }, { status: 429 });
   if (resultado.motivo === "no-disponible") return Response.json({ error: "El registro no está disponible ahora mismo. Inténtalo más tarde." }, { status: 503 });
   return Response.json({ error: "No se pudo crear la cuenta. Revisa el correo y la contraseña." }, { status: 400 });

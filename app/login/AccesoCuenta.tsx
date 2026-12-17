@@ -126,7 +126,7 @@ export function FormularioRegistro({ destino, idBase, irAAcceso }: { destino: ()
   const [campos, setCampos] = useState<Partial<Record<keyof DatosRegistro, string>>>({});
   const [fallo, setFallo] = useState("");
   const [pendiente, setPendiente] = useState(false);
-  const [enviado, setEnviado] = useState("");
+  const [enviado, setEnviado] = useState<{ mensaje: string; confirmacion: boolean } | null>(null);
   const listo = useListo();
   const aviso = useRef<HTMLDivElement | null>(null);
   const confirmacion = useRef<HTMLDivElement | null>(null);
@@ -156,7 +156,7 @@ export function FormularioRegistro({ destino, idBase, irAAcceso }: { destino: ()
     try {
       const resultado = await solicitarAlta({ ...datos, email: datos.email.trim(), web, destino: destino() });
       if (resultado.ok) {
-        setEnviado(resultado.mensaje);
+        setEnviado({ mensaje: resultado.mensaje, confirmacion: resultado.confirmacion });
         return;
       }
       setCampos(resultado.campos ?? {});
@@ -173,12 +173,13 @@ export function FormularioRegistro({ destino, idBase, irAAcceso }: { destino: ()
     return (
       <div className="space-y-4" ref={confirmacion} role="status">
         <p className="flex items-center gap-2 font-serif text-xl text-[#111111]">
-          <MailCheck aria-hidden="true" className="text-[#1B3B2B]" size={20} /> Confirma tu correo
+          {enviado.confirmacion ? <MailCheck aria-hidden="true" className="text-[#1B3B2B]" size={20} /> : <CircleCheck aria-hidden="true" className="text-[#1B3B2B]" size={20} />}
+          {enviado.confirmacion ? "Confirma tu correo" : "Cuenta lista"}
         </p>
-        <p className="text-sm leading-6 text-[#4B4A45]">{enviado}</p>
-        <p className="text-xs leading-5 text-[#6B6962]">¿No llega? Mira en spam o correo no deseado. Tu espacio de trabajo empieza vacío: solo verás lo que crees tú o aquello a lo que te inviten.</p>
+        <p className="text-sm leading-6 text-[#4B4A45]">{enviado.mensaje}</p>
+        <p className="text-xs leading-5 text-[#6B6962]">{enviado.confirmacion ? "¿No llega? Mira en spam o correo no deseado. " : ""}Tu espacio de trabajo empieza vacío: solo verás lo que crees tú o aquello a lo que te inviten.</p>
         <button className={boton} onClick={irAAcceso} type="button">
-          <LogIn aria-hidden="true" size={16} /> Ya lo he confirmado
+          <LogIn aria-hidden="true" size={16} /> {enviado.confirmacion ? "Ya lo he confirmado" : "Iniciar sesión"}
         </button>
       </div>
     );
@@ -222,7 +223,7 @@ export function FormularioRegistro({ destino, idBase, irAAcceso }: { destino: ()
           <input autoComplete="off" name="web" onChange={(e) => setWeb(e.target.value)} tabIndex={-1} type="text" value={web} />
         </label>
       </div>
-      <p className="text-xs leading-5 text-[#6B6962]">Te enviaremos un enlace para confirmar el correo. Tu cuenta empieza con un espacio de trabajo propio y vacío.</p>
+      <p className="text-xs leading-5 text-[#6B6962]">Si hay que confirmar el correo, te enviaremos un enlace. Tu cuenta empieza con un espacio de trabajo propio y vacío.</p>
       {fallo && (
         <div className={avisoError} ref={aviso} role="alert">
           <CircleAlert aria-hidden="true" className="mt-0.5 shrink-0" size={14} />

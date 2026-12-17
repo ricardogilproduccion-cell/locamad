@@ -15,6 +15,7 @@ const ruta = (r) => r.replace(/\\/g, "/");
 let temporal;
 let L; // lógica
 let F; // formulario
+let R; // ruta /api/registro
 
 // No hay DOM en la suite: el formulario se compila con los hooks de React sustituidos por unos mínimos, se llama como
 // función y se le manda el mismo onSubmit que le mandaría el navegador.
@@ -65,9 +66,28 @@ before(async () => {
   L = await empaquetar(
     "logica",
     `export * from "${ruta(join(RAIZ, "lib/alta-cuenta"))}";
-export { registrarEnSupabase } from "${ruta(join(RAIZ, "lib/supabase-auth"))}";`,
+export { registrarEnSupabase, confirmacionDesactivada } from "${ruta(join(RAIZ, "lib/supabase-auth"))}";`,
     { alias: { "server-only": vacio } },
   );
+  // La ruta, con la base de datos y Supabase sustituidos por lo que diga cada test en globalThis.__alta.
+  const prismaDoble = join(temporal, "prisma-doble.mjs");
+  writeFileSync(prismaDoble, "export const prisma = { usuario: { findUnique: async () => globalThis.__alta.delEquipo } };");
+  const supabaseDoble = join(temporal, "supabase-doble.mjs");
+  writeFileSync(
+    supabaseDoble,
+    "export const registrarEnSupabase = async () => globalThis.__alta.signUp;\nexport const confirmacionDesactivada = async () => globalThis.__alta.sinConfirmacion;",
+  );
+  R = await empaquetar("ruta", `export { POST } from "${ruta(join(RAIZ, "app/api/registro/route"))}";`, {
+    plugins: [
+      {
+        name: "dobles",
+        setup(b) {
+          b.onResolve({ filter: /^@\/lib\/prisma$/ }, () => ({ path: prismaDoble }));
+          b.onResolve({ filter: /^@\/lib\/supabase-auth$/ }, () => ({ path: supabaseDoble }));
+        },
+      },
+    ],
+  });
   const doble = join(temporal, "react-de-prueba.mjs");
   writeFileSync(doble, REACT_DE_PRUEBA);
   F = await empaquetar(
@@ -232,6 +252,110 @@ describe("el formulario siempre enseña algo al pulsar «Crear cuenta»", () => 
   });
 });
 
+describe("con «Confirm email» desactivado en Supabase", () => {
+  test("no se habla de ningún correo: la cuenta está lista y se ofrece iniciar sesión", async () => {
+    responder({ ok: true, confirmacion: false, mensaje: L.MENSAJE_SIN_CONFIRMACION });
+    rellenar(BUENOS);
+    await enviar();
+    const pantalla = confirmacion();
+    assert.match(pantalla, /Cuenta lista/);
+    assert.match(pantalla, /Ya puedes iniciar sesión/);
+    assert.match(pantalla, /Iniciar sesión/);
+    assert.doesNotMatch(pantalla, /enviado|verificación|Confirma|confirmado|spam/i);
+  });
+
+  test("sin mensaje en la respuesta, el de reserva tampoco promete un correo", async () => {
+    responder({ ok: true, confirmacion: false });
+    rellenar(BUENOS);
+    await enviar();
+    assert.doesNotMatch(confirmacion(), /enviado|verificación|spam/i);
+  });
+
+  test("antes de enviar, el formulario no da por hecho que vaya a salir un correo", () => {
+    assert.match(texto(pintar()), /Si hay que confirmar el correo, te enviaremos un enlace/);
+  });
+
+  test("con la confirmación activada, todo sigue como estaba", async () => {
+    responder({ ok: true, confirmacion: true, mensaje: L.MENSAJE_VERIFICACION });
+    rellenar(BUENOS);
+    await enviar();
+    assert.match(confirmacion(), /Confirma tu correo/);
+    assert.match(confirmacion(), /spam/);
+  });
+});
+
+describe("respuesta de /api/registro", () => {
+  let ip = 0;
+  const alta = async (estado, extra = {}) => {
+    globalThis.__alta = { delEquipo: null, signUp: { ok: true }, sinConfirmacion: false, ...estado };
+    const respuesta = await R.POST(
+      new Request("http://localhost/api/registro", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-forwarded-for": `10.0.0.${++ip}` },
+        body: JSON.stringify({ ...BUENOS, nombre: "", ...extra }),
+      }),
+    );
+    return respuesta.json();
+  };
+  const PENDIENTE = () => ({ ok: true, confirmacion: true, mensaje: L.MENSAJE_VERIFICACION });
+  const LISTA = () => ({ ok: true, confirmacion: false, mensaje: L.MENSAJE_SIN_CONFIRMACION });
+
+  test("signUp sin sesión: correo de verificación", async () => {
+    assert.deepEqual(await alta({ signUp: { ok: true } }), PENDIENTE());
+  });
+
+  test("signUp con sesión: cuenta lista", async () => {
+    assert.deepEqual(await alta({ signUp: { ok: true, sesion: true } }), LISTA());
+  });
+
+  test("un correo del equipo recibe la misma respuesta que uno nuevo, en los dos modos", async () => {
+    assert.deepEqual(await alta({ delEquipo: { id: "u1" }, sinConfirmacion: false }), await alta({ signUp: { ok: true } }));
+    assert.deepEqual(await alta({ delEquipo: { id: "u1" }, sinConfirmacion: true }), await alta({ signUp: { ok: true, sesion: true } }));
+  });
+
+  test("el campo trampa tampoco promete un correo que no existe", async () => {
+    assert.deepEqual(await alta({ sinConfirmacion: true }, { web: "bot" }), LISTA());
+  });
+});
+
+describe("ajuste «Confirm email» del proyecto", () => {
+  const antes = {};
+  beforeEach(() => {
+    for (const k of ["NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_ANON_KEY"]) antes[k] = process.env[k];
+    process.env.NEXT_PUBLIC_SUPABASE_URL = "https://prueba.supabase.example/";
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "clave-publica";
+  });
+  afterEach(() => {
+    for (const [k, v] of Object.entries(antes)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  });
+  const con = (cuerpo, estado = 200) => L.confirmacionDesactivada(async () => new Response(JSON.stringify(cuerpo), { status: estado }));
+
+  test("se lee mailer_autoconfirm de los ajustes públicos", async () => {
+    let pedido;
+    const resultado = await L.confirmacionDesactivada(async (url, opciones) => ((pedido = { url, apikey: opciones.headers.apikey }), Response.json({ mailer_autoconfirm: true })));
+    assert.equal(resultado, true);
+    assert.deepEqual(pedido, { url: "https://prueba.supabase.example/auth/v1/settings", apikey: "clave-publica" });
+    assert.equal(await con({ mailer_autoconfirm: false }), false);
+  });
+
+  test("si no se puede saber, se supone activada", async () => {
+    assert.equal(await con({}), false);
+    assert.equal(await con(null), false);
+    assert.equal(await con({ mailer_autoconfirm: true }, 500), false);
+    assert.equal(
+      await L.confirmacionDesactivada(async () => {
+        throw new TypeError("fetch failed");
+      }),
+      false,
+    );
+    delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    assert.equal(await con({ mailer_autoconfirm: true }), false);
+  });
+});
+
 describe("página a medio cargar", () => {
   test("hasta que React está listo el botón no envía: un envío nativo recargaría la página sin decir nada", () => {
     globalThis.__hidratado = false;
@@ -295,6 +419,10 @@ describe("signUp en el servidor", () => {
 
   test("correo que ya existía (identities vacío): misma respuesta, sin revelarlo", async () => {
     assert.deepEqual(await con(async () => ({ data: { user: { identities: [] }, session: null }, error: null })), { ok: true });
+  });
+
+  test("éxito con sesión («Confirm email» desactivado)", async () => {
+    assert.deepEqual(await con(async () => ({ data: { user: {}, session: { access_token: "x" } }, error: null })), { ok: true, sesion: true });
   });
 
   test("excepción de red", async () => {
