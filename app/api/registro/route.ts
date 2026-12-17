@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { destinoSeguro, validarRegistro } from "@/lib/espacio";
 import { registrarEnSupabase } from "@/lib/supabase-auth";
+import { MENSAJE_VERIFICACION } from "@/lib/alta-cuenta";
 
 /**
  * Alta de una cuenta propia. El correo, la contraseña y la confirmación por email los gestiona Supabase Auth: hasta que
@@ -8,7 +9,7 @@ import { registrarEnSupabase } from "@/lib/supabase-auth";
  * ya el correo, para que el formulario no sirva para averiguar quién tiene cuenta.
  */
 
-const MENSAJE_OK = "Revisa tu correo: te hemos enviado un enlace para confirmar la cuenta. Hasta que lo confirmes no podrás acceder.";
+const MENSAJE_OK = MENSAJE_VERIFICACION;
 
 // Freno básico por IP (en memoria: orientativo en funciones serverless; Supabase aplica además su propio límite por correo).
 const VENTANA_MS = 15 * 60_000;

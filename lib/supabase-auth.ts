@@ -51,12 +51,23 @@ export async function registrarEnSupabase(
   cliente: ClienteAcceso | null = clienteAuth(),
 ): Promise<ResultadoRegistro> {
   if (!cliente) return { ok: false, motivo: "no-disponible" };
-  const { error } = await cliente.auth.signUp({
-    email: datos.email,
-    password: datos.password,
-    options: { data: { nombre: datos.nombre }, emailRedirectTo: datos.redirigirA },
-  });
-  if (!error) return { ok: true };
-  if (error.status === 429 || /rate limit|too many/i.test(`${error.code ?? ""} ${error.message}`)) return { ok: false, motivo: "limite" };
-  return { ok: false, motivo: "rechazado" };
+  try {
+    // Sin error es éxito, haya o no sesión: con confirmación por correo no la hay, y para un correo que ya existía
+    // Supabase devuelve `identities` vacío. Los dos casos se responden igual.
+    const { error } = await cliente.auth.signUp({
+      email: datos.email,
+      password: datos.password,
+      options: { data: { nombre: datos.nombre }, emailRedirectTo: datos.redirigirA },
+    });
+    if (!error) return { ok: true };
+    // Solo estado y código: el mensaje de Supabase puede llevar el correo dentro.
+    console.error(`Registro: signUp falló (estado ${error.status ?? "-"}, código ${error.code ?? error.name ?? "-"}).`);
+    if (error.status === 429 || /rate limit|too many/i.test(`${error.code ?? ""} ${error.message}`)) return { ok: false, motivo: "limite" };
+    // Red, caída de Supabase o envío de correo sin configurar: no es culpa de lo que ha escrito la persona.
+    if (!error.status || error.status >= 500 || error.code === "email_address_not_authorized") return { ok: false, motivo: "no-disponible" };
+    return { ok: false, motivo: "rechazado" };
+  } catch (fallo) {
+    console.error(`Registro: signUp lanzó una excepción (${fallo instanceof Error ? fallo.name : typeof fallo}).`);
+    return { ok: false, motivo: "no-disponible" };
+  }
 }

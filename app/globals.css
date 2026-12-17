@@ -1,5 +1,16 @@
 @import "tailwindcss";
 
+/* Aviso del alta cuando la página no termina de cargar. Solo CSS: tiene que salir precisamente si no llega el JavaScript. */
+.aviso-sin-cargar {
+  visibility: hidden;
+  animation: aviso-sin-cargar 0s linear 10s forwards;
+}
+@keyframes aviso-sin-cargar {
+  to {
+    visibility: visible;
+  }
+}
+
 :root {
   --background: #F5F3EE;
   --foreground: #111111;

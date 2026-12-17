@@ -1,8 +1,9 @@
 "use client";
 
-import { useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { signIn } from "next-auth/react";
-import { CircleCheck, LoaderCircle, LogIn, MailCheck, UserPlus } from "lucide-react";
+import { CircleAlert, CircleCheck, LoaderCircle, LogIn, MailCheck, UserPlus } from "lucide-react";
+import { solicitarAlta } from "@/lib/alta-cuenta";
 import { mensajeDeBloqueo } from "@/lib/limite-acceso";
 import { MAX_NOMBRE, MIN_CONTRASENA, destinoSeguro, validarRegistro, type DatosRegistro } from "@/lib/espacio";
 import CampoContrasena from "@/app/components/CampoContrasena";
@@ -15,6 +16,10 @@ const entrada =
 const boton =
   "flex h-11 w-full items-center justify-center gap-2 bg-[#1B3B2B] font-mono text-[11px] font-semibold uppercase tracking-wider text-white transition-colors hover:bg-[#14362B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B3B2B] disabled:cursor-not-allowed disabled:opacity-60";
 const error = "text-xs text-[#9b422d]";
+
+// false en el servidor y hasta que React ha enganchado el formulario; true después.
+const sinSuscripcion = () => () => undefined;
+const useListo = () => useSyncExternalStore(sinSuscripcion, () => true, () => false);
 
 /** Acceso y alta de cuenta con la estética editorial. `destino` (p. ej. un enlace de invitación) se conserva en ambos flujos. */
 export default function AccesoCuenta({ modoInicial, confirmado }: { modoInicial: Modo; confirmado: boolean }) {
@@ -104,38 +109,50 @@ function FormularioAcceso({ destino, idBase }: { destino: () => string; idBase: 
   );
 }
 
-function FormularioRegistro({ destino, idBase, irAAcceso }: { destino: () => string; idBase: string; irAAcceso: () => void }) {
+export function FormularioRegistro({ destino, idBase, irAAcceso }: { destino: () => string; idBase: string; irAAcceso: () => void }) {
   const [datos, setDatos] = useState<DatosRegistro>({ email: "", nombre: "", password: "", confirmar: "" });
   const [web, setWeb] = useState("");
   const [campos, setCampos] = useState<Partial<Record<keyof DatosRegistro, string>>>({});
   const [fallo, setFallo] = useState("");
   const [pendiente, setPendiente] = useState(false);
   const [enviado, setEnviado] = useState("");
+  const listo = useListo();
+  const aviso = useRef<HTMLDivElement | null>(null);
+  const confirmacion = useRef<HTMLDivElement | null>(null);
+
+  // Con el teclado del móvil abierto cabe media pantalla: el aviso, o la confirmación, se trae a la vista.
+  // `campos` es un objeto nuevo en cada intento, así que también se repite si el mensaje es el mismo.
+  useEffect(() => {
+    aviso.current?.scrollIntoView({ block: "nearest" });
+  }, [fallo, campos]);
+  useEffect(() => {
+    confirmacion.current?.scrollIntoView({ block: "nearest" });
+  }, [enviado]);
 
   const cambiar = (campo: keyof DatosRegistro) => (e: { target: { value: string } }) => setDatos((actual) => ({ ...actual, [campo]: e.target.value }));
 
   const enviar = async (evento: FormEvent<HTMLFormElement>) => {
     evento.preventDefault();
     setFallo("");
+    // Los errores de un campo se repiten junto al botón: en un móvil, el campo puede haber quedado fuera de la pantalla.
     const problemas = validarRegistro(datos);
     setCampos(problemas);
-    if (Object.keys(problemas).length > 0) return;
+    if (Object.keys(problemas).length > 0) {
+      setFallo(Object.values(problemas).join(" "));
+      return;
+    }
     setPendiente(true);
     try {
-      const respuesta = await fetch("/api/registro", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...datos, web, destino: destino() }),
-      });
-      const cuerpo = (await respuesta.json().catch(() => ({}))) as { mensaje?: string; error?: string; campos?: typeof campos };
-      if (!respuesta.ok) {
-        if (cuerpo.campos) setCampos(cuerpo.campos);
-        setFallo(cuerpo.error ?? "No se pudo crear la cuenta. Inténtalo de nuevo.");
+      const resultado = await solicitarAlta({ ...datos, email: datos.email.trim(), web, destino: destino() });
+      if (resultado.ok) {
+        setEnviado(resultado.mensaje);
         return;
       }
-      setEnviado(cuerpo.mensaje ?? "Revisa tu correo para confirmar la cuenta.");
+      setCampos(resultado.campos ?? {});
+      const detalle = Object.values(resultado.campos ?? {}).join(" ");
+      setFallo(detalle ? `${resultado.error} ${detalle}` : resultado.error);
     } catch {
-      setFallo("No se pudo contactar con el servidor. Comprueba la conexión.");
+      setFallo("No se pudo crear la cuenta. Recarga la página e inténtalo de nuevo.");
     } finally {
       setPendiente(false);
     }
@@ -143,7 +160,7 @@ function FormularioRegistro({ destino, idBase, irAAcceso }: { destino: () => str
 
   if (enviado) {
     return (
-      <div className="space-y-4" role="status">
+      <div className="space-y-4" ref={confirmacion} role="status">
         <p className="flex items-center gap-2 font-serif text-xl text-[#111111]">
           <MailCheck aria-hidden="true" className="text-[#1B3B2B]" size={20} /> Confirma tu correo
         </p>
@@ -196,14 +213,17 @@ function FormularioRegistro({ destino, idBase, irAAcceso }: { destino: () => str
       </div>
       <p className="text-xs leading-5 text-[#6B6962]">Te enviaremos un enlace para confirmar el correo. Tu cuenta empieza con un espacio de trabajo propio y vacío.</p>
       {fallo && (
-        <p className={error} role="alert">
-          {fallo}
-        </p>
+        <div className="flex scroll-my-4 items-start gap-2 border border-[#9b422d]/35 bg-[#FBEDEA] px-3 py-2.5 text-xs leading-5 text-[#9b422d]" ref={aviso} role="alert">
+          <CircleAlert aria-hidden="true" className="mt-0.5 shrink-0" size={14} />
+          <span>{fallo}</span>
+        </div>
       )}
-      <button className={boton} disabled={pendiente} type="submit">
-        {pendiente ? <LoaderCircle aria-hidden="true" className="animate-spin" size={16} /> : <UserPlus aria-hidden="true" size={16} />}
-        {pendiente ? "Creando cuenta…" : "Crear cuenta"}
+      {/* Hasta que la página está lista no se puede pulsar: un envío nativo recargaría sin crear la cuenta ni decir nada. */}
+      <button className={boton} disabled={!listo || pendiente} type="submit">
+        {pendiente || !listo ? <LoaderCircle aria-hidden="true" className="animate-spin" size={16} /> : <UserPlus aria-hidden="true" size={16} />}
+        {!listo ? "Cargando…" : pendiente ? "Creando cuenta…" : "Crear cuenta"}
       </button>
+      {!listo && <p className="aviso-sin-cargar text-xs leading-5 text-[#9b422d]">Esto está tardando más de lo normal. Comprueba la conexión y recarga la página.</p>}
     </form>
   );
 }
