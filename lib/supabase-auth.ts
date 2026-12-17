@@ -21,16 +21,29 @@ export interface CuentaPropia {
   espacio: string;
 }
 
-export type ResultadoAcceso = { ok: true; cuenta: CuentaPropia } | { ok: false; motivo: "credenciales" | "sin-confirmar" | "no-disponible" };
+/** «no-disponible»: Supabase no está configurado. «caido»: lo está, pero ahora mismo no contesta. */
+export type ResultadoAcceso = { ok: true; cuenta: CuentaPropia } | { ok: false; motivo: "credenciales" | "sin-confirmar" | "no-disponible" | "caido" | "limite" };
 
 type ClienteAcceso = Pick<SupabaseClient, "auth">;
 
 /** Inicia sesión con Supabase Auth. Solo se acepta un correo confirmado (se comprueba además de lo que ya exige Supabase). */
 export async function accederConSupabase(email: string, password: string, cliente: ClienteAcceso | null = clienteAuth()): Promise<ResultadoAcceso> {
   if (!cliente) return { ok: false, motivo: "no-disponible" };
-  const { data, error } = await cliente.auth.signInWithPassword({ email, password });
+  let respuesta: Awaited<ReturnType<ClienteAcceso["auth"]["signInWithPassword"]>>;
+  try {
+    respuesta = await cliente.auth.signInWithPassword({ email, password });
+  } catch (fallo) {
+    console.error(`Acceso: signInWithPassword lanzó una excepción (${fallo instanceof Error ? fallo.name : typeof fallo}).`);
+    return { ok: false, motivo: "caido" };
+  }
+  const { data, error } = respuesta;
   if (error) {
     if (/not confirmed|email_not_confirmed/i.test(`${error.code ?? ""} ${error.message}`)) return { ok: false, motivo: "sin-confirmar" };
+    if (error.status === 429) return { ok: false, motivo: "limite" };
+    if (error.name === "AuthRetryableFetchError" || error.status === 0 || (error.status ?? 0) >= 500) {
+      console.error(`Acceso: signInWithPassword falló (estado ${error.status ?? "-"}, código ${error.code ?? error.name ?? "-"}).`);
+      return { ok: false, motivo: "caido" };
+    }
     return { ok: false, motivo: "credenciales" };
   }
   const usuario = data.user;

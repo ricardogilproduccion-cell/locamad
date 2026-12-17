@@ -6,6 +6,7 @@ import { ESPACIO_PRINCIPAL, espacioDeSesion } from "@/lib/espacio";
 import { accederConSupabase } from "@/lib/supabase-auth";
 import { errorDeBloqueo, ipDeCabeceras } from "@/lib/limite-acceso";
 import { abrirIntentoDeAcceso } from "@/lib/limite-acceso-servidor";
+import { SERVICIO_NO_DISPONIBLE } from "@/lib/acceso-cuenta";
 
 const secret = process.env.NEXTAUTH_SECRET ?? process.env.AUTH_SECRET;
 
@@ -35,7 +36,9 @@ export const authOptions: NextAuthOptions = {
 
         const user = await prisma.usuario.findUnique({ where: { email } }).catch(async (error: unknown) => {
           await intento.anular();
-          throw error;
+          // El mensaje de un error lanzado aquí llega al navegador: al formulario va un código, el detalle se queda en los logs.
+          console.error("Acceso: no se pudo consultar la cuenta.", error instanceof Error ? error.message : error);
+          throw new Error(SERVICIO_NO_DISPONIBLE);
         });
         if (user) {
           // Cuenta del equipo (creada por administración): contraseña con hash bcrypt, como siempre.
@@ -61,7 +64,10 @@ export const authOptions: NextAuthOptions = {
             await intento.acierto();
             throw new Error("EMAIL_SIN_CONFIRMAR");
           }
-          if (acceso.motivo === "no-disponible") await intento.anular();
+          // Un 429 cuenta como intento: no debe servir para saltarse el freno.
+          if (acceso.motivo === "limite") throw new Error(errorDeBloqueo(60));
+          if (acceso.motivo === "no-disponible" || acceso.motivo === "caido") await intento.anular();
+          if (acceso.motivo === "caido") throw new Error(SERVICIO_NO_DISPONIBLE);
           return null;
         }
         await intento.acierto();

@@ -1,10 +1,9 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
-import { signIn } from "next-auth/react";
 import { CircleAlert, CircleCheck, LoaderCircle, LogIn, MailCheck, UserPlus } from "lucide-react";
 import { solicitarAlta } from "@/lib/alta-cuenta";
-import { mensajeDeBloqueo } from "@/lib/limite-acceso";
+import { solicitarAcceso } from "@/lib/acceso-cuenta";
 import { MAX_NOMBRE, MIN_CONTRASENA, destinoSeguro, validarRegistro, type DatosRegistro } from "@/lib/espacio";
 import CampoContrasena from "@/app/components/CampoContrasena";
 
@@ -16,6 +15,9 @@ const entrada =
 const boton =
   "flex h-11 w-full items-center justify-center gap-2 bg-[#1B3B2B] font-mono text-[11px] font-semibold uppercase tracking-wider text-white transition-colors hover:bg-[#14362B] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B3B2B] disabled:cursor-not-allowed disabled:opacity-60";
 const error = "text-xs text-[#9b422d]";
+const avisoError = "flex scroll-my-4 items-start gap-2 border border-[#9b422d]/35 bg-[#FBEDEA] px-3 py-2.5 text-xs leading-5 text-[#9b422d]";
+const avisoSinCargar = "aviso-sin-cargar text-xs leading-5 text-[#9b422d]";
+const TARDA_EN_CARGAR = "Esto está tardando más de lo normal. Comprueba la conexión y recarga la página.";
 
 // false en el servidor y hasta que React ha enganchado el formulario; true después.
 const sinSuscripcion = () => () => undefined;
@@ -60,34 +62,41 @@ export default function AccesoCuenta({ modoInicial, confirmado }: { modoInicial:
   );
 }
 
-function FormularioAcceso({ destino, idBase }: { destino: () => string; idBase: string }) {
+export function FormularioAcceso({ destino, idBase }: { destino: () => string; idBase: string }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [fallo, setFallo] = useState("");
+  // Un objeto nuevo por intento: el aviso se vuelve a traer a la vista aunque el mensaje sea el mismo.
+  const [fallo, setFallo] = useState<{ texto: string } | null>(null);
   const [pendiente, setPendiente] = useState(false);
+  const listo = useListo();
+  const aviso = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    aviso.current?.scrollIntoView({ block: "nearest" });
+  }, [fallo]);
 
   const enviar = async (evento: FormEvent<HTMLFormElement>) => {
     evento.preventDefault();
-    setFallo("");
+    setFallo(null);
+    const correo = email.trim();
+    if (!correo && !password) return setFallo({ texto: "Escribe tu correo y tu contraseña." });
+    if (!correo.includes("@")) return setFallo({ texto: "Escribe un correo electrónico válido." });
+    if (!password) return setFallo({ texto: "Escribe tu contraseña." });
     setPendiente(true);
-    const adonde = destino();
     try {
-      const resultado = await signIn("credentials", { email, password, redirect: false, callbackUrl: adonde });
-      if (!resultado || resultado.error) {
-        const bloqueo = mensajeDeBloqueo(resultado?.error);
-        setFallo(bloqueo ?? (resultado?.error === "EMAIL_SIN_CONFIRMAR" ? "Todavía no has confirmado tu correo. Abre el enlace que te enviamos y vuelve a intentarlo." : "Correo o contraseña incorrectos."));
-        return;
-      }
+      const adonde = destino();
+      const resultado = await solicitarAcceso({ email: correo, password, destino: adonde });
+      if (!resultado.ok) return setFallo({ texto: resultado.error });
       window.location.assign(adonde);
     } catch {
-      setFallo("No se pudo iniciar sesión. Inténtalo de nuevo.");
+      setFallo({ texto: "No se pudo iniciar sesión. Recarga la página e inténtalo de nuevo." });
     } finally {
       setPendiente(false);
     }
   };
 
   return (
-    <form className="space-y-4" onSubmit={enviar}>
+    <form className="space-y-4" noValidate onSubmit={enviar}>
       <label className={etiqueta} htmlFor={`${idBase}-correo`}>
         Correo electrónico
         <input autoComplete="username" className={entrada} id={`${idBase}-correo`} onChange={(e) => setEmail(e.target.value)} placeholder="nombre@productora.es" required type="email" value={email} />
@@ -97,14 +106,16 @@ function FormularioAcceso({ destino, idBase }: { destino: () => string; idBase: 
         <CampoContrasena autoComplete="current-password" className={entrada} id={`${idBase}-clave`} onChange={(e) => setPassword(e.target.value)} placeholder="Introduce tu contraseña" required value={password} />
       </div>
       {fallo && (
-        <p className={error} role="alert">
-          {fallo}
-        </p>
+        <div className={avisoError} ref={aviso} role="alert">
+          <CircleAlert aria-hidden="true" className="mt-0.5 shrink-0" size={14} />
+          <span>{fallo.texto}</span>
+        </div>
       )}
-      <button className={boton} disabled={pendiente} type="submit">
-        {pendiente ? <LoaderCircle aria-hidden="true" className="animate-spin" size={16} /> : <LogIn aria-hidden="true" size={16} />}
-        {pendiente ? "Validando…" : "Acceder"}
+      <button className={boton} disabled={!listo || pendiente} type="submit">
+        {pendiente || !listo ? <LoaderCircle aria-hidden="true" className="animate-spin" size={16} /> : <LogIn aria-hidden="true" size={16} />}
+        {!listo ? "Cargando…" : pendiente ? "Validando…" : "Acceder"}
       </button>
+      {!listo && <p className={avisoSinCargar}>{TARDA_EN_CARGAR}</p>}
     </form>
   );
 }
@@ -213,7 +224,7 @@ export function FormularioRegistro({ destino, idBase, irAAcceso }: { destino: ()
       </div>
       <p className="text-xs leading-5 text-[#6B6962]">Te enviaremos un enlace para confirmar el correo. Tu cuenta empieza con un espacio de trabajo propio y vacío.</p>
       {fallo && (
-        <div className="flex scroll-my-4 items-start gap-2 border border-[#9b422d]/35 bg-[#FBEDEA] px-3 py-2.5 text-xs leading-5 text-[#9b422d]" ref={aviso} role="alert">
+        <div className={avisoError} ref={aviso} role="alert">
           <CircleAlert aria-hidden="true" className="mt-0.5 shrink-0" size={14} />
           <span>{fallo}</span>
         </div>
@@ -223,7 +234,7 @@ export function FormularioRegistro({ destino, idBase, irAAcceso }: { destino: ()
         {pendiente || !listo ? <LoaderCircle aria-hidden="true" className="animate-spin" size={16} /> : <UserPlus aria-hidden="true" size={16} />}
         {!listo ? "Cargando…" : pendiente ? "Creando cuenta…" : "Crear cuenta"}
       </button>
-      {!listo && <p className="aviso-sin-cargar text-xs leading-5 text-[#9b422d]">Esto está tardando más de lo normal. Comprueba la conexión y recarga la página.</p>}
+      {!listo && <p className={avisoSinCargar}>{TARDA_EN_CARGAR}</p>}
     </form>
   );
 }
