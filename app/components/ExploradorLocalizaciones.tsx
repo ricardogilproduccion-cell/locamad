@@ -4444,7 +4444,7 @@ function ExploradorInterno({
       <main ref={mainRef} className={`grid min-h-[calc(100vh-64px-4rem-env(safe-area-inset-bottom,0px))] w-full grid-cols-1 md:h-auto md:min-h-0 md:flex-1 md:grid-rows-[minmax(0,1fr)] ${vista === "dividida" ? "md:grid-cols-[45%_55%]" : "md:grid-cols-1"}`}>
         {/* Sección de Catálogo / Filtros: Visible en desktop o si en móvil se pulsa 'Lista' */}
         <section className={`${vistaMovil === "lista" ? "flex" : "hidden"} ${vista === "mapa" ? "md:hidden" : "md:flex"} min-h-[500px] flex-col ${vista === "dividida" ? "border-r border-[#D6D3D1]/70" : ""} bg-[#F4F1EA] md:h-full md:min-h-0 md:overflow-y-auto md:overscroll-contain`}>
-          <div className={`${vista === "comparador" || vista === "jornada" ? "" : vista === "tablero" ? "md:sticky md:max-h-[70vh] md:overflow-y-auto" : "sticky max-h-[70vh] overflow-y-auto"} top-0 z-10 shrink-0 border-b border-[#D6D3D1]/70 bg-[#F4F1EA] px-4 pb-3 pt-4 sm:px-6`}>
+          <div className={`${vista === "comparador" || vista === "jornada" ? "" : vista === "tablero" ? "md:sticky md:max-h-[70vh] md:overflow-y-auto" : `sticky max-h-[70vh] overflow-y-auto ${filtradas.length === 0 ? "max-md:static max-md:max-h-none max-md:overflow-visible" : ""} ${filtradas.length === 0 && chipsActivos.every((chip) => chip.id === "busqueda") ? "max-md:[&_[data-contador-filtros]]:hidden" : ""}`} top-0 z-10 shrink-0 border-b border-[#D6D3D1]/70 bg-[#F4F1EA] px-4 pb-3 pt-4 sm:px-6`}>
             {/* Cabecera editorial: título, métricas en una línea y las dos acciones principales */}
             <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
               <div className="min-w-0">
@@ -4936,7 +4936,7 @@ function ExploradorInterno({
                     ))}
                   </div>
                 )}
-                <span aria-live="polite" className={`meta-tecnica h-8 shrink-0 items-center gap-1.5 text-[10px] font-medium tracking-[0.08em] text-[#6B6962] ${buscando ? "flex" : "hidden xl:flex"}`}>
+                <span aria-live="polite" className={`meta-tecnica h-8 shrink-0 items-center gap-1.5 text-[10px] font-medium tracking-[0.08em] text-[#6B6962] ${buscando ? `flex ${filtradas.length === 0 ? "max-md:hidden" : ""}` : "hidden xl:flex"}`}>
                   {buscando && <LoaderCircle className="animate-spin text-[#14362B]" size={12} />}
                   <span className={buscando ? "hidden sm:inline" : ""}>
                     {ambitoBusqueda === "todo"
@@ -4950,7 +4950,7 @@ function ExploradorInterno({
             </div>
 
             {chipsActivos.length > 0 && (
-              <div aria-label={t("Filtros activos")} className="mt-2.5 flex flex-wrap items-center gap-1.5" role="group">
+              <div aria-label={t("Filtros activos")} className={`mt-2.5 flex flex-wrap items-center gap-1.5 ${filtradas.length === 0 && chipsActivos.every((chip) => chip.id === "busqueda") ? "max-md:hidden" : ""}`} role="group">
                 <span className="text-[9px] font-bold uppercase tracking-[0.14em] text-[#7D5A30]">{t("Filtros activos")}</span>
                 {chipsActivos.map((chip) => (
                   <span
@@ -5051,7 +5051,7 @@ function ExploradorInterno({
               />
             </div>
           ) : (
-          <div aria-label={t("Resultados de localizaciones")} className="margen-barra-flotante min-h-[240px] flex-1 overflow-y-auto px-4 pt-4 sm:px-5 md:flex-none md:overflow-visible">
+          <div aria-label={t("Resultados de localizaciones")} className="margen-barra-flotante min-h-[240px] flex-1 overflow-y-auto px-4 pt-4 max-md:has-[[data-catalogo-vacio]]:flex max-md:has-[[data-catalogo-vacio]]:flex-col sm:px-5 md:flex-none md:overflow-visible">
             {ambitoBusqueda !== "catalogo" && (busqueda.trim() || presetActivo) && (
               <section aria-labelledby="resultados-internet-titulo" className="mb-3 border border-[#dfe3db] bg-white p-3">
                 <h2 className="text-xs font-bold text-[#14362B]" id="resultados-internet-titulo">
@@ -5142,8 +5142,8 @@ function ExploradorInterno({
 
             {ambitoBusqueda !== "internet" && (
               filtradas.length === 0 &&
-              (ambitoBusqueda === "catalogo" || (!buscando && resultadosInternet.length === 0)) ? (
-                <div className="grid min-h-48 place-items-center border border-dashed border-[#cfd5cb] bg-white p-8 text-center">
+              (ambitoBusqueda === "catalogo" || resultadosInternet.length === 0) ? (
+                <div className={`grid min-h-48 place-items-center border border-dashed border-[#cfd5cb] bg-white p-8 text-center max-md:order-first max-md:mb-3 ${buscando ? "md:hidden" : ""}`} data-catalogo-vacio="">
                   <div>
                     <svg aria-hidden="true" className="mx-auto h-16 w-24 text-[#B9B6AD]" fill="none" viewBox="0 0 96 64">
                       <rect height="40" rx="6" stroke="currentColor" strokeWidth="2" width="76" x="10" y="16" />
@@ -5152,7 +5152,7 @@ function ExploradorInterno({
                       <path d="m53 49 7 7" stroke="#C27A2C" strokeLinecap="round" strokeWidth="2" />
                     </svg>
                     <p className="mt-3 text-sm font-medium">{t("No hay resultados")}</p>
-                    <p className="mt-1 text-xs text-[#5D645B]">{t("Prueba a cambiar los filtros de búsqueda.")}</p>
+                    <p className="mt-1 text-xs text-[#5D645B]">{t(buscando ? "Buscando en internet..." : "Prueba a cambiar los filtros de búsqueda.")}</p>
                     {puedeGestionar && (
                       <button
                         className="mt-3 inline-flex h-9 items-center gap-1.5 rounded-full bg-[#14362B] px-4 text-xs font-semibold text-white transition-all duration-200 hover:bg-[#0E271F]"
@@ -5163,7 +5163,7 @@ function ExploradorInterno({
                       </button>
                     )}
                     <button
-                      className="mt-3 text-xs font-semibold text-[#14362B] underline underline-offset-2"
+                      className="mt-3 text-xs font-semibold text-[#14362B] underline underline-offset-2 max-md:mx-auto max-md:mt-1 max-md:flex max-md:min-h-10 max-md:items-center max-md:px-3"
                       onClick={() => {
                         setBusqueda("");
                         setSoloZbedep(false);

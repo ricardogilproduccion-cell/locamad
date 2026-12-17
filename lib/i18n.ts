@@ -81,6 +81,7 @@ export const DICCIONARIO_EN: Record<string, string> = {
   "Escribe en el buscador para ver lugares en internet.": "Type in the search box to see places on the web.",
   "No hay resultados": "No results",
   "Prueba a cambiar los filtros de búsqueda.": "Try changing the search filters.",
+  "Buscando en internet...": "Searching the web...",
   "Resultados de localizaciones": "Location results",
   "Copias JSON en Herramientas": "JSON backups under Tools",
   "Restaurar catálogo original": "Restore original catalogue",

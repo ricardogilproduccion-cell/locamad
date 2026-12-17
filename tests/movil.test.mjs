@@ -136,3 +136,38 @@ describe("sin parches", () => {
     assert.doesNotMatch(fuente("app/layout.tsx"), /overflow-x-(hidden|clip)/);
   });
 });
+
+describe("catálogo sin resultados en móvil", () => {
+  const popover = fuente("app/components/PopoverBarra.tsx");
+  const inicio = explorador.indexOf("<main ref={mainRef}");
+  const catalogo = explorador.slice(inicio, explorador.indexOf('{t("Limpiar filtros")}', inicio));
+  const aviso = catalogo.match(/<div className=\{`([^`]+)`\} data-catalogo-vacio="">/)?.[1] ?? "";
+
+  test("la cabecera no se queda fija: el aviso se metía por debajo al deslizar", () => {
+    assert.match(catalogo, /filtradas\.length === 0 \? "max-md:static max-md:max-h-none max-md:overflow-visible"/);
+  });
+
+  test("el aviso va el primero: la caja de resultados de internet no lo empuja", () => {
+    assert.match(catalogo, /max-md:has-\[\[data-catalogo-vacio\]\]:flex max-md:has-\[\[data-catalogo-vacio\]\]:flex-col/);
+    assert.match(aviso, /max-md:order-first/);
+  });
+
+  test("sigue montado mientras se busca en internet; solo se oculta de md en adelante", () => {
+    assert.match(catalogo, /filtradas\.length === 0 &&\s*\(ambitoBusqueda === "catalogo" \|\| resultadosInternet\.length === 0\)/);
+    assert.match(aviso, /\$\{buscando \? "md:hidden" : ""\}/);
+    assert.match(catalogo, /t\(buscando \? "Buscando en internet\.\.\." : "Prueba a cambiar los filtros de búsqueda\."\)/);
+  });
+
+  test("escribir no añade filas encima: ni chip de búsqueda, ni contador, ni indicador", () => {
+    assert.match(catalogo, /chip\.id === "busqueda"\) \? "max-md:hidden"/);
+    assert.match(catalogo, /chip\.id === "busqueda"\) \? "max-md:\[&_\[data-contador-filtros\]\]:hidden"/);
+    assert.match(popover, /data-contador-filtros=""/);
+    assert.match(catalogo, /buscando \? `flex \$\{filtradas\.length === 0 \? "max-md:hidden" : ""\}` : "hidden xl:flex"/);
+  });
+
+  test("«Limpiar filtros» va en su propia línea, no pegado a «Nueva localización»", () => {
+    const boton = catalogo.slice(catalogo.lastIndexOf("<button"));
+    assert.match(boton, /max-md:mx-auto/);
+    assert.match(boton, /max-md:flex\b/);
+  });
+});
