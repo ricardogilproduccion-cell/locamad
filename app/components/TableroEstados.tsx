@@ -3,6 +3,7 @@
 import { useState, type DragEvent } from "react";
 import { GripVertical, ImageOff, Trash2 } from "lucide-react";
 import ImagenSegura from "./ImagenSegura";
+import MenuAcciones from "./MenuAcciones";
 import { InsigniaPermiso } from "./PropiedadPermisos";
 import { esPlaceholder } from "./imagenesLocalizacion";
 import type { Localizacion } from "./ExploradorLocalizaciones";
@@ -119,10 +120,10 @@ export default function TableroEstados({ localizaciones, estadoDe, gestion, edit
                       </span>
                       <span className="mt-1.5 flex flex-wrap gap-1 empty:hidden">
                         {permisoEstadoValido(g?.permisoEstado) && <InsigniaPermiso compacta estado={g?.permisoEstado} />}
-                        {entorno.zbedep && <span className="tablero-aviso tablero-aviso-alto">ZBEDEP {t(entorno.zbedep)}</span>}
-                        {zonaSer && <span className="tablero-aviso">{t(zonaSer === "Zona SER (interior M-30)" ? "SER" : zonaSer)}</span>}
-                        {!portada && id !== "SIN_FOTO" && <span className="tablero-aviso">{t("Pendiente de foto")}</span>}
-                        {estado === "CONTRATADA" && <span className="tablero-aviso tablero-aviso-ok">{t("Contratada")}</span>}
+                        {entorno.zbedep && <span className="etiqueta" data-tono="aviso">ZBEDEP {t(entorno.zbedep)}</span>}
+                        {zonaSer && <span className="etiqueta" data-tono="neutro">{t(zonaSer === "Zona SER (interior M-30)" ? "SER" : zonaSer)}</span>}
+                        {!portada && id !== "SIN_FOTO" && <span className="etiqueta" data-tono="aviso">{t("Pendiente de foto")}</span>}
+                        {estado === "CONTRATADA" && <span className="etiqueta" data-tono="ok">{t("Contratada")}</span>}
                       </span>
                     </button>
                     {editable && (
@@ -144,15 +145,10 @@ export default function TableroEstados({ localizaciones, estadoDe, gestion, edit
                         </select>
                       </label>
                       {onEliminar && (
-                        <button
-                          aria-label={`${t("Eliminar localización")}: ${localizacion.nombre}`}
-                          className="grid size-8 shrink-0 place-items-center rounded-full text-[#A33C32] transition-colors hover:bg-[#FBEDEA]"
-                          onClick={() => onEliminar(localizacion)}
-                          title={t("Eliminar localización")}
-                          type="button"
-                        >
-                          <Trash2 aria-hidden="true" size={14} />
-                        </button>
+                        <MenuAcciones
+                          etiqueta={`${t("Más acciones")}: ${localizacion.nombre}`}
+                          opciones={[{ id: "eliminar", etiqueta: t("Eliminar localización"), icono: <Trash2 aria-hidden="true" size={15} />, peligro: true, alElegir: () => onEliminar(localizacion) }]}
+                        />
                       )}
                       </div>
                     )}

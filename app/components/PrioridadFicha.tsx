@@ -3,6 +3,10 @@
 import { Flag } from "lucide-react";
 import { alternarPrioridad, leerPrioridad, PRIORIDADES, type Prioridad } from "@/lib/prioridad-candidato";
 import { useIdioma } from "./IdiomaContexto";
+import type { Tono } from "./tonos";
+
+/** Tono de la etiqueta de prioridad (base común): Alta se lee como correcta, Media como por decidir y Respaldo, neutra. */
+const TONO_PRIORIDAD: Record<Prioridad, Tono> = { alta: "ok", media: "aviso", respaldo: "neutro" };
 
 /** Tono de cada prioridad: Alta en verde bosque, Media en dorado apagado y Respaldo en neutro. */
 export const CLASES_PRIORIDAD: Record<Prioridad, string> = {
@@ -18,7 +22,7 @@ export function InsigniaPrioridad({ valor }: { valor: unknown }) {
   if (!prioridad) return null;
   const etiqueta = PRIORIDADES.find((p) => p.id === prioridad)?.corta ?? prioridad;
   return (
-    <span className={`inline-flex h-6 items-center gap-1 rounded-[2px] px-2 font-mono text-[9.5px] font-semibold uppercase tracking-[0.12em] ${CLASES_PRIORIDAD[prioridad]}`} data-prioridad={prioridad} title={`${t("Prioridad")}: ${t(etiqueta)}`}>
+    <span className="etiqueta" data-prioridad={prioridad} data-tono={TONO_PRIORIDAD[prioridad]} title={`${t("Prioridad")}: ${t(etiqueta)}`}>
       <Flag aria-hidden="true" size={10} /> {t(etiqueta)}
     </span>
   );

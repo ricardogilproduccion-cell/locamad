@@ -19,6 +19,7 @@ import {
   type TarifaUnidad,
 } from "@/lib/propiedad-permisos";
 import { useIdioma } from "./IdiomaContexto";
+import { TONO_PERMISO } from "./tonos";
 
 type Gestion = Partial<GestionLocalizacion>;
 
@@ -28,7 +29,7 @@ export function InsigniaPermiso({ estado, compacta = false }: { estado: unknown;
   const valido = permisoEstadoValido(estado);
   const etiqueta = PERMISO_ESTADOS.find(([id]) => id === valido)?.[1];
   return (
-    <span className={`insignia-permiso ${compacta ? "insignia-permiso-compacta" : ""}`} data-estado={valido ?? "SIN"}>
+    <span className={`insignia-permiso etiqueta ${compacta ? "insignia-permiso-compacta" : ""}`} data-estado={valido ?? "SIN"} data-tono={TONO_PERMISO[valido ?? "SIN"]}>
       {t("Permiso")} · {t(etiqueta ?? "Sin registrar")}
     </span>
   );

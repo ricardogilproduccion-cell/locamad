@@ -8,9 +8,10 @@ import { FotoCinematografica, horaDoradaTarde, type AjustesMesa } from "./MesaDe
 import { AvisosEntorno } from "./EntornoRodaje";
 import { InsigniaPermiso } from "./PropiedadPermisos";
 import { useIdioma } from "./IdiomaContexto";
+import { TONO_NIVEL_TRAMITE, TONO_SEMAFORO, enLetraNormal, tonoEstadoLocalizacion } from "./tonos";
 import { formatearKm, urlGoogleMaps, urlStreetView } from "@/lib/direccion";
 import { diagnosticoEntorno } from "@/lib/entorno-rodaje";
-import { NIVELES_VERIFICACION, OPCIONES_EPOCA, OPCIONES_SONIDO, clasesTonoSemaforo, nivelVerificacion, type GestionLocalizacion } from "@/lib/gestion-localizacion";
+import { NIVELES_VERIFICACION, OPCIONES_EPOCA, OPCIONES_SONIDO, nivelVerificacion, type GestionLocalizacion, type TonoSemaforo } from "@/lib/gestion-localizacion";
 import { ORIENTACIONES, type Orientacion } from "@/lib/luz-solar";
 import { PERMISO_TIPOS } from "@/lib/propiedad-permisos";
 import { formatoEuros } from "@/lib/gestion-localizacion";
@@ -42,7 +43,6 @@ interface Props {
   /** Sin estados, permisos ni notas internas. */
   ocultarInterno: boolean;
   etiquetaEstado: (estado: string) => string;
-  colorEstado: (estado: string) => string;
   relleno: (localizacion: Localizacion) => ReactNode;
   datosDe: (localizacion: Localizacion) => DatosColumna;
   onCambiar: (ids: string[]) => void;
@@ -85,7 +85,6 @@ export default function ComparadorCaraACara({
   puedeGestionar,
   ocultarInterno,
   etiquetaEstado,
-  colorEstado,
   relleno,
   datosDe,
   onCambiar,
@@ -101,8 +100,8 @@ export default function ComparadorCaraACara({
 
   const si = (valor: boolean) => (valor ? t("Sí") : t("No"));
   const nada = <span className="font-normal text-[#6B6962]">—</span>;
-  const semaforo = (opcion: { corta: string; tono: keyof typeof clasesTonoSemaforo } | undefined) =>
-    opcion ? <span className={`rounded-sm px-2 py-0.5 text-[11px] font-semibold ${clasesTonoSemaforo[opcion.tono]}`}>{t(opcion.corta)}</span> : nada;
+  const semaforo = (opcion: { corta: string; tono: TonoSemaforo } | undefined) =>
+    opcion ? <span className="etiqueta" data-tono={TONO_SEMAFORO[opcion.tono]}>{t(opcion.corta)}</span> : nada;
   const fila = (id: string, etiqueta: string, celda: (l: Localizacion, i: number) => ReactNode, puntos?: (l: Localizacion, i: number) => number | null, mejor?: "max" | "min"): Fila => ({
     id,
     etiqueta,
@@ -178,7 +177,7 @@ export default function ComparadorCaraACara({
       titulo: "Estado",
       oculto: ocultarInterno,
       filas: [
-        fila("produccion", "Estado de producción", (l) => <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${colorEstado(l.estado)}`}>{etiquetaEstado(l.estado)}</span>),
+        fila("produccion", "Estado de producción", (l) => <span className="etiqueta" data-tono={tonoEstadoLocalizacion(l.estado)}>{etiquetaEstado(l.estado)}</span>),
         fila("permiso", "Estado del permiso", (l) => {
           const g = gestion[l.id];
           const tipo = PERMISO_TIPOS.find(([id]) => id === g?.permisoTipo)?.[1];
@@ -195,9 +194,8 @@ export default function ComparadorCaraACara({
           const alerta = evaluarTramite(mostrado);
           const denegado = leerTramite(mostrado).estado === "denegado";
           if (alerta.nivel === "sin_datos") return nada;
-          const tono = alerta.nivel === "vencido" ? "bg-[#FBEDEA] text-[#9A3B2C]" : alerta.nivel === "ok" ? "bg-[#E1F0E5] text-[#2C6B44]" : "bg-[#FBF3E6] text-[#7A4E14]";
           return (
-            <span className={`rounded-sm px-2 py-0.5 text-[11px] font-semibold ${tono}`} data-comparador-tramite={alerta.nivel}>
+            <span className="etiqueta" data-comparador-tramite={alerta.nivel} data-tono={denegado ? "problema" : TONO_NIVEL_TRAMITE[alerta.nivel]}>
               {t(denegado ? "Permiso denegado" : alerta.nivel === "ok" ? "Permiso concedido" : alerta.nivel === "vencido" ? "Fuera de plazo" : alerta.nivel === "urgente" ? "Urgente" : "Pendiente")}
             </span>
           );
@@ -256,7 +254,7 @@ export default function ComparadorCaraACara({
         fila("epoca", "Ambientación de época", (l) => semaforo(OPCIONES_EPOCA.find((o) => o.id === gestion[l.id]?.epoca))),
         fila("verificacion", "Verificación", (l) => {
           const nivel = NIVELES_VERIFICACION.find((n) => n.id === nivelVerificacion(gestion[l.id]?.verificacion)) ?? NIVELES_VERIFICACION[0];
-          return t(nivel.corta);
+          return enLetraNormal(t(nivel.corta));
         }),
       ],
     },
@@ -411,7 +409,7 @@ export default function ComparadorCaraACara({
                 const zbedep = diagnosticoEntorno(l, gestion[l.id]?.parquePatrimonio).zbedep;
                 return zbedep ? (
                   <p className="mt-1.5">
-                    <span className="inline-block rounded-full border border-[#EBC2B9] bg-[#FBEDEA] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.06em] text-[#9A3B2C]" data-comparador-zbedep="">
+                    <span className="etiqueta" data-comparador-zbedep="" data-tono="aviso">
                       ZBEDEP {zbedep}
                     </span>
                   </p>

@@ -12,6 +12,7 @@ import { localizacionDeConsulta } from "@/lib/privacidad";
 import { esDelEspacio, filtroLocalizaciones, filtroProyectos, puedeLeerProyecto } from "@/lib/espacio";
 import { ambitoDeSesionServidor } from "@/lib/espacio-servidor";
 import { puedeGestionarLocalizaciones } from "@/lib/roles";
+import EsqueletoCarga from "./components/EsqueletoCarga";
 import ExploradorLocalizaciones from "./components/ExploradorLocalizaciones";
 import PresentacionCliente from "./components/PresentacionCliente";
 
@@ -23,12 +24,28 @@ export const metadata = {
 type Parametros = Promise<{ [clave: string]: string | string[] | undefined }>;
 
 export default function Home({ searchParams }: { searchParams: Parametros }) {
+  // La envoltura estática no sabe aún qué se pide: un fondo liso hasta que llegan los parámetros (un instante).
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-[#f2f3ef]" />}>
+      <EsperaSegunVista searchParams={searchParams} />
+    </Suspense>
+  );
+}
+
+/** Mientras carga, la app interna enseña su silueta; el enlace de cliente conserva su aviso de siempre. */
+async function EsperaSegunVista({ searchParams }: { searchParams: Parametros }) {
+  const parametros = await searchParams;
+  const cliente = [parametros.vista].flat().includes("cliente");
   return (
     <Suspense
       fallback={
-        <div className="grid min-h-screen place-items-center bg-[#f2f3ef] text-sm text-[#62685f]">
-          Cargando localizaciones...
-        </div>
+        cliente ? (
+          <div className="grid min-h-screen place-items-center bg-[#f2f3ef] text-sm text-[#62685f]">
+            Cargando localizaciones...
+          </div>
+        ) : (
+          <EsqueletoCarga />
+        )
       }
     >
       <CatalogoLocalizaciones searchParams={searchParams} />

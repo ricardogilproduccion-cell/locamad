@@ -65,6 +65,8 @@ import { MAX_COMPARADAS } from "@/lib/comparador";
 import { CargandoModal, CargandoVista, falloCarga, usePrecarga } from "./diferido";
 import FechaPrevistaRodaje from "./FechaPrevistaRodaje";
 import { InsigniaTramite } from "./InsigniaTramite";
+import MenuAcciones from "./MenuAcciones";
+import { TONO_PLAZO, TONO_SEMAFORO, enLetraNormal, tieneCifras, tonoEstadoLocalizacion, tonoEstadoProyecto } from "./tonos";
 import { useSupabaseSync, type RegistroSync } from "./useSupabaseSync";
 import DialogoCierreSesion from "./DialogoCierreSesion";
 import {
@@ -97,7 +99,7 @@ import SetPlotter, { SetPlotterImpresion } from "./SetPlotter";
 import dynamic from "next/dynamic";
 import VentanaMeteo from "./VentanaMeteo";
 import type { DatosPanel } from "@/lib/panel-ejecutivo";
-import { CLASE_ESTADO_PLAZO, DIAS_PLAZO, ETIQUETA_ESTADO_PLAZO, detectarCondiciones, fechaMadridIso, motivoPlazo } from "@/lib/plazos-tramitacion";
+import { DIAS_PLAZO, ETIQUETA_ESTADO_PLAZO, detectarCondiciones, fechaMadridIso, motivoPlazo } from "@/lib/plazos-tramitacion";
 import { calcularFila, resumenCompromiso, type EntradaPresupuesto } from "@/lib/presupuesto-proyecto";
 import HistorialFicha from "./HistorialFicha";
 import { desgloseCoste, importe, leerCostes } from "@/lib/costes-localizacion";
@@ -552,22 +554,6 @@ const fusionarPorId = <T extends { id: string }>(actuales: T[], nuevos: T[]) => 
 
 const estadosEditables = ["PROPUESTA", "APROBADA", "PENDIENTE", "CONTRATADA", "DESCARTADA"] as const;
 
-function colorEstadoLocalizacion(estado: string) {
-  switch (estado) {
-    case "APROBADA":
-    case "CONTRATADA":
-      return "bg-[#e1f0e5] text-[#2c6b44]";
-    case "PROPUESTA":
-      return "bg-[#fbf0d2] text-[#8a6410]";
-    case "PENDIENTE":
-      return "bg-[#e0ecf8] text-[#1f5c93]";
-    case "DESCARTADA":
-      return "bg-[#f1e3e0] text-[#9a4338]";
-    default:
-      return "bg-[#f0f2ed] text-[#5d675b]";
-  }
-}
-
 const aparcamientoLabel: Record<string, string> = {
   LIBRE: "Libre",
   SER_AZUL: "SER azul",
@@ -603,27 +589,6 @@ const claseEstadoGeneral = (estado?: string | null) =>
     POSTPRODUCCION: "bg-[#EEF3F6] text-[#2F5872]",
     CERRADO: "bg-[#F0EEE9] text-[#6B6962]",
   })[estado ?? ""] ?? "bg-[#F0EEE9] text-[#6B6962]";
-
-function colorEstadoProyecto(estado: string) {
-  switch (estado) {
-    case "EN_VALORACION":
-    case "SCOUTING":
-    case "PRESELECCIONADA":
-      return "bg-[#e6edf7] text-[#3d5d84]";
-    case "PROPUESTA":
-      return "bg-[#f4f0dc] text-[#806b2f]";
-    case "PERMISO_SOLICITADO":
-    case "TRAMITANDO_PERMISO":
-      return "bg-[#f9e9df] text-[#a24e32]";
-    case "APROBADA":
-    case "CONFIRMADA":
-      return "bg-[#e5f0e7] text-[#38684a]";
-    case "DESCARTADA":
-      return "bg-[#ececea] text-[#666a64]";
-    default:
-      return "bg-[#f0f2ed] text-[#5d675b]";
-  }
-}
 
 function normalizar(texto: string) {
   return texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("es");
@@ -3755,9 +3720,7 @@ function ExploradorInterno({
               aria-expanded={radarAbierto}
               aria-haspopup="dialog"
               aria-label={t("A caza de luz")}
-              className={`grid size-10 place-items-center rounded-md border bg-white text-[#14362B] transition-colors duration-200 hover:bg-[#F1F0EC] ${
-                radarAbierto ? "border-[#14362B]" : "border-[#D6D3D1]/70"
-              }`}
+              className="boton boton-secundario boton-icono"
               onClick={() => setRadarAbierto((abierto) => !abierto)}
               title={t("A caza de luz")}
               type="button"
@@ -3798,9 +3761,7 @@ function ExploradorInterno({
                 aria-expanded={gestionProyectos}
                 aria-haspopup="dialog"
                 aria-label={t("Cambiar de proyecto")}
-                className={`flex h-10 w-full min-w-0 max-w-[130px] items-center gap-2 rounded-md border bg-white px-2.5 lg:max-w-[175px] 2xl:max-w-[220px] text-left transition-colors duration-200 hover:bg-[#F1F0EC] ${
-                  proyectoCabecera ? "border-[#14362B]" : "border-[#D6D3D1]/70"
-                }`}
+                className={`boton boton-secundario w-full min-w-0 max-w-[130px] justify-start gap-2 px-2.5 text-left lg:max-w-[175px] 2xl:max-w-[220px] ${proyectoCabecera ? "border-[var(--ui-borde-fuerte)]" : ""}`}
                 onClick={() => setGestionProyectos(true)}
                 title={t("Cambiar de proyecto")}
                 type="button"
@@ -3812,7 +3773,7 @@ function ExploradorInterno({
                     {t(estadoGeneralProyectoLabel[proyectoCabecera.estado ?? ""] ?? "En Scouting")}
                   </span>
                 )}
-                <span className="shrink-0 font-mono text-[10px] text-stone-500" title={t("Localizaciones")}>{totalCabecera}</span>
+                <span className="cifra shrink-0 text-[11px] text-stone-500" title={t("Localizaciones")}>{totalCabecera}</span>
                 <ChevronDown className="shrink-0 text-stone-500" size={12} />
               </button>
               {gestionProyectos && (
@@ -3858,7 +3819,7 @@ function ExploradorInterno({
           {puedeGestionar && !vistaCliente && proyectoActivoId !== "todos" && (
             <button
               aria-label={t("Copiar enlace cliente")}
-              className="hidden h-10 min-w-10 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-[#D6D3D1]/70 bg-white px-2.5 text-xs font-semibold text-[#14362B] transition-colors hover:bg-[#F4F1EA] lg:flex"
+              className="boton boton-secundario hidden px-2.5 lg:inline-flex min-[1700px]:px-4"
               onClick={() => void copiarEnlaceCliente()}
               title={t("Copiar enlace cliente")}
               type="button"
@@ -3869,7 +3830,7 @@ function ExploradorInterno({
           {puedeGestionar && !vistaCliente && proyectoActivoId !== "todos" && (
             <button
               aria-label={t("Invitar equipo al proyecto")}
-              className="hidden size-10 shrink-0 place-items-center rounded-md border border-[#D6D3D1]/70 bg-white text-[#14362B] transition-colors hover:bg-[#F4F1EA] sm:grid"
+              className="boton boton-secundario boton-icono hidden sm:inline-flex"
               onClick={() => setInvitacionAbierta({ id: proyectoActivoId, vista: "gestion" })}
               title={t("Invitar equipo al proyecto")}
               type="button"
@@ -3885,7 +3846,7 @@ function ExploradorInterno({
             <button
               aria-label={t("Nueva localización")}
               title={t("Nueva localización")}
-              className="hidden h-10 items-center gap-1.5 whitespace-nowrap rounded-md bg-[#14362B] px-3 xl:px-4 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-[#0E271F] sm:flex"
+              className="boton boton-principal hidden px-3 sm:inline-flex xl:px-4"
               onClick={() => setModalNuevaLocalizacion(true)}
               type="button"
             >
@@ -3897,7 +3858,7 @@ function ExploradorInterno({
               aria-expanded={menuBackup}
               aria-haspopup="menu"
               aria-label={t("Herramientas")}
-              className="flex h-10 items-center gap-1 whitespace-nowrap rounded-md border border-[#D6D3D1]/70 bg-white px-2 text-xs font-semibold text-[#2B2F2A] transition-colors hover:bg-[#F4F1EA] sm:gap-1.5 sm:px-3"
+              className="boton boton-secundario gap-1 px-2.5 sm:gap-1.5 sm:px-3.5"
               onClick={() => setMenuBackup((abierto) => !abierto)}
               type="button"
             >
@@ -4289,7 +4250,7 @@ function ExploradorInterno({
           <button
             aria-label={oscuro ? t("Activar modo claro") : t("Activar modo nocturno")}
             aria-pressed={oscuro}
-            className="hidden h-10 min-w-10 shrink-0 items-center justify-center gap-2 rounded-full sm:flex border border-[#D6D3D1]/70 bg-white px-2.5 text-[#14362B] transition-all duration-200 hover:bg-[#F4F1EA]"
+            className="boton boton-secundario hidden gap-2 px-2.5 sm:inline-flex min-[1700px]:px-3.5"
             onClick={() => fijarOscuro(!oscuro)}
             title={oscuro ? t("Activar modo claro") : t("Activar modo nocturno")}
             type="button"
@@ -4322,7 +4283,7 @@ function ExploradorInterno({
           {usuario ? (
             <button
               aria-label={t("Cerrar sesión")}
-              className="grid size-10 place-items-center rounded-md border border-[#D6D3D1]/70 text-[#5E5C55] transition-colors hover:bg-[#F4F1EA]"
+              className="boton boton-secundario boton-icono"
               onClick={pedirCierre}
               title={t("Cerrar sesión")}
               type="button"
@@ -4330,7 +4291,7 @@ function ExploradorInterno({
               <LogOut size={15} />
             </button>
           ) : (
-            <Link aria-label={t("Iniciar sesión")} className="flex h-10 items-center rounded-md border border-[#D6D3D1]/70 px-2.5 text-xs font-medium text-[#5E5C55] hover:bg-[#F4F1EA] sm:px-3" href="/login">
+            <Link aria-label={t("Iniciar sesión")} className="boton boton-secundario px-2.5 sm:px-3.5" href="/login">
               <LogIn aria-hidden="true" className="sm:hidden" size={15} />
               <span className="hidden sm:inline">{t("Iniciar sesión")}</span>
             </Link>
@@ -4363,11 +4324,11 @@ function ExploradorInterno({
           className={`barra-seleccion fixed bottom-[calc(5rem+env(safe-area-inset-bottom,0px))] left-1/2 z-[950] flex max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-1.5 overflow-x-auto rounded-full border border-[#D6D3D1]/70 bg-white/95 p-1.5 shadow-xl backdrop-blur-sm md:bottom-[4.75rem] print:hidden ${vista === "dividida" ? "md:left-[22.5vw] md:max-w-[calc(45vw-1.5rem)]" : "md:left-1/2"}`}
           role="toolbar"
         >
-          <span className="hidden shrink-0 pl-3 pr-1 text-[10px] font-bold uppercase tracking-[0.14em] text-[#7D5A30] sm:inline">
-            {localizacionesSeleccionadas.length} {localizacionesSeleccionadas.length === 1 ? t("marcada") : t("marcadas")}
+          <span className="hidden shrink-0 pl-3 pr-1 text-[12px] font-semibold text-[#7D5A30] sm:inline">
+            <span className="cifra">{localizacionesSeleccionadas.length}</span> {localizacionesSeleccionadas.length === 1 ? t("marcada") : t("marcadas")}
           </span>
           <button
-            className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#14362B] px-3.5 text-xs font-semibold text-white transition-colors hover:bg-[#0E271F]"
+            className="boton boton-secundario"
             onClick={() => abrirDossierDe(localizacionesSeleccionadas)}
             title={t("Vista previa del dossier de scouting")}
             type="button"
@@ -4377,7 +4338,7 @@ function ExploradorInterno({
           </button>
           {localizacionesSeleccionadas.length >= 2 && localizacionesSeleccionadas.length <= 3 && (
             <button
-              className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#14362B]/25 bg-white px-3.5 text-xs font-semibold text-[#14362B] transition-colors hover:bg-[#F1F4F1]"
+              className="boton boton-secundario"
               onClick={abrirComparador}
               type="button"
             >
@@ -4386,7 +4347,7 @@ function ExploradorInterno({
           )}
           {localizacionesSeleccionadas.length >= 2 && !ocultarInterno && (
             <button
-              className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#14362B]/25 bg-white px-3.5 text-xs font-semibold text-[#14362B] transition-colors hover:bg-[#F1F4F1]"
+              className="boton boton-secundario"
               onClick={() => setModalRuta(true)}
               type="button"
             >
@@ -4395,7 +4356,7 @@ function ExploradorInterno({
           )}
           {puedeEnviarAJornada && (
             <button
-              className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#14362B]/25 bg-white px-3.5 text-xs font-semibold text-[#14362B] transition-colors hover:bg-[#F1F4F1]"
+              className="boton boton-secundario"
               onClick={() => abrirEnvioJornada(localizacionesSeleccionadas)}
               type="button"
             >
@@ -4450,7 +4411,7 @@ function ExploradorInterno({
               <div className="min-w-0">
                 <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                   <h1 className="font-serif text-[1.6rem] font-normal leading-none tracking-tight text-[#14362B] sm:text-[1.9rem]">{t("Localizaciones")}</h1>
-                  <span className="font-mono text-xs text-[#6B6962]">
+                  <span className="cifra text-xs text-[#6B6962]">
                     {ambitoBusqueda === "internet"
                       ? String(resultadosInternet.length).padStart(2, "0")
                       : String(filtradas.length).padStart(2, "0")}
@@ -4482,29 +4443,29 @@ function ExploradorInterno({
                 </div>
                 <p
                   aria-label={t("Métricas del catálogo")}
-                  className="mt-2 flex flex-wrap items-center gap-x-2 font-mono text-[10px] uppercase tracking-[0.12em] text-[#6B6962]"
+                  className="mt-2 flex flex-wrap items-center gap-x-2 text-[12px] text-[#6B6962]"
                 >
                   <span>
-                    <b className="text-[#14362B]">{localizacionesCatalogo.length}</b> {t("en catálogo")}
+                    <b className="cifra font-semibold text-[#14362B]">{localizacionesCatalogo.length}</b> {t("en catálogo")}
                   </span>
                   <span aria-hidden="true">·</span>
                   <span>
-                    <b className="text-[#7D5A30]">{enCentro}</b> {t("ZBEDEP Centro")}
+                    <b className="cifra font-semibold text-[#7D5A30]">{enCentro}</b> {t("ZBEDEP Centro")}
                   </span>
                   <span aria-hidden="true">·</span>
                   <span>
-                    <b className="text-[#14362B]">{conBase}</b> {t("base de prod.")}
+                    <b className="cifra font-semibold text-[#14362B]">{conBase}</b> {t("base de prod.")}
                   </span>
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-2">
               {puedeGestionar && (
                 <button
-                  className="hidden h-8 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#14362B]/25 bg-white px-3.5 text-[11px] font-semibold text-[#14362B] transition-colors hover:bg-[#F4F1EA] md:flex"
+                  className="boton boton-secundario hidden md:inline-flex"
                   onClick={() => setCapturaRapida(true)}
                   type="button"
                 >
-                  <Camera aria-hidden="true" size={13} /> {t("Captura rápida")}
+                  <Camera aria-hidden="true" size={15} /> {t("Captura rápida")}
                 </button>
               )}
               {(() => {
@@ -4513,12 +4474,12 @@ function ExploradorInterno({
                 const soloMarcadas = propias.length > 0;
                 return (
                   <button
-                    className="flex h-8 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#14362B] px-3.5 text-[11px] font-semibold text-white shadow-sm transition-colors hover:bg-[#0E271F] disabled:opacity-50"
+                    className="boton boton-secundario"
                     disabled={!soloMarcadas && filtradas.length === 0}
                     onClick={() => (soloMarcadas ? abrirDossierDe(propias) : abrirDossier())}
                     type="button"
                   >
-                    <Printer aria-hidden="true" size={13} />
+                    <Printer aria-hidden="true" size={15} />
                     {soloMarcadas
                       ? `${t("Dossier PDF")} · ${propias.length} ${t(vista === "comparador" ? "comparadas" : "marcadas")}`
                       : `${t("Exportar Dossier PDF")} (${filtradas.length})`}
@@ -4936,7 +4897,7 @@ function ExploradorInterno({
                     ))}
                   </div>
                 )}
-                <span aria-live="polite" className={`meta-tecnica h-8 shrink-0 items-center gap-1.5 text-[10px] font-medium tracking-[0.08em] text-[#6B6962] ${buscando ? `flex ${filtradas.length === 0 ? "max-md:hidden" : ""}` : "hidden xl:flex"}`}>
+                <span aria-live="polite" className={`h-8 shrink-0 items-center gap-1.5 text-[12px] font-medium text-[#6B6962] ${buscando ? `flex ${filtradas.length === 0 ? "max-md:hidden" : ""}` : "hidden xl:flex"}`}>
                   {buscando && <LoaderCircle className="animate-spin text-[#14362B]" size={12} />}
                   <span className={buscando ? "hidden sm:inline" : ""}>
                     {ambitoBusqueda === "todo"
@@ -5033,7 +4994,6 @@ function ExploradorInterno({
               <ComparadorCaraACara
                 ajustes={ajustesMesa}
                 candidatas={filtradas}
-                colorEstado={colorEstadoLocalizacion}
                 columnas={columnasComparador}
                 datosDe={datosComparador}
                 etiquetaEstado={(estado) => t(estadoLabel[estado] ?? estado)}
@@ -5449,7 +5409,8 @@ function ExploradorInterno({
                                 aria-expanded={menuEstadoId === localizacion.id}
                                 aria-haspopup="menu"
                                 aria-label={`Cambiar estado de ${localizacion.nombre}`}
-                                className={`pildora-estado flex h-7 items-center gap-1 rounded-[2px] px-2.5 font-mono text-[10px] font-medium uppercase tracking-wider [@media(pointer:coarse)]:h-10 ${colorEstadoLocalizacion(estadoActual(localizacion))}`}
+                                className="pildora-estado etiqueta"
+                                data-tono={tonoEstadoLocalizacion(estadoActual(localizacion))}
                                 onClick={(event) => {
                                   event.stopPropagation();
                                   setMenuEstadoId((abierto) => (abierto === localizacion.id ? null : localizacion.id));
@@ -5457,18 +5418,18 @@ function ExploradorInterno({
                                 type="button"
                               >
                                 {t(estadoLabel[estadoActual(localizacion)] ?? estadoActual(localizacion))}
-                                <ChevronDown size={11} />
+                                <ChevronDown aria-hidden="true" size={12} />
                               </button>
                             ) : (
-                              <span className={`pildora-estado flex h-7 items-center rounded-[2px] px-2.5 font-mono text-[10px] font-medium uppercase tracking-wider ${colorEstadoLocalizacion(estadoActual(localizacion))}`}>
+                              <span className="pildora-estado etiqueta" data-tono={tonoEstadoLocalizacion(estadoActual(localizacion))}>
                                 {t(estadoLabel[estadoActual(localizacion)] ?? estadoActual(localizacion))}
                               </span>
                             )}
                             {menuEstadoId === localizacion.id && (
-                              <span className="absolute right-0 top-full z-20 mt-1.5 flex w-36 flex-col overflow-hidden rounded-lg border border-[#D6D3D1]/70 bg-white py-1 shadow-xl" role="menu">
+                              <span className="absolute right-0 top-full z-20 mt-1.5 flex w-44 flex-col overflow-hidden rounded-lg border border-[#D6D3D1]/70 bg-white p-1 shadow-xl" role="menu">
                                 {estadosEditables.map((opcion) => (
                                   <button
-                                    className="flex items-center gap-2 px-3 py-1.5 text-left text-[11px] font-semibold text-[#2B2F2A] hover:bg-[#F4F1EA]"
+                                    className="flex min-h-9 items-center gap-2 rounded-md px-2 text-left hover:bg-[#F4F1EA]"
                                     key={opcion}
                                     onClick={(event) => {
                                       event.stopPropagation();
@@ -5477,9 +5438,8 @@ function ExploradorInterno({
                                     role="menuitem"
                                     type="button"
                                   >
-                                    <span className={`size-2 rounded-full ${colorEstadoLocalizacion(opcion)}`} />
-                                    {t(estadoLabel[opcion])}
-                                    {estadoActual(localizacion) === opcion && <Check className="ml-auto text-[#14362B]" size={12} />}
+                                    <span className="etiqueta" data-tono={tonoEstadoLocalizacion(opcion)}>{t(estadoLabel[opcion])}</span>
+                                    {estadoActual(localizacion) === opcion && <Check aria-hidden="true" className="ml-auto text-[#14362B]" size={14} />}
                                   </button>
                                 ))}
                               </span>
@@ -5494,17 +5454,17 @@ function ExploradorInterno({
 
                         {/* Ficha editorial compacta */}
                         <div className="flex flex-1 flex-col pt-4">
-                          <p className="meta-tecnica flex items-center justify-between gap-3 font-mono text-[10px] tracking-[0.14em] text-stone-600">
+                          <p className="tarjeta-meta">
                             <span className="truncate" title={localizacion.direccion || t("Dirección pendiente")}>
                               {[localizacion.distritoBarrio || localizacion.municipio, localizacion.tipoEspacio].filter(Boolean).join(" · ")}
                             </span>
-                            <span className="shrink-0 font-semibold text-stone-700">{formatearContador(index + 1, filtradas.length)}</span>
+                            <span className="cifra shrink-0 font-semibold text-stone-700">{formatearContador(index + 1, filtradas.length)}</span>
                           </p>
                           <h3 className="mt-1.5 line-clamp-2 font-serif text-[1.65rem] font-normal leading-[1.1] tracking-tight text-[#111111] transition-colors duration-300 group-hover:text-[#14362B]">
                             {localizacion.nombre}
                           </h3>
                           {localizacion.estilo && <p className="mt-1 line-clamp-1 font-serif text-sm italic text-stone-600">{localizacion.estilo}</p>}
-                          {/* Franja técnica: metadatos en monoespaciado (luz, kW, gálibo, coordenadas) */}
+                          {/* Franja técnica: rótulo en letra normal; el valor en cifras solo si es un número (kW, gálibo, coordenadas) */}
                           {(() => {
                             const datos = [
                               localizacion.orientacionLuz ? { rotulo: t("Luz"), valor: localizacion.orientacionLuz } : null,
@@ -5517,14 +5477,14 @@ function ExploradorInterno({
                                 {datos.map((dato) => (
                                   <div key={dato.rotulo}>
                                     <dt>{dato.rotulo}</dt>
-                                    <dd>{dato.valor}</dd>
+                                    <dd className={tieneCifras(dato.valor) ? "cifra" : undefined}>{dato.valor}</dd>
                                   </div>
                                 ))}
                               </dl>
                             ) : null;
                           })()}
                           {estaSinUbicar(gestionLocal[localizacion.id]) && (
-                            <p className="mt-2 font-mono text-[10px] uppercase tracking-wider text-[#8a5a1a]">{t(ETIQUETA_SIN_UBICAR)}</p>
+                            <p className="mt-2 text-[12px] font-medium text-[#8a5a1a]">{t(ETIQUETA_SIN_UBICAR)}</p>
                           )}
 
                           {/* Insignias de lectura rápida, siempre en el mismo orden: zona, base, permiso, trámite, plazo, jornada */}
@@ -5536,8 +5496,8 @@ function ExploradorInterno({
                               if (plazo.limite && (plazo.estado === "enPlazo" || plazo.estado === "urgente" || plazo.estado === "fuera")) {
                                 const limite = new Intl.DateTimeFormat(locale, { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${plazo.limite}T12:00:00Z`));
                                 plazoInsignia = (
-                                  <span className={`insignia-plazo ${CLASE_ESTADO_PLAZO[plazo.estado]}`} title={t("Fecha límite de presentación en el Ayuntamiento")}>
-                                    <CalendarClock aria-hidden="true" size={10} /> {t(ETIQUETA_ESTADO_PLAZO[plazo.estado])} · {limite}
+                                  <span className="insignia-plazo etiqueta" data-tono={TONO_PLAZO[plazo.estado]} title={t("Fecha límite de presentación en el Ayuntamiento")}>
+                                    <CalendarClock aria-hidden="true" size={12} /> {t(ETIQUETA_ESTADO_PLAZO[plazo.estado])} · <span className="cifra">{limite}</span>
                                   </span>
                                 );
                               }
@@ -5552,19 +5512,19 @@ function ExploradorInterno({
                               (!ocultarInterno && (permisoEstadoValido(g?.permisoEstado) || evaluarTramite(g?.tramite).requiereAtencion || !!g?.clienteFeedback?.length));
                             return hayInsignias ? (
                               <div aria-label={t("Etiquetas técnicas")} className="tarjeta-insignias mt-2.5">
-                                {localizacion.esZbedepCentro && <span className="insignia-tec" data-tono="zona">ZBEDEP</span>}
-                                {localizacion.esZbe && <span className="insignia-tec" data-tono="aviso">ZBE</span>}
-                                {localizacion.espacioBaseProd && <span className="insignia-tec" data-tono="base">{t("Base prod.")}</span>}
+                                {localizacion.esZbedepCentro && <span className="insignia-tec etiqueta" data-tono="zona">ZBEDEP</span>}
+                                {localizacion.esZbe && <span className="insignia-tec etiqueta" data-tono="aviso">ZBE</span>}
+                                {localizacion.espacioBaseProd && <span className="insignia-tec etiqueta" data-tono="base">{t("Base prod.")}</span>}
                                 {!ocultarInterno && permisoEstadoValido(g?.permisoEstado) && <InsigniaPermiso compacta estado={g?.permisoEstado} />}
                                 {!ocultarInterno && <InsigniaTramite compacta permisoEstado={g?.permisoEstado} tramite={g?.tramite} />}
                                 {!ocultarInterno && <InsigniaValoracion compacta valoraciones={g?.clienteFeedback} />}
                                 {plazoInsignia}
                                 {mostrarAsignacion && asignacionActiva && (
-                                  <span className={`insignia-plazo ${colorEstadoProyecto(asignacionActiva.estadoScouting)}`}>{etiquetaAsignacion}</span>
+                                  <span className="insignia-plazo etiqueta" data-tono={tonoEstadoProyecto(asignacionActiva.estadoScouting)}>{etiquetaAsignacion}</span>
                                 )}
                                 {jornadas.map((jornada) => (
-                                  <span className="insignia-tec" data-tono="jornada" key={jornada.id} title={t("Está en la hoja de jornada")}>
-                                    <CalendarClock aria-hidden="true" size={10} /> {jornada.fecha.split("-").reverse().join("/")}
+                                  <span className="insignia-tec etiqueta" data-tono="jornada" key={jornada.id} title={t("Está en la hoja de jornada")}>
+                                    <CalendarClock aria-hidden="true" size={12} /> <span className="cifra">{jornada.fecha.split("-").reverse().join("/")}</span>
                                     {jornada.titulo ? ` · ${jornada.titulo}` : ""}
                                   </span>
                                 ))}
@@ -5579,8 +5539,8 @@ function ExploradorInterno({
                             return (
                               <p aria-label={t("Verificación por departamentos")} className="tarjeta-verificacion mt-2.5">
                                 <span className="tarjeta-verificacion-nivel" data-nivel={verificacion.id} title={t(verificacion.etiqueta)}>
-                                  <IconoVerificacion aria-hidden="true" size={12} />
-                                  {t(verificacion.corta)}
+                                  <IconoVerificacion aria-hidden="true" size={13} />
+                                  {enLetraNormal(t(verificacion.corta))}
                                 </span>
                                 {departamentos.length > 0 && <span className="tarjeta-verificacion-deptos">{departamentos.map((departamento) => t(departamento)).join(" · ")}</span>}
                               </p>
@@ -5597,36 +5557,36 @@ function ExploradorInterno({
                           {/* Pie: accesos a cartografía y ficha */}
                           <div className="mt-auto flex items-center gap-1 pt-4">
                             <EnlacesMapa
-                              claseCatastro="grid size-8 place-items-center rounded-full text-stone-500 transition-colors hover:bg-black/5 hover:text-[#111111]"
-                              claseEnlace="grid size-8 place-items-center rounded-full text-stone-500 transition-colors hover:bg-black/5 hover:text-[#111111]"
+                              claseCatastro="boton boton-discreto boton-icono"
+                              claseEnlace="boton boton-discreto boton-icono"
                               compacto
                               lugar={localizacion}
                               onCatastro={() => setNotificacion("Coordenadas copiadas: pégalas en el buscador del visor del Catastro.")}
                             />
-                            {puedeGestionar && (
-                              <button
-                                aria-label={`${t("Eliminar localización")}: ${localizacion.nombre}`}
-                                className="ml-1 flex h-8 items-center gap-1 rounded-full px-2 text-[11px] font-semibold text-[#A33C32] transition-colors hover:bg-[#FBEDEA]"
-                                onClick={(event) => {
-                                  event.stopPropagation();
-                                  setLocalizacionPorEliminar(localizacion.id);
-                                }}
-                                title={t("Eliminar localización")}
-                                type="button"
-                              >
-                                <Trash2 aria-hidden="true" size={14} /> <span className="hidden sm:inline">{t("Eliminar")}</span>
-                              </button>
-                            )}
                             <button
-                              className="ml-auto flex h-8 items-center gap-1 font-serif text-sm italic text-[#111111] underline decoration-stone-300 underline-offset-4 transition-colors hover:decoration-[#111111]"
+                              className="boton boton-secundario ml-auto"
                               onClick={(event) => {
                                 event.stopPropagation();
                                 seleccionarLocalizacion(localizacion.id);
                               }}
                               type="button"
                             >
-                              {t("Ver ficha")} <ArrowUpRight size={14} />
+                              {t("Ver ficha")} <ArrowUpRight aria-hidden="true" size={15} />
                             </button>
+                            {puedeGestionar && (
+                              <MenuAcciones
+                                etiqueta={`${t("Más acciones")}: ${localizacion.nombre}`}
+                                opciones={[
+                                  {
+                                    id: "eliminar",
+                                    etiqueta: t("Eliminar localización"),
+                                    icono: <Trash2 aria-hidden="true" size={15} />,
+                                    peligro: true,
+                                    alElegir: () => setLocalizacionPorEliminar(localizacion.id),
+                                  },
+                                ]}
+                              />
+                            )}
                           </div>
                         </div>
                       </article>
@@ -5789,24 +5749,13 @@ function ExploradorInterno({
             {/* Página de monografía: número de archivo, título grande y panorámica */}
             <div className="shrink-0 bg-white px-5 pb-6 pt-3 sm:px-9 sm:pt-6 print:bg-white">
               <div className="flex items-start justify-between gap-3">
-                <p className="meta-tecnica text-[10px] tracking-[0.16em] text-stone-600">
-                  <span className="font-semibold text-[#111111]">{t("Archivo")} {formatearContador(Math.max(0, filtradas.findIndex((item) => item.id === localizacionActiva.id)) + 1, filtradas.length)}</span> · {localizacionActiva.municipio || "Madrid"} · {localizacionActiva.tipoEspacio}
+                <p className="pt-2.5 text-[12.5px] text-stone-600">
+                  <span className="font-semibold text-[#111111]">{t("Archivo")} <span className="cifra">{formatearContador(Math.max(0, filtradas.findIndex((item) => item.id === localizacionActiva.id)) + 1, filtradas.length)}</span></span> · {localizacionActiva.municipio || "Madrid"} · {localizacionActiva.tipoEspacio}
                 </p>
-                <div className="locamad-no-print flex shrink-0 items-center gap-1">
-                  {puedeGestionar && (
-                    <button
-                      aria-label={t("Eliminar localización")}
-                      className="grid size-9 place-items-center rounded-full text-[#A33C32] transition-colors hover:bg-[#FBEDEA]"
-                      onClick={() => setLocalizacionPorEliminar(localizacionActiva.id)}
-                      title={t("Eliminar localización")}
-                      type="button"
-                    >
-                      <Trash2 size={16} />
-                    </button>
-                  )}
+                <div className="locamad-no-print flex shrink-0 items-center gap-0.5">
                   <button
                     aria-label={t("Disparar foto con cámara")}
-                    className="grid size-9 place-items-center rounded-full text-[#111111] transition-colors hover:bg-black/5"
+                    className="boton boton-discreto boton-icono"
                     onClick={() => camaraInputRef.current?.click()}
                     title={t("Hacer foto en campo")}
                     type="button"
@@ -5815,16 +5764,29 @@ function ExploradorInterno({
                   </button>
                   <button
                     aria-label={t("Imprimir ficha")}
-                    className="hidden size-9 place-items-center rounded-full text-[#111111] transition-colors hover:bg-black/5 sm:grid"
+                    className="boton boton-discreto boton-icono hidden sm:inline-flex"
                     onClick={() => window.print()}
                     title={t("Imprimir ficha")}
                     type="button"
                   >
                     <Printer size={16} />
                   </button>
+                  {puedeGestionar && (
+                    <MenuAcciones
+                      opciones={[
+                        {
+                          id: "eliminar",
+                          etiqueta: t("Eliminar localización"),
+                          icono: <Trash2 aria-hidden="true" size={15} />,
+                          peligro: true,
+                          alElegir: () => setLocalizacionPorEliminar(localizacionActiva.id),
+                        },
+                      ]}
+                    />
+                  )}
                   <button
                     aria-label={t("Cerrar ficha")}
-                    className="grid size-9 place-items-center rounded-full text-[#111111] transition-colors hover:bg-black/5"
+                    className="boton boton-discreto boton-icono"
                     onClick={() => setLocalizacionActivaId(null)}
                     title="Esc"
                     type="button"
@@ -5882,7 +5844,7 @@ function ExploradorInterno({
                     {datos.map((dato) => (
                       <div key={dato.rotulo}>
                         <dt>{dato.rotulo}</dt>
-                        <dd>{dato.valor}</dd>
+                        <dd className={tieneCifras(dato.valor) ? "cifra" : undefined}>{dato.valor}</dd>
                       </div>
                     ))}
                   </dl>
@@ -5897,7 +5859,8 @@ function ExploradorInterno({
                   <label className="relative inline-flex">
                     <select
                       aria-label={t("Estado de la localización")}
-                      className={`h-8 cursor-pointer appearance-none rounded-sm py-0 pl-3 pr-8 text-[11px] font-semibold outline-none transition-colors duration-200 ${colorEstadoLocalizacion(estadoActual(localizacionActiva))}`}
+                      className="etiqueta etiqueta-control cursor-pointer appearance-none"
+                      data-tono={tonoEstadoLocalizacion(estadoActual(localizacionActiva))}
                       onChange={(event) => void cambiarEstado(localizacionActiva, event.target.value)}
                       value={estadoActual(localizacionActiva)}
                     >
@@ -5908,10 +5871,10 @@ function ExploradorInterno({
                         <option key={opcion} value={opcion}>{t(estadoLabel[opcion])}</option>
                       ))}
                     </select>
-                    <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2" size={12} />
+                    <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 opacity-70" size={14} />
                   </label>
                 ) : (
-                  <span className={`flex h-8 items-center rounded-sm px-3 text-[11px] font-semibold ${colorEstadoLocalizacion(estadoActual(localizacionActiva))}`}>
+                  <span className="etiqueta" data-tono={tonoEstadoLocalizacion(estadoActual(localizacionActiva))}>
                     {t(estadoLabel[estadoActual(localizacionActiva)] ?? estadoActual(localizacionActiva))}
                   </span>
                 )}
@@ -5919,10 +5882,10 @@ function ExploradorInterno({
             </div>
 
             {/* Acciones principales */}
-            <div className="locamad-no-print flex shrink-0 flex-wrap gap-1.5 border-b border-[#D6D3D1]/50 bg-white px-5 py-3 sm:px-7">
+            <div className="locamad-no-print flex shrink-0 flex-wrap gap-2 border-b border-[#D6D3D1]/50 bg-white px-5 py-3 sm:px-7">
               {puedeGestionar && (
                 <button
-                  className="flex h-9 shrink-0 items-center gap-1.5 rounded-full bg-[#14362B] px-4 text-xs font-semibold text-white shadow-sm transition-all duration-200 hover:bg-[#0E271F]"
+                  className="boton boton-principal"
                   onClick={() => {
                     setPestanaFormulario("A");
                     setLocalizacionEditando(localizacionActiva);
@@ -5930,12 +5893,12 @@ function ExploradorInterno({
                   title={t("Editar localización")}
                   type="button"
                 >
-                  <Pencil size={13} /> {t("Editar")}
+                  <Pencil size={15} /> {t("Editar")}
                 </button>
               )}
               {puedeGestionar && asistenteIA.config && !vistaCliente && localizacionActiva.fotos.some((foto) => !esPlaceholder(foto)) && (
                 <button
-                  className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#14362B]/20 bg-white px-3.5 text-xs font-semibold text-[#14362B] transition-all duration-200 hover:bg-[#F4F1EA]"
+                  className="boton boton-secundario"
                   onClick={() => {
                     setPestanaFormulario("C");
                     setLocalizacionEditando(localizacionActiva);
@@ -5948,7 +5911,7 @@ function ExploradorInterno({
               )}
               {puedeGestionar && !ocultarInterno && (
                 <button
-                  className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#14362B]/20 bg-white px-3.5 text-xs font-semibold text-[#14362B] transition-all duration-200 hover:bg-[#F4F1EA] disabled:opacity-50"
+                  className="boton boton-secundario"
                   disabled={guardandoFormulario}
                   onClick={() => void duplicarComoSubset(localizacionActiva)}
                   title={t("Crea otra localización en el mismo emplazamiento, con su ubicación y logística base")}
@@ -5959,7 +5922,7 @@ function ExploradorInterno({
               )}
               {puedeEnviarAJornada && (
                 <button
-                  className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#14362B]/20 bg-white px-3.5 text-xs font-semibold text-[#14362B] transition-all duration-200 hover:bg-[#F4F1EA]"
+                  className="boton boton-secundario"
                   onClick={() => abrirEnvioJornada([localizacionActiva.id])}
                   title={t("Añade la localización a una hoja de jornada")}
                   type="button"
@@ -5968,25 +5931,16 @@ function ExploradorInterno({
                 </button>
               )}
               <button
-                className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#14362B]/20 bg-white px-3.5 text-xs font-semibold text-[#14362B] transition-all duration-200 hover:bg-[#F4F1EA]"
+                className="boton boton-secundario"
                 onClick={() => abrirDossierDe([localizacionActiva.id])}
                 title={t("Vista previa del dossier de scouting")}
                 type="button"
               >
                 <Printer size={13} /> {t("Dossier PDF")}
               </button>
-              {puedeGestionar && (
-                <button
-                  className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#A33C32]/30 bg-white px-3.5 text-xs font-semibold text-[#A33C32] transition-all duration-200 hover:bg-[#FBEDEA]"
-                  onClick={() => setLocalizacionPorEliminar(localizacionActiva.id)}
-                  type="button"
-                >
-                  <Trash2 aria-hidden="true" size={13} /> {t("Eliminar localización")}
-                </button>
-              )}
               {!ocultarInterno && (
                 <button
-                  className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#14362B]/20 bg-white px-3.5 text-xs font-semibold text-[#14362B] transition-all duration-200 hover:bg-[#F4F1EA]"
+                  className="boton boton-secundario"
                   onClick={() => {
                     setPestanaFicha({ id: localizacionActiva.id, pestana: "permisos" });
                     window.setTimeout(() => document.getElementById("ficha-bloque-propiedad")?.scrollIntoView({ block: "start" }), 80);
@@ -6003,7 +5957,7 @@ function ExploradorInterno({
                 ["orden", "Copiar Orden Rodaje", ClipboardCopy],
               ] as const).map(([pestana, etiqueta, Icono]) => (
                 <button
-                  className="flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#14362B]/20 bg-white px-3.5 text-xs font-semibold text-[#14362B] transition-all duration-200 hover:bg-[#F4F1EA]"
+                  className="boton boton-secundario"
                   key={pestana}
                   onClick={() =>
                     pestana === "orden"
@@ -6022,7 +5976,7 @@ function ExploradorInterno({
             <div className="shrink-0 px-5 pt-5 sm:px-7">
               <div className="flex flex-wrap gap-1.5">
                 <AvisosEntorno diagnostico={diagnosticoEntorno(localizacionActiva, gestionLocal[localizacionActiva.id]?.parquePatrimonio)} soloAlertas />
-                {localizacionActiva.esZbe && <span className="rounded-full border border-[#E8DDB5] bg-[#FAF6E6] px-2.5 py-1 text-[10px] font-bold text-[#826A2C]">{t("ZBE Madrid")}</span>}
+                {localizacionActiva.esZbe && <span className="etiqueta" data-tono="aviso">{t("ZBE Madrid")}</span>}
                 {!ocultarInterno && permisoEstadoValido(gestionLocal[localizacionActiva.id]?.permisoEstado) && (
                   <InsigniaPermiso estado={gestionLocal[localizacionActiva.id]?.permisoEstado} />
                 )}
@@ -7677,21 +7631,18 @@ function BadgesSemaforo({
   const epoca = OPCIONES_EPOCA.find((opcion) => opcion.id === gestion?.epoca);
   return (
     <>
-      {!sinVerificacion && <span
-        className={`px-2 py-1 text-[10px] font-bold tracking-wide ${
-          verificacion.tono === "neutro" ? "bg-[#eceee9] text-[#5d675b]" : clasesTonoSemaforo[verificacion.tono]
-        }`}
-        title={t(verificacion.etiqueta)}
-      >
-        {t(verificacion.corta)}
-      </span>}
+      {!sinVerificacion && (
+        <span className="etiqueta" data-tono={TONO_SEMAFORO[verificacion.tono]} title={t(verificacion.etiqueta)}>
+          {enLetraNormal(t(verificacion.corta))}
+        </span>
+      )}
       {gestion?.estimado && verificacion.id !== "estimado" && (
-        <span className="bg-[#fbf0d2] px-2 py-1 text-[10px] font-semibold text-[#8a6410]" title="Gálibo, potencia y base inferidos del tipo de lugar">
+        <span className="etiqueta" data-tono="aviso" title="Gálibo, potencia y base inferidos del tipo de lugar">
           {ETIQUETA_ESTIMADO}
         </span>
       )}
-      {sonido && <span className={`px-2 py-1 text-[10px] font-semibold ${clasesTonoSemaforo[sonido.tono]}`}>{t(sonido.corta)}</span>}
-      {epoca && <span className={`px-2 py-1 text-[10px] font-semibold ${clasesTonoSemaforo[epoca.tono]}`}>{t(epoca.corta)}</span>}
+      {sonido && <span className="etiqueta" data-tono={TONO_SEMAFORO[sonido.tono]}>{t(sonido.corta)}</span>}
+      {epoca && <span className="etiqueta" data-tono={TONO_SEMAFORO[epoca.tono]}>{t(epoca.corta)}</span>}
     </>
   );
 }

@@ -475,7 +475,7 @@ header.cine-cabecera::after {
 }
 .cine-inspector-seccion > h3 {
   margin-bottom: 0.5rem;
-  font-size: 9.5px;
+  font-size: 12px;
   font-weight: 600;
   color: #7d5a30;
 }
@@ -491,7 +491,7 @@ header.cine-cabecera::after {
   margin: 0;
 }
 .cine-inspector dt {
-  font-size: 9px;
+  font-size: 11px;
   color: #6b6962;
 }
 @media screen {

@@ -17,8 +17,8 @@ interface Lugar {
   municipio: string;
 }
 
-const claseChip =
-  "inline-flex h-8 items-center gap-1.5 rounded-full border border-[#D6D3D1]/70 bg-white px-3 text-[11px] font-semibold text-[#14362B] transition-colors hover:bg-[#F4F1EA]";
+// Accesos y acciones de campo: botones secundarios de la base común.
+const claseChip = "boton boton-secundario";
 const claseCampo = "mt-1 w-full rounded-lg border border-[#D6D3D1]/70 bg-white px-2.5 py-1.5 text-xs text-[#111111] outline-none focus:border-[#14362B]";
 const claseEtiqueta = "block text-[10px] font-semibold uppercase tracking-[0.06em] text-[#6B6962]";
 const claseTitulo = "font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500";
@@ -126,19 +126,17 @@ function NotasLogisticaRodaje({ valor }: { valor: Gestion }) {
 /** Chips del diagnóstico automático. */
 export function AvisosEntorno({ diagnostico, soloAlertas = false }: { diagnostico: DiagnosticoEntorno; soloAlertas?: boolean }) {
   const { t } = useIdioma();
-  const alerta = "rounded-full border border-[#E9C9B8] bg-[#FBF1EB] px-2.5 py-1 text-[10px] font-bold text-[#A24E32]";
-  const aviso = "rounded-full border border-[#E8DDB5] bg-[#FAF6E6] px-2.5 py-1 text-[10px] font-bold text-[#826A2C]";
-  const libre = "rounded-full border border-[#D6D3D1]/70 bg-white px-2.5 py-1 text-[10px] font-bold text-[#6B6962]";
+  // Etiquetas de la base común: lo que exige permiso o gestión va en aviso; lo informativo, en neutro; lo libre, en ok.
   const parque = diagnostico.parque ?? (diagnostico.patrimonioManual ? t("Parque / patrimonio histórico") : null);
   return (
     <>
-      {diagnostico.zbedep ? <span className={alerta}>ZBEDEP {t(diagnostico.zbedep)}</span> : !soloAlertas && <span className={libre}>{t("Fuera de ZBEDEP")}</span>}
-      {diagnostico.interiorM30 ? <span className={aviso}>{t("Zona SER (interior M-30)")}</span> : !soloAlertas && diagnostico.enMadrid && <span className={libre}>{t("Fuera de la M-30")}</span>}
-      {diagnostico.aparcamiento && <span className={aviso}>{t(diagnostico.aparcamiento)}</span>}
-      {parque && <span className={alerta}>{parque}</span>}
-      {diagnostico.patrimonioPosible && <span className={aviso}>{t("Posible parque o patrimonio: confirmar")}</span>}
-      {!soloAlertas && diagnostico.zbe && <span className={aviso}>{t("ZBE Madrid")}</span>}
-      {!diagnostico.enMadrid && <span className={aviso}>{t("Municipio de")} {diagnostico.municipio}</span>}
+      {diagnostico.zbedep ? <span className="etiqueta" data-tono="aviso">ZBEDEP {t(diagnostico.zbedep)}</span> : !soloAlertas && <span className="etiqueta" data-tono="ok">{t("Fuera de ZBEDEP")}</span>}
+      {diagnostico.interiorM30 ? <span className="etiqueta" data-tono="neutro">{t("Zona SER (interior M-30)")}</span> : !soloAlertas && diagnostico.enMadrid && <span className="etiqueta" data-tono="ok">{t("Fuera de la M-30")}</span>}
+      {diagnostico.aparcamiento && <span className="etiqueta" data-tono="neutro">{t(diagnostico.aparcamiento)}</span>}
+      {parque && <span className="etiqueta" data-tono="aviso">{parque}</span>}
+      {diagnostico.patrimonioPosible && <span className="etiqueta" data-tono="aviso">{t("Posible parque o patrimonio: confirmar")}</span>}
+      {!soloAlertas && diagnostico.zbe && <span className="etiqueta" data-tono="aviso">{t("ZBE Madrid")}</span>}
+      {!diagnostico.enMadrid && <span className="etiqueta" data-tono="neutro">{t("Municipio de")} {diagnostico.municipio}</span>}
     </>
   );
 }

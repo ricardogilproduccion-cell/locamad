@@ -144,46 +144,7 @@
     outline-color: var(--oro);
   }
 
-  /* ---------- Insignias: punto indicador luminoso y una sola línea base ---------- */
-  .pildora-estado::before,
-  .insignia-permiso::before,
-  .tarjeta-insignias > :is(.insignia-tec, .insignia-plazo):not(:has(svg))::before {
-    content: "";
-    width: 5px;
-    height: 5px;
-    flex: none;
-    margin-right: 5px;
-    border-radius: 999px;
-    background: currentColor;
-    box-shadow: 0 0 0 2px color-mix(in srgb, currentColor 18%, transparent), 0 0 6px color-mix(in srgb, currentColor 75%, transparent);
-  }
-  /* La fila de insignias ya separa con gap: el punto no suma margen. */
-  .tarjeta-insignias > :is(.insignia-tec, .insignia-plazo, .insignia-permiso)::before {
-    margin-right: 0;
-  }
-  :is([data-prioridad], [data-valoracion-insignia], [data-tramite-insignia]) {
-    line-height: 1;
-  }
-  :is([data-prioridad], [data-valoracion-insignia], [data-tramite-insignia]) > svg {
-    filter: drop-shadow(0 0 3px currentColor);
-  }
-
-  /* Avisos del Tablero: en sala usan tinta clara sobre fondos hondos. */
-  html[data-theme="dark"] .tablero-aviso {
-    border-color: rgb(197 164 93 / 0.35);
-    background: var(--sup-tarjeta);
-    color: #d9b98c;
-  }
-  html[data-theme="dark"] .tablero-aviso-alto {
-    border-color: rgb(240 162 148 / 0.4);
-    background: #33201c;
-    color: #f0a294;
-  }
-  html[data-theme="dark"] .tablero-aviso-ok {
-    border-color: #6fa284;
-    background: #1b3b2b;
-    color: #f5f3ee;
-  }
+  /* ---------- Etiquetas: formato común, tonos y punto indicador en globals.css («Base común de la interfaz») ---------- */
 
   /* ---------- Cabecera y dock: vista activa en dorado ---------- */
   .selector-vista {

@@ -5,14 +5,19 @@ import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { arcoSolar, proyectarPunto, puntoMasCercano, trazadoArco } from "@/lib/arco-solar";
 import { fechaIsoMadrid } from "@/lib/solar";
 import { FASES_FOTO, type FaseFoto } from "@/lib/fases-foto";
-import { clasesTonoSemaforo, type TonoSemaforo } from "@/lib/gestion-localizacion";
-import type { Led } from "@/lib/led-estado";
+import type { TonoSemaforo } from "@/lib/gestion-localizacion";
+import type { Led, TonoLed } from "@/lib/led-estado";
 import { etiquetaEncuadre, razonEncuadre, type EncuadreMesa } from "@/lib/encuadre";
 import type { Prioridad } from "@/lib/prioridad-candidato";
 import { VALORES_CLIENTE, type ValorCliente } from "@/lib/valoracion-cliente";
-import { LedEstado, VisorEncuadre } from "./CintaTecnica";
+import { VisorEncuadre } from "./CintaTecnica";
 import { InsigniaPrioridad } from "./PrioridadFicha";
 import { useIdioma } from "./IdiomaContexto";
+import { TONO_SEMAFORO, tieneCifras, type Tono } from "./tonos";
+
+// Los LED del panel se leen como etiquetas de la base común: verde correcto, ámbar pendiente, rojo zona restringida (aviso,
+// como en las tarjetas), azul informativo y gris descartada (problema, como en el resto de la app).
+const TONO_LED: Record<TonoLed, Tono> = { verde: "ok", ambar: "aviso", azul: "neutro", rojo: "aviso", gris: "problema" };
 import ImagenSegura from "./ImagenSegura";
 import PortadaArquitectonica from "./PortadaArquitectonica";
 
@@ -131,7 +136,7 @@ function MapaTactico({ latitud, longitud, zbedep, zbe }: { latitud: number | nul
 function Seccion({ titulo, children }: { titulo: string; children: ReactNode }) {
   return (
     <section className="cine-inspector-seccion">
-      <h3 className="cine-mono uppercase tracking-[0.18em]">{titulo}</h3>
+      <h3>{titulo}</h3>
       {children}
     </section>
   );
@@ -258,10 +263,12 @@ export default function InspectorCinematico({ datos, encuadre, acciones, onCerra
   const cinta = (
     <div className="flex flex-wrap items-center gap-2 px-4 pt-3">
       {datos.leds.map((led) => (
-        <LedEstado key={led.id} led={led} />
+        <span className="etiqueta" data-led={led.id} data-tono={TONO_LED[led.tono]} key={led.id}>
+          {t(led.etiqueta)}
+        </span>
       ))}
       {interno?.prioridad ? <InsigniaPrioridad valor={interno.prioridad} /> : null}
-      {datos.epoca && <span className={`px-2 py-1 text-[10px] font-semibold ${clasesTonoSemaforo[datos.epoca.tono]}`}>{t(datos.epoca.etiqueta)}</span>}
+      {datos.epoca && <span className="etiqueta" data-tono={TONO_SEMAFORO[datos.epoca.tono]}>{t(datos.epoca.etiqueta)}</span>}
     </div>
   );
 
@@ -276,11 +283,11 @@ export default function InspectorCinematico({ datos, encuadre, acciones, onCerra
       <div className="cine-inspector-asa" onPointerCancel={alSoltarAsa} onPointerDown={alBajarAsa} onPointerMove={alMoverAsa} onPointerUp={alSoltarAsa} />
       <header className="flex items-start gap-3 px-4 pb-2 pt-3 md:pt-4">
         <div className="min-w-0 flex-1">
-          <p className="cine-mono truncate text-[9.5px] uppercase tracking-[0.18em] opacity-70">{[datos.zona, datos.tipo].filter(Boolean).join(" · ")}</p>
+          <p className="truncate text-[12px] opacity-70">{[datos.zona, datos.tipo].filter(Boolean).join(" · ")}</p>
           <h2 className="mt-0.5 line-clamp-2 font-serif text-2xl leading-tight">{datos.nombre}</h2>
           {datos.estilo && <p className="mt-0.5 line-clamp-1 font-serif text-sm italic opacity-70">{datos.estilo}</p>}
         </div>
-        <button aria-label={t("Cerrar vista rápida")} className="cine-chip size-9 shrink-0 justify-center !p-0" onClick={onCerrar} type="button">
+        <button aria-label={t("Cerrar vista rápida")} className="boton boton-discreto boton-icono" onClick={onCerrar} type="button">
           <X size={16} />
         </button>
       </header>
@@ -299,8 +306,8 @@ export default function InspectorCinematico({ datos, encuadre, acciones, onCerra
             <dl className="grid grid-cols-2 gap-x-4 gap-y-2">
               {datos.logistica.map((fila) => (
                 <div key={fila.etiqueta}>
-                  <dt className="cine-mono uppercase tracking-[0.14em]">{t(fila.etiqueta)}</dt>
-                  <dd>{fila.valor}</dd>
+                  <dt>{t(fila.etiqueta)}</dt>
+                  <dd className={tieneCifras(fila.valor) ? "cifra" : undefined}>{fila.valor}</dd>
                 </div>
               ))}
             </dl>
@@ -313,8 +320,8 @@ export default function InspectorCinematico({ datos, encuadre, acciones, onCerra
               <Seccion titulo={t("Avisos activos")}>
                 <div className="flex flex-wrap gap-1.5">
                   {interno.avisos.map((aviso) => (
-                    <span className="cine-chip" key={aviso}>
-                      <i aria-hidden="true" className="cine-led" data-pulso="true" data-tono="rojo" /> {t(aviso)}
+                    <span className="etiqueta" data-tono="aviso" key={aviso}>
+                      {t(aviso)}
                     </span>
                   ))}
                 </div>
@@ -339,16 +346,16 @@ export default function InspectorCinematico({ datos, encuadre, acciones, onCerra
               <Seccion titulo={t("Coste estimado")}>
                 <dl className="grid grid-cols-3 gap-3">
                   <div>
-                    <dt className="cine-mono uppercase">{t("Tasas")}</dt>
-                    <dd>{euros.format(interno.coste.tasas)}</dd>
+                    <dt>{t("Tasas")}</dt>
+                    <dd className="cifra">{euros.format(interno.coste.tasas)}</dd>
                   </div>
                   <div>
-                    <dt className="cine-mono uppercase">{t("Extras")}</dt>
-                    <dd>{euros.format(interno.coste.extra)}</dd>
+                    <dt>{t("Extras")}</dt>
+                    <dd className="cifra">{euros.format(interno.coste.extra)}</dd>
                   </div>
                   <div>
-                    <dt className="cine-mono uppercase">{t("Fianza")}</dt>
-                    <dd>{euros.format(interno.coste.fianza)}</dd>
+                    <dt>{t("Fianza")}</dt>
+                    <dd className="cifra">{euros.format(interno.coste.fianza)}</dd>
                   </div>
                 </dl>
               </Seccion>
@@ -381,7 +388,8 @@ export default function InspectorCinematico({ datos, encuadre, acciones, onCerra
 
       <footer className="cine-inspector-pie">
         {acciones.map((accion) => (
-          <button className="cine-accion" data-principal={accion.principal ? "true" : "false"} key={accion.id} onClick={accion.onClick} type="button">
+          // Panel sobre el catálogo: la acción principal de la pantalla sigue siendo «Nueva localización», así que aquí todas son secundarias.
+          <button className="boton boton-secundario flex-auto" data-principal={accion.principal ? "true" : "false"} key={accion.id} onClick={accion.onClick} type="button">
             {accion.icono}
             {accion.etiqueta}
           </button>

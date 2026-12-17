@@ -13,7 +13,7 @@ import { textoPaseOperativo, type DatosPase } from "@/lib/pase-operativo";
 export default function PaseOperativo({
   datos,
   onCopiado,
-  clase = "flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#14362B]/20 bg-white px-3.5 text-xs font-semibold text-[#14362B] transition-all duration-200 hover:bg-[#F4F1EA]",
+  clase = "boton boton-secundario",
   compacto = false,
 }: {
   datos: DatosPase;
@@ -57,7 +57,7 @@ export default function PaseOperativo({
         </button>
         <button
           aria-label={t("Opciones del pase operativo")}
-          className="grid size-9 shrink-0 place-items-center rounded-full border border-[#14362B]/20 bg-white text-[#14362B] transition-colors hover:bg-[#F4F1EA]"
+          className={compacto ? "grid size-9 shrink-0 place-items-center rounded-full border border-[#14362B]/20 bg-white text-[#14362B] transition-colors hover:bg-[#F4F1EA]" : "boton boton-secundario boton-icono"}
           data-pase-opciones=""
           onClick={() => setAbierto(true)}
           type="button"

@@ -1239,35 +1239,8 @@ body {
   color: #8f3226;
 }
 
-@media screen {
-  :root[data-theme="dark"] .insignia-permiso {
-    background: #121614;
-    color: #b0ab9f;
-  }
-
-  :root[data-theme="dark"] .insignia-permiso[data-estado="APROBADO"] {
-    background: #1f4a3a;
-    color: #f4f1ea;
-  }
-
-  :root[data-theme="dark"] .insignia-permiso[data-estado="EN_TRAMITE"] {
-    color: #7fddb3;
-  }
-
-  :root[data-theme="dark"] .insignia-permiso[data-estado="PENDIENTE"] {
-    color: #d9b98c;
-  }
-
-  :root[data-theme="dark"] .insignia-permiso[data-estado="CONDICIONADO"] {
-    background: #332a14;
-    color: #e5c97f;
-  }
-
-  :root[data-theme="dark"] .insignia-permiso[data-estado="DENEGADO"] {
-    background: #33201c;
-    color: #f0a294;
-  }
-}
+/* En pantalla (también en Sala Oscura) la insignia de permiso es una etiqueta de la base común: ver «Base común de la
+   interfaz» al final de este archivo. Estas reglas quedan para la impresión. */
 
 /* ---------- Visor fotográfico a pantalla completa (igual en claro y en Sala Oscura) ---------- */
 .visor-fotos {
@@ -1512,30 +1485,6 @@ body {
     grid-auto-columns: minmax(240px, 1fr);
     scroll-snap-type: none;
   }
-}
-
-.tablero-aviso {
-  border: 1px solid #d9c9a8;
-  border-radius: 2px;
-  padding: 1px 5px;
-  background: #f5f3ee;
-  color: #6e4f1c;
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.tablero-aviso-alto {
-  border-color: #e0b3a6;
-  background: #f8e8e4;
-  color: #8f3a2b;
-}
-
-.tablero-aviso-ok {
-  border-color: #6fa284;
-  background: #1b3b2b;
-  color: #f5f3ee;
 }
 
 /* ---------- Sincronización mapa ↔ listado ---------- */
@@ -2657,5 +2606,428 @@ body {
 @media print {
   .margen-barra-flotante {
     padding-bottom: 0;
+  }
+}
+
+/* =====================================================================================================================
+   Base común de la interfaz (fase 1 de la mejora visual)
+   - Botones en tres niveles: principal (uno por pantalla), secundario y discreto. Mismo alto en toda la app interna:
+     40 px en escritorio y 44 px en móvil o pantalla táctil.
+   - Etiquetas en un solo formato con cuatro tonos con significado: neutro, ok (correcto), aviso y problema.
+   - La letra monoespaciada queda para las cifras (.cifra); el resto va en la letra normal y sin mayúsculas forzadas.
+   - Menú «⋯» de acciones, avisos de uno en uno y silueta de carga.
+   Solo pantalla: la impresión conserva su aspecto.
+   ===================================================================================================================== */
+@media screen {
+  :root {
+    --ui-alto: 2.5rem;
+    --ui-verde: #14362b;
+    --ui-verde-hondo: #0e271f;
+    --ui-accion: #14362b;
+    --ui-tinta: #111111;
+    --ui-tinta-suave: #4a4640;
+    --ui-tenue: #6b6962;
+    --ui-borde: rgb(20 54 43 / 0.22);
+    --ui-borde-fuerte: rgb(20 54 43 / 0.45);
+    --ui-hover: #f4f1ea;
+    --ui-hover-discreto: rgb(17 17 17 / 0.05);
+    --ui-superficie: #ffffff;
+    --ui-panel: #fbfaf6;
+    --ui-peligro: #a33c32;
+    --ui-peligro-fondo: #fbedea;
+    --ui-esqueleto: #e7e3da;
+    --ui-esqueleto-brillo: #f1eee7;
+  }
+  html[data-theme="dark"] {
+    --ui-verde: #1f5440;
+    --ui-verde-hondo: #276a50;
+    --ui-accion: #7fddb3;
+    --ui-tinta: #f4f1ea;
+    --ui-tinta-suave: #c9c4b8;
+    --ui-tenue: #b0ab9f;
+    --ui-borde: rgb(70 181 138 / 0.26);
+    --ui-borde-fuerte: rgb(197 164 93 / 0.6);
+    --ui-hover: rgb(244 241 234 / 0.07);
+    --ui-hover-discreto: rgb(244 241 234 / 0.08);
+    --ui-superficie: #121614;
+    --ui-panel: #181e1b;
+    --ui-peligro: #dd9892;
+    --ui-peligro-fondo: rgb(221 152 146 / 0.12);
+    --ui-esqueleto: #1e2522;
+    --ui-esqueleto-brillo: #27302c;
+  }
+
+  /* ---------- Etiquetas: un formato y cuatro tonos ---------- */
+  .etiqueta,
+  .tarjeta-insignias > .etiqueta {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 0.35rem;
+    height: 1.375rem;
+    max-width: 100%;
+    padding: 0 0.5rem;
+    border: 0;
+    border-radius: 4px;
+    background: #eeebe4;
+    color: #4a4640;
+    font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+    font-size: 11px;
+    font-style: normal;
+    font-weight: 600;
+    line-height: 1;
+    letter-spacing: 0.005em;
+    text-transform: none;
+    white-space: nowrap;
+  }
+  .etiqueta > svg {
+    flex: none;
+    filter: none;
+  }
+  .etiqueta:not(:has(svg))::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    flex: none;
+    margin: 0;
+    border-radius: 999px;
+    background: currentColor;
+    box-shadow: none;
+  }
+  /* Tonos (fijan el color directamente para mandar sobre los estilos antiguos de cada insignia). Alias de las insignias
+     técnicas que ya existían: zona (ZBEDEP) es aviso, base es ok y jornada es neutro. */
+  .etiqueta:is([data-tono="neutro"], [data-tono="jornada"]) {
+    background: #eeebe4;
+    color: #4a4640;
+  }
+  .etiqueta:is([data-tono="ok"], [data-tono="base"]) {
+    background: #e2efe5;
+    color: #22573a;
+  }
+  .etiqueta:is([data-tono="aviso"], [data-tono="zona"]) {
+    background: #f7ecd0;
+    color: #765710;
+  }
+  .etiqueta[data-tono="problema"] {
+    background: #f7e2dc;
+    color: #983a2b;
+  }
+  html[data-theme="dark"] .etiqueta,
+  html[data-theme="dark"] .etiqueta:is([data-tono="neutro"], [data-tono="jornada"]) {
+    border-color: transparent;
+    background: #232926;
+    color: #d3cec3;
+  }
+  html[data-theme="dark"] .etiqueta:is([data-tono="ok"], [data-tono="base"]) {
+    background: #1d3a2d;
+    color: #9fd8bd;
+  }
+  html[data-theme="dark"] .etiqueta:is([data-tono="aviso"], [data-tono="zona"]) {
+    background: #3a3120;
+    color: #e5c97f;
+  }
+  html[data-theme="dark"] .etiqueta[data-tono="problema"] {
+    background: #3e2521;
+    color: #f0a294;
+  }
+  /* Etiqueta que además es un control (el estado de la tarjeta, el selector de estado de la ficha). */
+  .etiqueta.pildora-estado {
+    height: 1.75rem;
+    padding: 0 0.6rem;
+    cursor: pointer;
+  }
+  .etiqueta.etiqueta-control {
+    height: var(--ui-alto);
+    padding: 0 2rem 0 0.9rem;
+    border-radius: 999px;
+    font-size: 13px;
+  }
+  .etiqueta.etiqueta-control::before {
+    content: none;
+  }
+
+  /* ---------- Cifras: la monoespaciada solo para números, fechas y coordenadas ---------- */
+  .cifra {
+    font-family: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-variant-numeric: tabular-nums slashed-zero;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  /* Línea de datos de la tarjeta: rótulo en letra normal y valor en cifras solo si es un número. */
+  .tarjeta-tecnica {
+    font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+    font-size: 12px;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+  .tarjeta-tecnica dt {
+    font-size: 11px;
+    letter-spacing: 0;
+  }
+  .tarjeta-tecnica dd.cifra {
+    font-size: 11.5px;
+  }
+  .tarjeta-verificacion {
+    font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+    font-size: 11.5px;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+  .tarjeta-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    font-size: 12px;
+    line-height: 1.3;
+    color: var(--ui-tenue);
+  }
+  .ficha-tecnica {
+    font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+    text-transform: none;
+  }
+  .ficha-tecnica dt {
+    font-size: 11px;
+    letter-spacing: 0;
+  }
+  .ficha-tecnica dd {
+    font-size: 13px;
+    letter-spacing: 0;
+  }
+  .ficha-tecnica dd.cifra {
+    font-size: 12.5px;
+  }
+  .ficha-bloque {
+    font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+    font-size: 12.5px;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+  .ficha-bloque-num {
+    font-family: var(--font-geist-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 10.5px;
+  }
+
+  /* ---------- Menú «⋯» de acciones ---------- */
+  .menu-acciones {
+    position: fixed;
+    /* Por encima de los avisos (3500), que no deben tapar el menú que se está usando; por debajo de la confirmación de
+       borrado (3600) y del visor de fotos (4000). */
+    z-index: 3550;
+    min-width: 13rem;
+    max-width: min(18rem, calc(100vw - 1.5rem));
+    padding: 0.3rem;
+    border: 1px solid var(--ui-borde);
+    border-radius: 0.75rem;
+    background: var(--ui-superficie);
+    box-shadow: 0 0 0 1px rgb(150 120 47 / 0.12), 0 22px 48px -20px rgb(12 14 13 / 0.45);
+    animation: menu-acciones-entra 140ms ease-out both;
+  }
+  html[data-theme="dark"] .menu-acciones {
+    background: var(--ui-panel);
+  }
+  .menu-acciones-opcion {
+    display: flex;
+    width: 100%;
+    min-height: var(--ui-alto);
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0 0.75rem;
+    border-radius: 0.5rem;
+    color: var(--ui-tinta);
+    font-size: 13px;
+    font-weight: 500;
+    text-align: left;
+  }
+  .menu-acciones-opcion:hover,
+  .menu-acciones-opcion:focus-visible {
+    background: var(--ui-hover);
+    outline: none;
+  }
+  .menu-acciones-opcion[data-peligro="true"] {
+    color: var(--ui-peligro);
+  }
+  .menu-acciones-opcion[data-peligro="true"]:hover,
+  .menu-acciones-opcion[data-peligro="true"]:focus-visible {
+    background: var(--ui-peligro-fondo);
+  }
+  .menu-acciones-opcion > svg {
+    flex: none;
+  }
+  @keyframes menu-acciones-entra {
+    from {
+      opacity: 0;
+      transform: translateY(-4px) scale(0.98);
+    }
+  }
+
+  /* ---------- Avisos: uno cada vez, compactos ---------- */
+  .locamad-toast {
+    border-radius: 0.875rem;
+  }
+  .toast-mas {
+    display: inline-flex;
+    height: 1.375rem;
+    flex: none;
+    align-items: center;
+    padding: 0 0.45rem;
+    border-radius: 999px;
+    background: var(--ui-hover);
+    color: var(--ui-tinta-suave);
+    font-size: 11px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ---------- Silueta de carga ---------- */
+  .esqueleto {
+    border-radius: 0.5rem;
+    background: linear-gradient(90deg, var(--ui-esqueleto) 0%, var(--ui-esqueleto-brillo) 45%, var(--ui-esqueleto) 90%);
+    background-size: 220% 100%;
+    animation: esqueleto-brillo 1.4s ease-in-out infinite;
+  }
+  .esqueleto-fondo {
+    background: #f4f1ea;
+  }
+  .esqueleto-panel {
+    background: #fbf9f6;
+  }
+  .esqueleto-mapa {
+    background:
+      linear-gradient(rgb(20 54 43 / 0.05) 1px, transparent 1px) 0 0 / 56px 56px,
+      linear-gradient(90deg, rgb(20 54 43 / 0.05) 1px, transparent 1px) 0 0 / 56px 56px,
+      #ebe7de;
+  }
+  html[data-theme="dark"] .esqueleto-mapa {
+    background:
+      linear-gradient(rgb(244 241 234 / 0.04) 1px, transparent 1px) 0 0 / 56px 56px,
+      linear-gradient(90deg, rgb(244 241 234 / 0.04) 1px, transparent 1px) 0 0 / 56px 56px,
+      #141917;
+  }
+  html[data-theme="dark"] .esqueleto-fondo {
+    background: #0c0e0d;
+  }
+  html[data-theme="dark"] .esqueleto-panel {
+    background: #121614;
+  }
+  @keyframes esqueleto-brillo {
+    from {
+      background-position: 100% 0;
+    }
+    to {
+      background-position: -120% 0;
+    }
+  }
+}
+/* Botones: en la capa de componentes, para que una utilidad de Tailwind del propio botón (hidden, lg:inline-flex, w-full…)
+   pueda ajustarlo. Por eso los botones de la base común no llevan clases de color de Tailwind. */
+@layer components {
+  @media screen {
+    .boton {
+      display: inline-flex;
+      flex-shrink: 0;
+      align-items: center;
+      justify-content: center;
+      gap: 0.45rem;
+      height: var(--ui-alto);
+      min-width: var(--ui-alto);
+      padding: 0 1rem;
+      border: 1px solid transparent;
+      border-radius: 999px;
+      font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+      font-size: 13px;
+      font-style: normal;
+      font-weight: 600;
+      line-height: 1;
+      letter-spacing: 0;
+      text-transform: none;
+      text-decoration: none;
+      white-space: nowrap;
+      cursor: pointer;
+      transition:
+        background-color 180ms ease,
+        border-color 180ms ease,
+        color 180ms ease,
+        box-shadow 180ms ease,
+        transform 120ms ease;
+    }
+    .boton > svg {
+      flex: none;
+    }
+    .boton:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+    .boton:disabled,
+    .boton[aria-disabled="true"] {
+      cursor: not-allowed;
+      opacity: 0.5;
+    }
+    .boton-icono {
+      width: var(--ui-alto);
+      padding: 0;
+    }
+    .boton-principal {
+      border-color: var(--ui-verde);
+      background: var(--ui-verde);
+      color: #ffffff;
+      box-shadow: inset 0 -2px 0 rgb(197 164 93 / 0.65), 0 1px 2px rgb(12 14 13 / 0.18);
+    }
+    .boton-principal:hover:not(:disabled) {
+      border-color: var(--ui-verde-hondo);
+      background: var(--ui-verde-hondo);
+    }
+    .boton-secundario {
+      border-color: var(--ui-borde);
+      background: var(--ui-superficie);
+      color: var(--ui-accion);
+    }
+    .boton-secundario:hover:not(:disabled),
+    .boton-secundario[aria-expanded="true"] {
+      border-color: var(--ui-borde-fuerte);
+      background: var(--ui-hover);
+    }
+    .boton-discreto {
+      background: transparent;
+      color: var(--ui-tinta-suave);
+    }
+    .boton-discreto:hover:not(:disabled),
+    .boton-discreto[aria-expanded="true"] {
+      background: var(--ui-hover-discreto);
+      color: var(--ui-tinta);
+    }
+  }
+}
+@media screen and (max-width: 767px), screen and (pointer: coarse) {
+  :root {
+    --ui-alto: 2.75rem;
+  }
+  .etiqueta,
+  .tarjeta-insignias > .etiqueta {
+    height: 1.5rem;
+    font-size: 12px;
+  }
+  .etiqueta.pildora-estado {
+    height: 2.5rem;
+    padding: 0 0.8rem;
+  }
+  /* La de jornada puede ocupar varias líneas (regla del principio del archivo), pero nunca queda más baja que las demás. */
+  .tarjeta-insignias > .etiqueta[data-tono="jornada"] {
+    min-height: 1.5rem;
+  }
+}
+/* Pestañas de la ficha en el teléfono: cinco columnas estrechas, con la letra algo más pequeña. */
+@media screen and (max-width: 639px) {
+  .ficha-bloque {
+    font-size: 11px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .esqueleto,
+  .menu-acciones {
+    animation: none;
+  }
+  .boton:active:not(:disabled) {
+    transform: none;
   }
 }

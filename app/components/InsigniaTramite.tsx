@@ -3,6 +3,7 @@
 import { CircleAlert } from "lucide-react";
 import { evaluarTramite, hayTramite, leerTramite, tramiteSegunPermiso, type NivelAlertaTramite } from "@/lib/tramite-permiso";
 import { useIdioma } from "./IdiomaContexto";
+import { TONO_NIVEL_TRAMITE } from "./tonos";
 
 export const claseNivel: Record<NivelAlertaTramite, string> = {
   sin_datos: "bg-[#eceee9] text-[#31382f]",
@@ -26,7 +27,8 @@ export function InsigniaTramite({ tramite, permisoEstado, compacta = false }: { 
     estado === "denegado" ? "Permiso denegado" : alerta.nivel === "vencido" ? "Permiso fuera de plazo" : estado === "subsanacion" ? "Subsanación" : alerta.nivel === "urgente" ? "Permiso urgente" : "Permiso pendiente";
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded-full px-2 font-mono text-[10px] font-semibold uppercase tracking-wider ${compacta ? "h-5" : "h-6"} ${claseNivel[alerta.nivel]}`}
+      className="etiqueta"
+      data-tono={estado === "denegado" ? "problema" : TONO_NIVEL_TRAMITE[alerta.nivel]}
       data-tramite-insignia={alerta.nivel}
       title={t(alerta.texto)}
     >

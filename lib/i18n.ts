@@ -2098,6 +2098,9 @@ export const DICCIONARIO_EN: Record<string, string> = {
   "En curso": "In progress",
   "resueltas": "settled",
   "Falta": "Missing",
+  // Base común de la interfaz
+  "Más acciones": "More actions",
+  "Más avisos en cola": "More notices queued",
 };
 
 export type Traductor = (texto: string) => string;
