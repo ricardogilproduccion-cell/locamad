@@ -11,6 +11,52 @@
   }
 }
 
+/* ---------- Móvil: nada se sale del ancho del teléfono ----------
+   Sin overflow-x: hidden: se corrige lo que desbordaba. De 768 px en adelante no cambia nada. */
+@media screen and (max-width: 767px) {
+  /* Una URL, un correo o un nombre de archivo sin espacios se parten en vez de ensanchar la pantalla. */
+  :where(p, h1, h2, h3, h4, li, dt, dd, blockquote, figcaption, label) {
+    overflow-wrap: anywhere;
+  }
+
+  /* Insignias de las tarjetas: la de jornada lleva el título que haya escrito el equipo. */
+  .tarjeta-insignias > * {
+    max-width: 100%;
+  }
+  .tarjeta-insignias > .insignia-tec[data-tono="jornada"] {
+    height: auto;
+    min-height: 20px;
+    padding-block: 3px;
+    line-height: 1.35;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  /* Grupos de opciones en píldora (vista previa del dossier): a lo ancho y envolviendo. */
+  .segmento-movil {
+    flex-shrink: 1;
+    flex-wrap: wrap;
+    width: 100%;
+    border-radius: 1.5rem;
+  }
+  .segmento-movil > button {
+    flex: 1 1 auto;
+    height: auto;
+    min-height: 2.5rem;
+    white-space: normal;
+  }
+}
+
+/* Safari en iPhone amplía la página al enfocar un campo con letra de menos de 16 px, y la deja ampliada:
+   a partir de ahí hay que arrastrarla de lado a lado. El zoom con los dedos sigue disponible. */
+@media screen and (max-width: 767px) and (pointer: coarse) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], .text-lg, .text-xl, .text-2xl, .text-3xl),
+  select,
+  textarea:not(.text-lg, .text-xl) {
+    font-size: 16px !important;
+  }
+}
+
 :root {
   --background: #F5F3EE;
   --foreground: #111111;
@@ -1448,6 +1494,19 @@ body {
   scroll-snap-align: start;
 }
 
+@media screen and (max-width: 639px) {
+  .tablero {
+    grid-auto-flow: row;
+    grid-auto-columns: auto;
+    grid-template-columns: minmax(0, 1fr);
+    overflow-x: visible;
+    scroll-snap-type: none;
+  }
+  .tablero-columna {
+    min-height: 0;
+  }
+}
+
 @media (min-width: 640px) {
   .tablero {
     grid-auto-columns: minmax(240px, 1fr);
@@ -2423,6 +2482,33 @@ body {
 }
 .ficha-bloque-largo {
   display: none;
+}
+@media screen and (max-width: 639px) {
+  .ficha-bloques {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    overflow-x: visible;
+    padding-inline: 0.25rem;
+  }
+  .ficha-bloque {
+    height: auto;
+    min-height: 54px;
+    min-width: 0;
+    flex-direction: column;
+    justify-content: center;
+    gap: 0.25rem;
+    padding: 0.4rem 1px;
+    font-size: 9px;
+    letter-spacing: 0.01em;
+    line-height: 1.2;
+    text-align: center;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .ficha-bloque::after {
+    inset-inline: 0.2rem;
+  }
 }
 @container (min-width: 520px) {
   .ficha-bloque-num {

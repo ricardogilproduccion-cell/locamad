@@ -215,7 +215,7 @@ export default function PanelControlProyecto({ proyectoId, nombreProyecto, entra
           </header>
 
           <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[#D6D3D1]/50 bg-white px-4 py-2.5 sm:px-6">
-            <div className="flex rounded-full border border-[#D6D3D1]/70 bg-[#F4F1EA] p-0.5" role="tablist">
+            <div className="segmento-movil flex rounded-full border border-[#D6D3D1]/70 bg-[#F4F1EA] p-0.5" role="tablist">
               {([["mando", "Estimado vs comprometido"], ["calendario", "Calendario"], ["plazos", "Plazos de tramitación"], ["presupuesto", "Presupuesto"]] as const).map(([id, etiqueta]) => (
                 <button
                   aria-selected={pestana === id}

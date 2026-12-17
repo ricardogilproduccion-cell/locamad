@@ -32,7 +32,7 @@ export function DossierLujoAjustado(propiedades: Omit<PropiedadesDossierLujo, "e
   useEffect(() => {
     const elemento = contenedor.current;
     if (!elemento) return;
-    const observador = new ResizeObserver(([entrada]) => setEscala(Math.min(1, Math.max(0.3, entrada.contentRect.width / 1123))));
+    const observador = new ResizeObserver(([entrada]) => setEscala(Math.min(1, Math.max(0.25, entrada.contentRect.width / 1123))));
     observador.observe(elemento);
     return () => observador.disconnect();
   }, []);

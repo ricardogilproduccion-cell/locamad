@@ -628,7 +628,7 @@ export default function CapturaRapida({ proyectoId, proyectos, guardando, existe
             </label>
             <div>
               <p className={etiqueta}>{t("Categoría")}</p>
-              <div aria-label={t("Categorías habituales")} className="mt-1.5 flex gap-1.5 overflow-x-auto pb-1" data-captura-categorias="" role="group">
+              <div aria-label={t("Categorías habituales")} className="mt-1.5 flex gap-1.5 overflow-x-auto pb-1 max-md:flex-wrap max-md:overflow-x-visible" data-captura-categorias="" role="group">
                 {CATEGORIAS_RAPIDAS.map((categoria) => (
                   <button aria-pressed={tipo === categoria.etiqueta} className={`${pildora(tipo === categoria.etiqueta)} shrink-0 whitespace-nowrap`} key={categoria.etiqueta} onClick={() => setTipo(categoria.etiqueta)} type="button">
                     {t(categoria.etiqueta)}

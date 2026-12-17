@@ -190,7 +190,7 @@ export function ModalGestionProyectos({
         <div aria-hidden="true" className="fixed inset-0 z-40" onClick={onCerrar} />
         <div
           aria-label="Proyectos"
-          className="absolute left-0 top-full z-50 mt-2 flex max-h-[70vh] w-[min(30rem,92vw)] flex-col overflow-hidden rounded-md border border-[#D6D3D1]/70 bg-white shadow-lg"
+          className="absolute top-full z-50 mt-2 flex max-h-[70vh] flex-col max-md:inset-x-3 md:left-0 md:w-[min(30rem,92vw)] overflow-hidden rounded-md border border-[#D6D3D1]/70 bg-white shadow-lg"
           role="dialog"
         >
           <p className="border-b border-[#D6D3D1]/50 px-4 py-2.5 font-mono text-[10px] uppercase tracking-wider text-stone-500">Proyectos</p>

@@ -238,6 +238,21 @@
   }
 }
 
+/* En móvil los filtros envuelven: nada de carriles que haya que arrastrar de lado. */
+@media screen and (max-width: 767px) {
+  .presentacion .pr-pildoras {
+    flex-wrap: wrap;
+    overflow-x: visible;
+  }
+  .presentacion .pr-pildoras-etiqueta {
+    width: 100%;
+  }
+  .presentacion .pr-pildora {
+    min-height: 40px;
+    white-space: normal;
+  }
+}
+
 /* En móvil no se fija: taparía media pantalla. */
 @media (min-width: 768px) {
   .pr-filtros {

@@ -112,7 +112,7 @@ export default function DossierEditorial({ localizaciones, gestion, notasJefatur
     const elemento = contenedor.current;
     if (!elemento) return;
     const observador = new ResizeObserver(([entrada]) => {
-      setEscala(Math.min(1, Math.max(0.3, entrada.contentRect.width / 1123)));
+      setEscala(Math.min(1, Math.max(0.25, entrada.contentRect.width / 1123)));
     });
     observador.observe(elemento);
     return () => observador.disconnect();

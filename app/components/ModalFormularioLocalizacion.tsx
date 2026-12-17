@@ -876,7 +876,7 @@ export default function ModalFormularioLocalizacion({
           {/* 2 · Plantillas */}
           <section className="border-b border-[#e3e6df] px-4 py-3 sm:px-6">
             <p className={etiqueta}>{t("Plantillas rápidas de scouting")}</p>
-            <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
+            <div className="mt-2 flex gap-2 overflow-x-auto pb-1 max-md:flex-wrap max-md:overflow-x-visible">
               {TIPOLOGIAS.filter((tipologia) => tipologia.rapida).map((plantilla) => (
                 <button
                   className={`shrink-0 ${pildora(plantillaActiva?.etiqueta === plantilla.etiqueta)}`}

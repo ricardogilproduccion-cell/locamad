@@ -3750,7 +3750,7 @@ function ExploradorInterno({
               </kbd>
             )}
           </label>
-          <div className="relative shrink-0">
+          <div className="shrink-0 md:relative">
             <button
               aria-expanded={radarAbierto}
               aria-haspopup="dialog"
@@ -3793,7 +3793,7 @@ function ExploradorInterno({
               ? localizacionesCatalogo.filter((localizacion) => localizacion.asignaciones.some((asignacion) => asignacion.proyectoId === proyectoCabecera.id)).length
               : localizacionesCatalogo.length;
             return (
-              <div className="relative min-w-0 shrink md:shrink-0">
+              <div className="min-w-0 shrink md:relative md:shrink-0">
               <button
                 aria-expanded={gestionProyectos}
                 aria-haspopup="dialog"
@@ -4457,7 +4457,7 @@ function ExploradorInterno({
                     /{String(ambitoBusqueda === "internet" ? resultadosInternet.length : localizacionesCatalogo.length).padStart(2, "0")}
                   </span>
                 {!vistaCliente && (
-                  <div aria-label={t("Vista")} className="ml-1 flex flex-wrap self-center rounded-3xl border border-[#D6D3D1]/70 bg-white p-0.5 md:hidden" role="group">
+                  <div aria-label={t("Vista")} className="flex w-full flex-wrap rounded-3xl border border-[#D6D3D1]/70 bg-white p-0.5 md:hidden" role="group">
                     {(
                       [
                         ["dividida", "Lista"],
@@ -4469,7 +4469,7 @@ function ExploradorInterno({
                     ).filter(([id]) => !ocultarInterno || id !== "tablero").map(([id, etiqueta]) => (
                       <button
                         aria-pressed={vista === id || (id === "dividida" && vista !== "tablero" && vista !== "comparador" && vista !== "jornada")}
-                        className={`h-8 rounded-full px-3 text-[11px] font-semibold ${vista === id || (id === "dividida" && vista !== "tablero" && vista !== "comparador" && vista !== "jornada") ? "bg-[#14362B] text-white" : "text-[#6B6962]"}`}
+                        className={`h-10 flex-auto rounded-full px-3 text-[11px] font-semibold ${vista === id || (id === "dividida" && vista !== "tablero" && vista !== "comparador" && vista !== "jornada") ? "bg-[#14362B] text-white" : "text-[#6B6962]"}`}
                         key={id}
                         onClick={() => elegirVista(id)}
                         type="button"
@@ -7367,7 +7367,7 @@ function ExploradorInterno({
               onClick={(event) => event.stopPropagation()}
             >
               {/* Barra de controles (se oculta al imprimir) */}
-              <div className="locamad-dossier-toolbar flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-[#D6D3D1]/50 bg-white px-4 py-3 sm:px-5">
+              <div className="locamad-dossier-toolbar flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-[#D6D3D1]/50 bg-white px-4 py-3 max-md:max-h-[45dvh] max-md:overflow-y-auto sm:px-5">
                 <div className="min-w-0">
                   <p className="text-[9px] font-bold uppercase tracking-[0.2em] text-[#7D5A30]">{t("Vista previa")}</p>
                   <p className="truncate text-sm font-semibold tracking-tight text-[#14362B] sm:text-base">
@@ -7375,7 +7375,7 @@ function ExploradorInterno({
                   </p>
                 </div>
 
-                <div aria-label={t("Alcance del dossier")} className={`shrink-0 rounded-full border border-[#D6D3D1]/70 bg-white p-0.5 ${alcanceDossier === "seleccion" ? "hidden" : "flex"}`} role="group">
+                <div aria-label={t("Alcance del dossier")} className={`segmento-movil shrink-0 rounded-full border border-[#D6D3D1]/70 bg-white p-0.5 ${alcanceDossier === "seleccion" ? "hidden" : "flex"}`} role="group">
                   {(
                     [
                       ["visibles", "Visibles / filtradas"],
@@ -7425,7 +7425,7 @@ function ExploradorInterno({
                         value={clienteDossier}
                       />
                     </label>
-                    <div aria-label={t("Tema del dossier")} className="flex shrink-0 rounded-full border border-[#D6D3D1]/70 bg-white p-0.5" role="group">
+                    <div aria-label={t("Tema del dossier")} className="segmento-movil flex shrink-0 rounded-full border border-[#D6D3D1]/70 bg-white p-0.5" role="group">
                       {(
                         [
                           ["claro", "Editorial Claro"],
@@ -7448,7 +7448,7 @@ function ExploradorInterno({
                   </>
                 )}
 
-                <div aria-label={t("Formato del dossier")} className={`${ocultarInterno ? "hidden" : "flex"} shrink-0 rounded-full border border-[#D6D3D1]/70 bg-white p-0.5`} role="group">
+                <div aria-label={t("Formato del dossier")} className={`${ocultarInterno ? "hidden" : "flex"} segmento-movil shrink-0 rounded-full border border-[#D6D3D1]/70 bg-white p-0.5`} role="group">
                   {(
                     [
                       ["presentacion", "Presentación (dirección / cliente)"],
