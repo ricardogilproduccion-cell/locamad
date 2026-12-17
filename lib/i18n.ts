@@ -252,6 +252,10 @@ export const DICCIONARIO_EN: Record<string, string> = {
   // Dossier
   "Vista previa": "Preview",
   "Ocultar importes económicos": "Hide cost figures",
+  "Mostrar contraseña": "Show password",
+  "Ocultar contraseña": "Hide password",
+  "Mostrar clave API": "Show API key",
+  "Ocultar clave API": "Hide API key",
   "Incluir checklist de scouting técnico": "Include technical scouting checklist",
   "Exportar Dossier PDF": "Export Dossier PDF",
   "Cerrar vista previa": "Close preview",

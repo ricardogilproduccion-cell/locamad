@@ -59,3 +59,6 @@ export function IdiomaProvider({ children }: { children: ReactNode }) {
 }
 
 export const useIdioma = () => useContext(IdiomaContext);
+
+/** Idioma elegido en este navegador, también en pantallas que se pintan fuera de IdiomaProvider (el login). */
+export const useIdiomaGuardado = () => useSyncExternalStore(suscribir, instantaneaCliente, instantaneaServidor);

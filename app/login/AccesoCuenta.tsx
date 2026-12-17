@@ -5,6 +5,7 @@ import { signIn } from "next-auth/react";
 import { CircleCheck, LoaderCircle, LogIn, MailCheck, UserPlus } from "lucide-react";
 import { mensajeDeBloqueo } from "@/lib/limite-acceso";
 import { MAX_NOMBRE, MIN_CONTRASENA, destinoSeguro, validarRegistro, type DatosRegistro } from "@/lib/espacio";
+import CampoContrasena from "@/app/components/CampoContrasena";
 
 type Modo = "acceso" | "registro";
 
@@ -86,10 +87,10 @@ function FormularioAcceso({ destino, idBase }: { destino: () => string; idBase: 
         Correo electrónico
         <input autoComplete="username" className={entrada} id={`${idBase}-correo`} onChange={(e) => setEmail(e.target.value)} placeholder="nombre@productora.es" required type="email" value={email} />
       </label>
-      <label className={etiqueta} htmlFor={`${idBase}-clave`}>
-        Contraseña
-        <input autoComplete="current-password" className={entrada} id={`${idBase}-clave`} onChange={(e) => setPassword(e.target.value)} placeholder="Introduce tu contraseña" required type="password" value={password} />
-      </label>
+      <div className={etiqueta}>
+        <label htmlFor={`${idBase}-clave`}>Contraseña</label>
+        <CampoContrasena autoComplete="current-password" className={entrada} id={`${idBase}-clave`} onChange={(e) => setPassword(e.target.value)} placeholder="Introduce tu contraseña" required value={password} />
+      </div>
       {fallo && (
         <p className={error} role="alert">
           {fallo}
@@ -170,22 +171,22 @@ function FormularioRegistro({ destino, idBase, irAAcceso }: { destino: () => str
         Nombre o cargo <span className="normal-case tracking-normal">(opcional)</span>
         <input autoComplete="name" className={entrada} id={`${idBase}-r-nombre`} maxLength={MAX_NOMBRE} onChange={cambiar("nombre")} placeholder="Ana Ruiz · Localizadora" type="text" value={datos.nombre} />
       </label>
-      <label className={etiqueta} htmlFor={`${idBase}-r-clave`}>
-        Contraseña
-        <input aria-describedby={`${idBase}-ayuda-clave`} aria-invalid={Boolean(campos.password)} autoComplete="new-password" className={entrada} id={`${idBase}-r-clave`} onChange={cambiar("password")} required type="password" value={datos.password} />
+      <div className={etiqueta}>
+        <label htmlFor={`${idBase}-r-clave`}>Contraseña</label>
+        <CampoContrasena aria-describedby={`${idBase}-ayuda-clave`} aria-invalid={Boolean(campos.password)} autoComplete="new-password" className={entrada} id={`${idBase}-r-clave`} onChange={cambiar("password")} required value={datos.password} />
         <span className={campos.password ? error : "text-xs normal-case tracking-normal text-[#6B6962]"} id={`${idBase}-ayuda-clave`} role={campos.password ? "alert" : undefined}>
           {campos.password ?? `Mínimo ${MIN_CONTRASENA} caracteres, con letras y al menos un número.`}
         </span>
-      </label>
-      <label className={etiqueta} htmlFor={`${idBase}-r-confirmar`}>
-        Repite la contraseña
-        <input aria-invalid={Boolean(campos.confirmar)} autoComplete="new-password" className={entrada} id={`${idBase}-r-confirmar`} onChange={cambiar("confirmar")} required type="password" value={datos.confirmar} />
+      </div>
+      <div className={etiqueta}>
+        <label htmlFor={`${idBase}-r-confirmar`}>Repite la contraseña</label>
+        <CampoContrasena aria-describedby={campos.confirmar ? `${idBase}-e-confirmar` : undefined} aria-invalid={Boolean(campos.confirmar)} autoComplete="new-password" className={entrada} id={`${idBase}-r-confirmar`} onChange={cambiar("confirmar")} required value={datos.confirmar} />
         {campos.confirmar && (
-          <span className={error} role="alert">
+          <span className={error} id={`${idBase}-e-confirmar`} role="alert">
             {campos.confirmar}
           </span>
         )}
-      </label>
+      </div>
       {/* Campo trampa para bots: oculto a personas y a lectores de pantalla. */}
       <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
         <label>

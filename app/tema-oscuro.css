@@ -238,6 +238,7 @@
   html[data-theme="dark"] .hover\:decoration-\[\#111111\]:hover { text-decoration-color: #F4F1EA; }
   html[data-theme="dark"] .hover\:text-\[\#111111\]:hover { color: #F4F1EA; }
   html[data-theme="dark"] .hover\:text-\[\#14362B\]:hover { color: #7FDDB3; }
+  html[data-theme="dark"] .hover\:text-\[\#1B3B2B\]:hover { color: #9dd2b8; }
   html[data-theme="dark"] .hover\:text-\[\#31382f\]:hover { color: #D9D5CB; }
   html[data-theme="dark"] .hover\:text-\[\#a33c32\]:hover { color: #dd9892; }
   html[data-theme="dark"] .hover\:text-\[\#A33C32\]:hover { color: #dd9892; }

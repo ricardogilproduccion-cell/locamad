@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CheckCircle2, KeyRound, LoaderCircle, ShieldCheck, Sparkles, Trash2, X } from "lucide-react";
 import { ErrorIA, PROVEEDORES, claveValida, enmascarar, modeloValido, probarConexionIA, type ConfigIA, type ProveedorIA } from "@/lib/asistente-ia";
+import CampoContrasena from "./CampoContrasena";
 import { useIdioma } from "./IdiomaContexto";
 
 const campo = "h-10 w-full min-w-0 rounded-md border border-[#D6D3D1]/70 bg-white px-3 text-sm text-[#111111] outline-none focus:border-[#14362B]";
@@ -30,6 +31,7 @@ export default function AsistenteIAConfig({
   const [resultado, setResultado] = useState<{ ok: boolean; texto: string } | null>(null);
   const [sugeridos, setSugeridos] = useState<string[]>([]);
   const entrada = useRef<HTMLInputElement>(null);
+  const idClave = useId();
   const datos = PROVEEDORES[proveedor];
   // Si ya hay una clave guardada para este proveedor y no se escribe otra, se reutiliza.
   const claveEfectiva = clave.trim() || (config && config.proveedor === proveedor ? config.clave : "");
@@ -124,14 +126,18 @@ export default function AsistenteIAConfig({
             </div>
           </div>
 
-          <label className="block">
-            <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#7D5A30]">
+          <div>
+            <label className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#7D5A30]" htmlFor={idClave}>
               <KeyRound aria-hidden="true" size={12} /> API Key
-            </span>
-            <input
+            </label>
+            <div className="mt-1.5">
+            <CampoContrasena
+              aria-describedby={`${idClave}-ayuda`}
               autoComplete="off"
-              autoCorrect="off"
-              className={`mt-1.5 ${campo} font-mono`}
+              className={`${campo} !h-11 font-mono`}
+              etiquetaMostrar="Mostrar clave API"
+              etiquetaOcultar="Ocultar clave API"
+              id={idClave}
               maxLength={400}
               name="locamad-ia-clave"
               onChange={(evento) => {
@@ -140,12 +146,11 @@ export default function AsistenteIAConfig({
               }}
               placeholder={config && config.proveedor === proveedor ? `${t("Guardada")} ${enmascarar(config.clave)} · ${t("pega otra para sustituirla")}` : datos.ayudaClave}
               ref={entrada}
-              spellCheck={false}
-              type="password"
               value={clave}
             />
-            <span className="mt-1 block text-[11px] text-[#6B6962]">{datos.ayudaClave}</span>
-          </label>
+            </div>
+            <span className="mt-1 block text-[11px] text-[#6B6962]" id={`${idClave}-ayuda`}>{datos.ayudaClave}</span>
+          </div>
 
           <label className="block">
             <span className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#7D5A30]">{t("Modelo")}</span>
