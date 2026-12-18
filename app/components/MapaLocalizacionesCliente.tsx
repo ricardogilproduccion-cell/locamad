@@ -63,6 +63,10 @@ interface MapaLocalizacionesClienteProps {
   /** Territorio filtrado y salto rápido entre comunidades (y entre islas de Canarias): solo para el equipo de gestión. */
   territorio?: FiltroTerritorio;
   onTerritorio?: (territorio: FiltroTerritorio) => void;
+  /** Panel de capas abierto de inicio (sin indicarlo: abierto en pantallas anchas). */
+  capasAbiertas?: boolean;
+  /** Tarjeta flotante al pulsar un pin (sin indicarlo: sí). */
+  fichaFlotante?: boolean;
 }
 
 const MapaLocalizaciones = dynamic(() => import("./MapaLocalizaciones"), {
@@ -95,6 +99,8 @@ export default function MapaLocalizacionesCliente({
   etiquetaFicha,
   territorio,
   onTerritorio,
+  capasAbiertas,
+  fichaFlotante,
 }: MapaLocalizacionesClienteProps) {
   return (
     <MapaLocalizaciones
@@ -110,6 +116,8 @@ export default function MapaLocalizacionesCliente({
       rutasDisponibles={rutasDisponibles}
       territorio={territorio}
       onTerritorio={onTerritorio}
+      capasAbiertas={capasAbiertas}
+      fichaFlotante={fichaFlotante}
       rutaSolicitada={rutaSolicitada}
       herramientasPro={herramientasPro}
       onEnviarAJornada={onEnviarAJornada}

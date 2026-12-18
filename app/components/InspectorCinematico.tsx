@@ -116,10 +116,10 @@ function MapaTactico({ latitud, longitud, zbedep, zbe }: { latitud: number | nul
           </text>
         </g>
       </svg>
-      <div className="cine-mono flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-white/10 px-3 py-2 text-[9.5px]">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-white/10 px-3 py-2 text-[11.5px]">
         {arco && arco.puntos.length > 0 ? (
           <span>
-            ☀ {arco.amanecer} → {arco.ocaso} · {t("Hora dorada")} {arco.doradaTarde}
+            ☀ <span className="cifra">{arco.amanecer} → {arco.ocaso}</span> · {t("Hora dorada")} <span className="cifra">{arco.doradaTarde}</span>
           </span>
         ) : (
           <span>{t("Sin ubicación: arco solar no disponible")}</span>

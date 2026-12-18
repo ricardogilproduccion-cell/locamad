@@ -44,7 +44,7 @@ export function horaDoradaTarde(latitud: number, longitud: number) {
 }
 
 // =====================================================================================
-// Selector de vista (junto al contador de localizaciones)
+// Selector de vista: pestañas fijas bajo la barra de arriba (escritorio), con icono y nombre
 // =====================================================================================
 
 const OPCIONES_VISTA: ReadonlyArray<{ id: VistaPantalla | "lookbook"; etiqueta: string; corta: string; icono: typeof Film }> = [
@@ -75,7 +75,7 @@ export function SelectorVista({
   const indicador = useRef<HTMLSpanElement>(null);
   const clave = ocultas.join(",");
 
-  // El fondo verde se desliza hasta la vista activa (solo se tocan estilos del DOM: no hay estado ni renders extra).
+  // El subrayado dorado se desliza hasta la vista activa (solo se tocan estilos del DOM: no hay estado ni renders extra).
   useLayoutEffect(() => {
     const caja = contenedor.current;
     const pastilla = indicador.current;
@@ -91,7 +91,7 @@ export function SelectorVista({
       pastilla.style.transform = `translateX(${activo.offsetLeft}px)`;
     };
     ajustar();
-    // La etiqueta de la vista activa aparece con una transición: se sigue el tamaño hasta que se asienta.
+    // Se sigue el tamaño de las pestañas: cambian con el idioma y cuando termina de cargar la letra.
     const observador = new ResizeObserver(ajustar);
     caja.querySelectorAll("button").forEach((boton) => observador.observe(boton));
     return () => observador.disconnect();
@@ -110,23 +110,12 @@ export function SelectorVista({
   };
 
   return (
-    <div aria-label={t("Vista")} className={`selector-vista items-center rounded-full border border-[#D6D3D1]/70 bg-white/90 p-1 backdrop-blur-md ${className}`} onKeyDown={recorrerConTeclado} ref={contenedor} role="group">
+    <div aria-label={t("Vista")} className={`selector-vista ${className}`} onKeyDown={recorrerConTeclado} ref={contenedor} role="group">
       <span aria-hidden="true" className="selector-vista-fondo" ref={indicador} />
       {OPCIONES_VISTA.filter(({ id }) => !ocultas.includes(id)).map(({ id, etiqueta, corta, icono: Icono }) => (
-        <button
-          aria-pressed={vista === id}
-          aria-label={t(corta)}
-          className={`selector-vista-opcion relative z-10 flex h-8 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[11px] font-semibold transition-[color,background-color,transform] duration-300 active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#14362B] [@media(pointer:coarse)]:h-11 [@media(pointer:coarse)]:min-w-11 [@media(pointer:coarse)]:px-3.5 ${
-            vista === id ? "text-white" : "text-[#4f4c46] hover:bg-[#14362B]/[0.07] hover:text-[#14362B]"
-          }`}
-          data-vista={id}
-          key={id}
-          onClick={() => onChange(id)}
-          title={t(etiqueta)}
-          type="button"
-        >
-          <Icono aria-hidden="true" size={14} />
-          <span className={`selector-vista-texto ${vista === id ? "selector-vista-texto-activo" : "hidden min-[1600px]:inline"}`}>{t(corta)}</span>
+        <button aria-pressed={vista === id} className="selector-vista-opcion" data-vista={id} key={id} onClick={() => onChange(id)} title={t(etiqueta)} type="button">
+          <Icono aria-hidden="true" size={15} />
+          <span>{t(corta)}</span>
         </button>
       ))}
     </div>

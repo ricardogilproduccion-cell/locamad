@@ -2101,6 +2101,9 @@ export const DICCIONARIO_EN: Record<string, string> = {
   // Base común de la interfaz
   "Más acciones": "More actions",
   "Más avisos en cola": "More notices queued",
+  // Estructura de la pantalla
+  "Cuenta y preferencias": "Account and preferences",
+  "Vistas": "Views",
 };
 
 export type Traductor = (texto: string) => string;

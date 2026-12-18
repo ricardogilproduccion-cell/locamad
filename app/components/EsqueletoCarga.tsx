@@ -7,17 +7,26 @@ export default function EsqueletoCarga() {
     <div className="esqueleto-fondo flex min-h-screen flex-col" data-esqueleto-carga="" role="status">
       <span className="sr-only">Cargando localizaciones…</span>
 
-      {/* Cabecera */}
-      <div aria-hidden="true" className="esqueleto-panel flex h-16 shrink-0 items-center gap-3 border-b border-black/5 px-3 sm:px-4 xl:px-6">
-        <div className="esqueleto h-5 w-28" />
-        <div className="esqueleto hidden h-3 w-36 xl:block" />
-        <div className="flex min-w-0 flex-1 justify-center">
-          <div className="esqueleto hidden h-10 w-full max-w-[420px] md:block" />
+      {/* Cabecera: marca y proyecto, buscador, acción principal, herramientas y cuenta */}
+      <div aria-hidden="true" className="esqueleto-panel flex h-16 shrink-0 items-center gap-3 border-b border-black/5 px-3 sm:px-4 xl:gap-5 xl:px-6">
+        <div className="flex shrink-0 items-center gap-3">
+          <div className="esqueleto h-5 w-28" />
+          <div className="esqueleto hidden h-10 w-36 rounded-full sm:block" />
         </div>
-        <div className="esqueleto size-10 rounded-full" />
-        <div className="esqueleto hidden size-10 rounded-full sm:block" />
+        <div className="flex min-w-0 flex-1 justify-center">
+          <div className="esqueleto hidden h-10 w-full max-w-[560px] rounded-full md:block" />
+        </div>
         <div className="esqueleto hidden h-10 w-44 rounded-full xl:block" />
         <div className="esqueleto hidden size-10 rounded-full sm:block xl:hidden" />
+        <div className="esqueleto size-10 rounded-full" />
+        <div className="esqueleto size-10 rounded-full" />
+      </div>
+
+      {/* Pestañas de vistas (escritorio) */}
+      <div aria-hidden="true" className="esqueleto-panel hidden h-11 shrink-0 items-center gap-7 border-b border-black/5 px-4 md:flex xl:px-6">
+        {["w-12", "w-16", "w-24", "w-24", "w-16", "w-20", "w-36"].map((ancho, indice) => (
+          <div className={`esqueleto h-3 ${ancho}`} key={indice} />
+        ))}
       </div>
 
       <div aria-hidden="true" className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[45%_55%]">

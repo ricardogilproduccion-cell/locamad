@@ -66,6 +66,7 @@ import { CargandoModal, CargandoVista, falloCarga, usePrecarga } from "./diferid
 import FechaPrevistaRodaje from "./FechaPrevistaRodaje";
 import { InsigniaTramite } from "./InsigniaTramite";
 import MenuAcciones from "./MenuAcciones";
+import MenuCuenta, { type SincronizacionCuenta } from "./MenuCuenta";
 import { TONO_PLAZO, TONO_SEMAFORO, enLetraNormal, tieneCifras, tonoEstadoLocalizacion, tonoEstadoProyecto } from "./tonos";
 import { useSupabaseSync, type RegistroSync } from "./useSupabaseSync";
 import DialogoCierreSesion from "./DialogoCierreSesion";
@@ -156,9 +157,7 @@ import {
   Clapperboard,
   ImagePlus,
   List as ListIcon,
-  LogOut,
   LogIn,
-  Globe,
   LoaderCircle,
   PackageOpen,
   CloudDownload,
@@ -172,7 +171,6 @@ import {
   Film,
   ListPlus,
   LocateFixed,
-  RefreshCw,
   Trash2,
   UserPlus,
   WifiOff,
@@ -612,7 +610,7 @@ function ExploradorInterno({
   usuario: { nombre: string; rol: string; espacio?: string; sesionCaduca?: number | null } | null;
 }) {
   const router = useRouter();
-  const { t, idioma, setIdioma, locale } = useIdioma();
+  const { t, locale } = useIdioma();
   const puedeGestionarReal = puedeGestionarLocalizaciones(usuario?.rol);
   // Espacio de trabajo de esta cuenta: lo que crea lleva su marca en el id, y solo eso se escribe en el servidor.
   const espacioPropio = usuario?.espacio ?? ESPACIO_PRINCIPAL;
@@ -1906,6 +1904,8 @@ function ExploradorInterno({
   }, []);
 
   const seleccionarPinMapa = useCallback((id: string) => {
+    // Una sola vista previa a la vez: al pulsar un pin manda su tarjeta del mapa y se cierra el inspector.
+    setInspectorId(null);
     // El desplazamiento centrado se hace aquí; se omite el genérico del foco.
     omitirScrollListaRef.current = true;
     localizacionEnfocadaRef.current = id;
@@ -3676,80 +3676,16 @@ function ExploradorInterno({
       />
 
       <header className={`cine-cabecera relative ${menuBackup || radarAbierto || gestionProyectos || resumenAbierto ? "z-[1100]" : "z-30"} flex h-16 shrink-0 items-center gap-1.5 border-b border-[#D6D3D1]/70 bg-[#FBF9F6] px-3 sm:gap-3 sm:px-4 xl:gap-5 xl:px-6`}>
-        {/* Izquierda: marca */}
-        <div className="flex shrink-0 items-center gap-3">
-          <p className="cine-marca uppercase">
-            <i aria-hidden="true" className="cine-marca-led" />
-            <b>LocaMAD</b>
-          </p>
-          <p className="cine-marca-sub cine-mono uppercase tracking-[0.2em]">{t("Estudio de localizaciones")}</p>
-        </div>
-
-        {/* Centro: buscador principal + proyecto activo */}
-        <div className="flex min-w-0 flex-1 items-center justify-end gap-1 sm:gap-2 md:justify-center">
-          <label className="group hidden h-10 min-w-[5rem] max-w-[420px] flex-1 items-center gap-2.5 rounded-md border border-[#D6D3D1]/70 bg-[#F4F1EA] px-3 text-[#6B6962] transition-colors focus-within:border-[#14362B] focus-within:bg-white md:flex">
-            <Search aria-hidden="true" className="shrink-0" size={16} />
-            <input
-              aria-keyshortcuts="Control+K Meta+K"
-              aria-label={t("Buscar negocios o localizaciones")}
-              ref={buscadorCabeceraRef}
-              className="h-full min-w-0 flex-1 bg-transparent text-sm text-[#111111] outline-none placeholder:text-[#6B6962]"
-              maxLength={120}
-              onChange={(event) => {
-                setBusqueda(event.target.value);
-                setPresetActivo(null);
-                setFiltroProduccionActivo(null);
-                setLocalizacionActivaId(null);
-              }}
-              placeholder={t("Busca un lugar, negocio o categoría...")}
-              type="search"
-              value={busqueda}
-            />
-            {buscando && <LoaderCircle className="shrink-0 animate-spin text-[#14362B]" size={14} />}
-            {!busqueda && (
-              <kbd
-                aria-hidden="true"
-                className="hidden shrink-0 rounded-md border border-[#D6D3D1]/70 bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#6B6962] transition-opacity duration-200 group-focus-within:opacity-0 xl:inline"
-              >
-                {atajoBuscador}
-              </kbd>
-            )}
-          </label>
-          <div className="shrink-0 md:relative">
-            <button
-              aria-expanded={radarAbierto}
-              aria-haspopup="dialog"
-              aria-label={t("A caza de luz")}
-              className="boton boton-secundario boton-icono"
-              onClick={() => setRadarAbierto((abierto) => !abierto)}
-              title={t("A caza de luz")}
-              type="button"
-            >
-              <Sunset size={16} />
-            </button>
-            {radarAbierto && (
-              <RadarLuz
-                onCerrar={() => setRadarAbierto(false)}
-                onElegir={seleccionarLocalizacion}
-                proyecto={proyectos.find((candidato) => candidato.id === proyectoActivoId)?.nombre ?? t("Todos los proyectos")}
-                puntos={localizacionesCatalogo
-                  .filter((localizacion) => proyectoActivoId === "todos" || localizacion.asignaciones.some((asignacion) => asignacion.proyectoId === proyectoActivoId))
-                  .filter((localizacion) => Number.isFinite(localizacion.latitud) && Number.isFinite(localizacion.longitud))
-                  .map((localizacion): PuntoRadar => {
-                    const orientacion = orientacionDe(localizacion);
-                    return {
-                      id: localizacion.id,
-                      nombre: localizacion.nombre,
-                      barrio: localizacion.distritoBarrio || localizacion.municipio,
-                      latitud: localizacion.latitud,
-                      longitud: localizacion.longitud,
-                      orientacion: orientacion.id,
-                      orientacionEstimada: orientacion.estimada,
-                    };
-                  })}
-              />
-            )}
+        {/* Izquierda: marca y proyecto activo, con lo que depende del proyecto (presupuesto, enlace de cliente, invitar) */}
+        <div className="flex min-w-0 shrink items-center gap-1 sm:gap-2 md:shrink-0">
+          <div className="flex shrink-0 items-center gap-3">
+            <p className="cine-marca uppercase">
+              <i aria-hidden="true" className="cine-marca-led" />
+              <b>LocaMAD</b>
+            </p>
+            <p className="cine-marca-sub cine-mono uppercase tracking-[0.2em]">{t("Estudio de localizaciones")}</p>
           </div>
+          <span aria-hidden="true" className="cabecera-separador hidden sm:block" />
           {(() => {
             const proyectoCabecera = proyectos.find((candidato) => candidato.id === proyectoActivoId);
             const totalCabecera = proyectoCabecera
@@ -3773,7 +3709,7 @@ function ExploradorInterno({
                     {t(estadoGeneralProyectoLabel[proyectoCabecera.estado ?? ""] ?? "En Scouting")}
                   </span>
                 )}
-                <span className="cifra shrink-0 text-[11px] text-stone-500" title={t("Localizaciones")}>{totalCabecera}</span>
+                <span className="cifra hidden shrink-0 text-[11px] text-stone-500 min-[400px]:inline" title={t("Localizaciones")}>{totalCabecera}</span>
                 <ChevronDown className="shrink-0 text-stone-500" size={12} />
               </button>
               {gestionProyectos && (
@@ -3840,7 +3776,75 @@ function ExploradorInterno({
           )}
         </div>
 
-        {/* Derecha: acción primaria + herramientas + sesión */}
+        {/* Centro: buscador ancho, con «A caza de luz» a su izquierda (su panel se abre hacia la derecha y cabe entero).
+            En el teléfono no baja del ancho de «A caza de luz»: si falta sitio, lo cede el nombre del proyecto. */}
+        <div className="flex flex-1 items-center justify-end gap-1 sm:gap-2 md:min-w-0 md:justify-center">
+          <div className="shrink-0 md:relative">
+            <button
+              aria-expanded={radarAbierto}
+              aria-haspopup="dialog"
+              aria-label={t("A caza de luz")}
+              className="boton boton-secundario boton-icono"
+              onClick={() => setRadarAbierto((abierto) => !abierto)}
+              title={t("A caza de luz")}
+              type="button"
+            >
+              <Sunset size={16} />
+            </button>
+            {radarAbierto && (
+              <RadarLuz
+                onCerrar={() => setRadarAbierto(false)}
+                onElegir={seleccionarLocalizacion}
+                proyecto={proyectos.find((candidato) => candidato.id === proyectoActivoId)?.nombre ?? t("Todos los proyectos")}
+                puntos={localizacionesCatalogo
+                  .filter((localizacion) => proyectoActivoId === "todos" || localizacion.asignaciones.some((asignacion) => asignacion.proyectoId === proyectoActivoId))
+                  .filter((localizacion) => Number.isFinite(localizacion.latitud) && Number.isFinite(localizacion.longitud))
+                  .map((localizacion): PuntoRadar => {
+                    const orientacion = orientacionDe(localizacion);
+                    return {
+                      id: localizacion.id,
+                      nombre: localizacion.nombre,
+                      barrio: localizacion.distritoBarrio || localizacion.municipio,
+                      latitud: localizacion.latitud,
+                      longitud: localizacion.longitud,
+                      orientacion: orientacion.id,
+                      orientacionEstimada: orientacion.estimada,
+                    };
+                  })}
+              />
+            )}
+          </div>
+          <label className="buscador-cabecera group hidden h-10 min-w-[10rem] max-w-[560px] flex-1 items-center gap-2.5 rounded-full border border-[#D6D3D1]/70 bg-[#F4F1EA] px-4 text-[#6B6962] transition-colors focus-within:border-[#14362B] focus-within:bg-white md:flex">
+            <Search aria-hidden="true" className="shrink-0" size={16} />
+            <input
+              aria-keyshortcuts="Control+K Meta+K"
+              aria-label={t("Buscar negocios o localizaciones")}
+              ref={buscadorCabeceraRef}
+              className="h-full min-w-0 flex-1 bg-transparent text-sm text-[#111111] outline-none placeholder:text-[#6B6962]"
+              maxLength={120}
+              onChange={(event) => {
+                setBusqueda(event.target.value);
+                setPresetActivo(null);
+                setFiltroProduccionActivo(null);
+                setLocalizacionActivaId(null);
+              }}
+              placeholder={t("Busca un lugar, negocio o categoría...")}
+              type="search"
+              value={busqueda}
+            />
+            {buscando && <LoaderCircle className="shrink-0 animate-spin text-[#14362B]" size={14} />}
+            {!busqueda && (
+              <kbd
+                aria-hidden="true"
+                className="hidden shrink-0 rounded-md border border-[#D6D3D1]/70 bg-white px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#6B6962] transition-opacity duration-200 group-focus-within:opacity-0 xl:inline"
+              >
+                {atajoBuscador}
+              </kbd>
+            )}
+          </label>
+        </div>
+
+        {/* Derecha: acción principal, herramientas y menú de cuenta (Sala Oscura, idioma, sincronización y sesión) */}
         <div className="flex shrink-0 items-center gap-1 sm:gap-2">
           {puedeGestionar && (
             <button
@@ -3863,8 +3867,8 @@ function ExploradorInterno({
               type="button"
             >
               <Wrench size={15} className="text-[#7D5A30]" />
-              <span className="hidden lg:inline">{t("Herramientas")}</span>
-              <ChevronDown size={14} className={`transition-transform ${menuBackup ? "rotate-180" : ""}`} />
+              <span className="hidden min-[1440px]:inline">{t("Herramientas")}</span>
+              <ChevronDown size={14} className={`hidden transition-transform min-[400px]:block ${menuBackup ? "rotate-180" : ""}`} />
             </button>
             {menuBackup && (
               <>
@@ -3876,24 +3880,9 @@ function ExploradorInterno({
                   type="button"
                 />
                 <div className="absolute right-0 top-full z-20 mt-2 max-h-[calc(100dvh-9rem)] w-64 overflow-y-auto overscroll-contain rounded-lg border border-[#D6D3D1]/70 bg-white py-1 shadow-xl" role="menu">
-                  <div className="border-b border-[#D6D3D1]/50 pb-1 sm:hidden">
-                    <button
-                      className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F4F1EA]"
-                      onClick={() => fijarOscuro(!oscuro)}
-                      role="menuitem"
-                      type="button"
-                    >
-                      {oscuro ? <Sun size={15} className="text-[#14362B]" /> : <Moon size={15} className="text-[#14362B]" />} {oscuro ? t("Modo Claro") : t("Sala Oscura")}
-                    </button>
-                    <button
-                      className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F4F1EA]"
-                      onClick={() => setIdioma(idioma === "es" ? "en" : "es")}
-                      role="menuitem"
-                      type="button"
-                    >
-                      <Globe size={15} className="text-[#14362B]" /> {idioma === "es" ? "English" : "Español"}
-                    </button>
-                    {puedeGestionar && !vistaCliente && proyectoActivoId !== "todos" && (
+                  {/* En el teléfono, Invitar va aquí (Sala Oscura y el idioma están en el menú de cuenta). */}
+                  {puedeGestionar && !vistaCliente && proyectoActivoId !== "todos" && (
+                    <div className="border-b border-[#D6D3D1]/50 pb-1 sm:hidden">
                       <button
                         className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F4F1EA]"
                         onClick={() => {
@@ -3905,8 +3894,8 @@ function ExploradorInterno({
                       >
                         <UserPlus size={15} className="text-[#14362B]" /> {t("Invitar equipo al proyecto")}
                       </button>
-                    )}
-                  </div>
+                    </div>
+                  )}
                   {puedeGestionar && !vistaCliente && proyectoActivoId !== "todos" && (
                     <button
                       className="flex w-full items-center gap-2.5 border-b border-[#D6D3D1]/50 px-3 py-2.5 text-left text-xs font-medium text-[#2B2F2A] hover:bg-[#F4F1EA] lg:hidden"
@@ -4186,55 +4175,6 @@ function ExploradorInterno({
               </>
             )}
           </div>
-          {(() => {
-            const local = !supabaseConfigurado || sincronizacion.estado === "sin-conexion" || !enLinea;
-            const trabajando = !local && (sincronizacion.subiendo || sincronizacion.estado === "conectando");
-            const etiqueta = local
-              ? t("Modo local (offline)")
-              : trabajando
-                ? t("Sincronizando...")
-                : sincronizacion.estado === "solo-lectura"
-                  ? t("Supabase · solo lectura")
-                  : t("Supabase conectado");
-            const ayuda = !supabaseConfigurado
-              ? t("Supabase no está configurado: todo se guarda en este navegador.")
-              : local
-                ? `${t("Sin conexión con Supabase: los cambios se guardan en este navegador y se reenviarán solos.")}${sincronizacion.detalleError ? ` · ${sincronizacion.detalleError}` : ""}`
-                : sincronizacion.estado === "solo-lectura"
-                  ? t("Catálogo en modo solo lectura: inicia sesión con un rol de gestión para enviar cambios.")
-                  : t("Catálogo sincronizado con Supabase (se actualiza cada 20 segundos).");
-            return (
-              <div
-                aria-live="polite"
-                className={`h-10 shrink-0 items-center gap-2 rounded-full border pl-3 pr-1.5 text-[11px] font-semibold transition-colors ${usuario ? "hidden lg:flex" : "hidden"} ${
-                  local
-                    ? "border-[#EBD3AE] bg-[#FBF3E6] text-[#7A4E14]"
-                    : sincronizacion.estado === "conectado" && !trabajando
-                      ? "border-[#14362B]/40 bg-[#EEF3EF] text-[#14362B]"
-                      : "border-[#D6D3D1]/70 bg-white text-[#6B6962]"
-                }`}
-                role="status"
-                title={ayuda}
-              >
-                <span
-                  aria-hidden="true"
-                  className={`size-2 shrink-0 rounded-full ${local ? "bg-[#D99A2B]" : trabajando ? "animate-pulse bg-[#6FA284]" : "bg-[#2F8F5B]"}`}
-                />
-                <span className="hidden whitespace-nowrap min-[1700px]:inline">{etiqueta}</span>
-                {supabaseConfigurado && (
-                  <button
-                    aria-label={t("Resincronizar")}
-                    className="grid size-7 place-items-center rounded-full text-[#14362B] transition-colors hover:bg-black/5"
-                    onClick={sincronizacion.reintentar}
-                    title={t("Resincronizar")}
-                    type="button"
-                  >
-                    <RefreshCw className={trabajando ? "animate-spin" : ""} size={13} />
-                  </button>
-                )}
-              </div>
-            );
-          })()}
           {!enLinea && (
             <span
               aria-label={t("Modo Offline · Guardando en local")}
@@ -4247,50 +4187,38 @@ function ExploradorInterno({
               <span className="hidden min-[1700px]:inline">{t("Modo Offline · Guardando en local")}</span>
             </span>
           )}
-          <button
-            aria-label={oscuro ? t("Activar modo claro") : t("Activar modo nocturno")}
-            aria-pressed={oscuro}
-            className="boton boton-secundario hidden gap-2 px-2.5 sm:inline-flex min-[1700px]:px-3.5"
-            onClick={() => fijarOscuro(!oscuro)}
-            title={oscuro ? t("Activar modo claro") : t("Activar modo nocturno")}
-            type="button"
-          >
-            {oscuro ? <Sun size={17} /> : <Moon size={17} />}
-            <span className="hidden whitespace-nowrap text-xs font-semibold min-[1700px]:inline">{oscuro ? t("Modo Claro") : t("Sala Oscura")}</span>
-          </button>
-          <div aria-label={t("Idioma")} className="hidden h-10 items-center rounded-full border border-[#D6D3D1]/70 bg-white p-0.5 sm:flex" role="group">
-            {(["es", "en"] as const).map((codigo) => (
-              <button
-                aria-pressed={idioma === codigo}
-                className={`h-8 rounded-full px-2.5 text-[11px] font-bold tracking-wide transition-colors ${
-                  idioma === codigo ? "bg-[#14362B] text-white" : "text-[#6B6962] hover:text-[#14362B]"
-                }`}
-                key={codigo}
-                onClick={() => setIdioma(codigo)}
-                title={codigo === "es" ? "Español" : "English"}
-                type="button"
-              >
-                {codigo.toUpperCase()}
-              </button>
-            ))}
-          </div>
-          {usuario && (
-            <div className="hidden min-w-0 border-l border-[#D6D3D1]/70 pl-3 text-right min-[1850px]:block">
-              <p className="max-w-[140px] truncate text-xs font-semibold text-[#2B2F2A]">{usuario.nombre}</p>
-              <p className="text-[10px] text-[#6B6962]">{nombreRol(usuario.rol)}</p>
-            </div>
-          )}
-          {usuario ? (
-            <button
-              aria-label={t("Cerrar sesión")}
-              className="boton boton-secundario boton-icono"
-              onClick={pedirCierre}
-              title={t("Cerrar sesión")}
-              type="button"
-            >
-              <LogOut size={15} />
-            </button>
-          ) : (
+          <MenuCuenta
+            onCerrarSesion={usuario ? pedirCierre : undefined}
+            onTema={fijarOscuro}
+            oscuro={oscuro}
+            sincronizacion={((): SincronizacionCuenta | null => {
+              if (!usuario) return null;
+              const local = !supabaseConfigurado || sincronizacion.estado === "sin-conexion" || !enLinea;
+              const trabajando = !local && (sincronizacion.subiendo || sincronizacion.estado === "conectando");
+              const etiqueta = local
+                ? t("Modo local (offline)")
+                : trabajando
+                  ? t("Sincronizando...")
+                  : sincronizacion.estado === "solo-lectura"
+                    ? t("Supabase · solo lectura")
+                    : t("Supabase conectado");
+              const ayuda = !supabaseConfigurado
+                ? t("Supabase no está configurado: todo se guarda en este navegador.")
+                : local
+                  ? `${t("Sin conexión con Supabase: los cambios se guardan en este navegador y se reenviarán solos.")}${sincronizacion.detalleError ? ` · ${sincronizacion.detalleError}` : ""}`
+                  : sincronizacion.estado === "solo-lectura"
+                    ? t("Catálogo en modo solo lectura: inicia sesión con un rol de gestión para enviar cambios.")
+                    : t("Catálogo sincronizado con Supabase (se actualiza cada 20 segundos).");
+              return {
+                estado: local ? "local" : trabajando ? "trabajando" : sincronizacion.estado === "conectado" ? "ok" : "lectura",
+                etiqueta,
+                ayuda,
+                reintentar: supabaseConfigurado ? sincronizacion.reintentar : undefined,
+              };
+            })()}
+            usuario={usuario ? { nombre: usuario.nombre, rol: nombreRol(usuario.rol) } : null}
+          />
+          {!usuario && (
             <Link aria-label={t("Iniciar sesión")} className="boton boton-secundario px-2.5 sm:px-3.5" href="/login">
               <LogIn aria-hidden="true" className="sm:hidden" size={15} />
               <span className="hidden sm:inline">{t("Iniciar sesión")}</span>
@@ -4298,6 +4226,11 @@ function ExploradorInterno({
           )}
         </div>
       </header>
+
+      {/* Vistas en pestañas fijas bajo la barra de arriba (escritorio): Split, Tablero, Mesa de Luz, Comparador, Jornada, Mapa Pro y Sala de Proyección */}
+      <nav aria-label={t("Vistas")} className="barra-vistas locamad-no-print hidden shrink-0 md:flex print:hidden">
+        <SelectorVista ocultas={ocultarInterno ? ["tablero"] : []} onChange={elegirVista} vista={vista} />
+      </nav>
 
       {vistaCliente && (
         <div className="locamad-no-print flex shrink-0 items-center justify-center gap-3 border-b border-[#E8DDB5] bg-[#FAF6E6] px-4 py-1.5 text-xs text-[#6B5A22]" role="status">
@@ -4313,9 +4246,6 @@ function ExploradorInterno({
           )}
         </div>
       )}
-
-      {/* Dock flotante de vistas: Split, Tablero, Mesa de Luz, Comparador, Jornada, Mapa Pro y Sala de Proyección */}
-      <SelectorVista className="locamad-no-print fixed bottom-6 left-1/2 z-[940] hidden -translate-x-1/2 shadow-2xl md:flex print:hidden" ocultas={ocultarInterno ? ["tablero"] : []} onChange={elegirVista} vista={vista} />
 
       {/* Barra contextual flotante: acciones sobre las localizaciones marcadas */}
       {localizacionesSeleccionadas.length > 0 && (
@@ -5681,6 +5611,8 @@ function ExploradorInterno({
               rutaSolicitada={rutaSolicitada}
               territorio={filtroTerritorio}
               onTerritorio={aplicarTerritorio}
+              capasAbiertas={false}
+              fichaFlotante={!(datosInspector && !localizacionActiva)}
               solarCone={conoSolar && (!localizacionActivaId || conoSolar.id === localizacionActivaId) ? conoSolar : null}
               croquis={croquisMapa}
               onCroquisMover={moverPuntoCroquis}

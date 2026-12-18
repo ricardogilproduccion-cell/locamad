@@ -1618,7 +1618,7 @@ body {
   position: absolute;
   top: 0.75rem;
   right: 0.75rem;
-  z-index: 450; /* por encima del mapa, por debajo del dock de vistas y de la ficha */
+  z-index: 450; /* por encima del mapa, por debajo de la ficha */
   width: min(17.5rem, calc(100% - 1.5rem));
   border: 1px solid rgb(214 211 209 / 0.9);
   border-radius: 14px;
@@ -1633,49 +1633,61 @@ body {
     right: 5rem;
   }
 }
-/* Salto rápido entre regiones (y entre islas de Canarias): columna bajo el control de zoom del mapa, solo para el equipo de gestión. */
+/* Salto rápido entre regiones (y entre islas de Canarias): un solo desplegable bajo el control de zoom del mapa, solo para
+   el equipo de gestión. */
 .mapa-regiones {
   position: absolute;
   top: 8.5rem;
   left: 0.75rem;
   z-index: 440;
   display: flex;
-  align-items: flex-start;
-  gap: 0.4rem;
-}
-.mapa-regiones-lista {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-.mapa-region {
-  min-height: 1.75rem;
-  white-space: nowrap;
+  height: 2.25rem;
+  align-items: center;
   border: 1px solid rgb(214 211 209 / 0.95);
   border-radius: 999px;
   background: rgb(245 243 238 / 0.94);
-  padding: 0 0.7rem;
-  font-size: 11px;
-  font-weight: 600;
   color: #14362b;
   box-shadow: 0 6px 16px -8px rgb(14 26 21 / 0.5);
   backdrop-filter: blur(8px);
-  transition: background-color 0.15s, color 0.15s;
+  transition: background-color 0.15s;
 }
-.mapa-region:hover { background: #fff; }
-.mapa-region[aria-pressed="true"] { border-color: #14362b; background: #14362b; color: #fff; }
-.mapa-region-isla { background: rgb(255 255 255 / 0.94); }
-.mapa-regiones .mapa-region:focus-visible { outline: 2px solid #14362b; outline-offset: 2px; }
+.mapa-regiones:hover { background: #fff; }
+.mapa-regiones:focus-within { outline: 2px solid #14362b; outline-offset: 2px; }
+.mapa-regiones-icono,
+.mapa-regiones-flecha {
+  position: absolute;
+  pointer-events: none;
+}
+.mapa-regiones-icono { left: 0.75rem; }
+.mapa-regiones-flecha { right: 0.7rem; }
+.mapa-regiones-select {
+  height: 100%;
+  max-width: 14rem;
+  appearance: none;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  padding: 0 2rem 0 2.05rem;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: inherit;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  outline: none;
+}
 .mapa-capas-boton {
   display: flex;
   width: 100%;
   align-items: center;
   gap: 0.5rem;
   padding: 0.6rem 0.8rem;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+/* Cerrado, el panel de capas es una pastilla con el número de capas activas: tapa lo mínimo del mapa. */
+.mapa-capas:has(> .mapa-capas-boton[aria-expanded="false"]) {
+  width: auto;
+  border-radius: 999px;
 }
 .mapa-capas-contador {
   display: inline-grid;
@@ -1846,7 +1858,7 @@ body {
   position: absolute;
   left: 1rem;
   bottom: 1rem;
-  z-index: 450; /* por encima del mapa, por debajo del dock de vistas y de la ficha */
+  z-index: 450; /* por encima del mapa, por debajo de la ficha */
   width: min(20rem, calc(100% - 2rem));
   overflow: hidden;
   border: 1px solid rgb(214 211 209 / 0.85);
@@ -1912,11 +1924,22 @@ body {
   position: absolute;
   left: 0.5rem;
   top: 0.5rem;
+  display: inline-flex;
+  height: 1.375rem;
+  align-items: center;
+  gap: 0.35rem;
+  border-radius: 4px;
+  padding: 0 0.5rem;
+  font: 600 11px/1 var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: 0.005em;
+}
+.ficha-mapa-estado::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  flex: none;
   border-radius: 999px;
-  padding: 0.12rem 0.55rem;
-  font: 700 9.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  background: currentColor;
 }
 .ficha-mapa-estado-azul { background: #e4ecf5; color: #3d5d84; }
 .ficha-mapa-estado-ambar { background: #fbf0d2; color: #806b2f; }
@@ -1928,10 +1951,8 @@ body {
 }
 .ficha-mapa-sobre {
   margin: 0;
-  font: 500 10px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: #8c8a82;
+  font: 500 12px/1.4 var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  color: #6b6962;
 }
 .ficha-mapa-titulo {
   margin: 0.25rem 0 0;
@@ -1946,7 +1967,7 @@ body {
   margin: 0.55rem 0 0;
   padding: 0;
   list-style: none;
-  font: 500 10.5px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+  font: 500 12px/1.4 var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   color: #4a4f48;
 }
 .ficha-mapa-meta li {
@@ -1990,10 +2011,10 @@ body {
     color: #f4f1ea;
     box-shadow: 0 14px 34px -14px rgb(0 0 0 / 0.8);
   }
-  html[data-theme="dark"] .mapa-region { border-color: rgb(255 255 255 / 0.1); background: rgb(18 22 20 / 0.94); color: #f4f1ea; }
-  html[data-theme="dark"] .mapa-region:hover { background: #1e2522; }
-  html[data-theme="dark"] .mapa-region-isla { background: rgb(24 30 27 / 0.94); }
-  html[data-theme="dark"] .mapa-region[aria-pressed="true"] { border-color: #26805D; background: #26805D; color: #fff; }
+  html[data-theme="dark"] .mapa-regiones { border-color: rgb(255 255 255 / 0.1); background: rgb(18 22 20 / 0.94); color: #f4f1ea; }
+  html[data-theme="dark"] .mapa-regiones:hover { background: #1e2522; }
+  html[data-theme="dark"] .mapa-regiones:focus-within { outline-color: #c5a45d; }
+  html[data-theme="dark"] :is(.mapa-regiones-select option, .mapa-regiones-select optgroup) { background: #181e1b; color: #f4f1ea; }
   html[data-theme="dark"] .mapa-capas-cuerpo { border-top-color: rgb(255 255 255 / 0.1); }
   html[data-theme="dark"] .mapa-capas-contador { background: #26805D; color: #fff; }
   html[data-theme="dark"] .mapa-capas-fila { color: #e5e1d8; }
@@ -2013,8 +2034,8 @@ body {
   html[data-theme="dark"] .locamad-ruta-chip.locamad-ruta-base { background: #a9803f; }
   html[data-theme="dark"] .ficha-mapa { border-color: rgb(255 255 255 / 0.1); background: #121614; box-shadow: 0 22px 44px -16px rgb(0 0 0 / 0.85); }
   html[data-theme="dark"] .ficha-mapa-foto { background: #181e1b; }
-  html[data-theme="dark"] .ficha-mapa-sin-foto,
-  html[data-theme="dark"] .ficha-mapa-sobre { color: #8f8a7f; }
+  html[data-theme="dark"] .ficha-mapa-sin-foto { color: #8f8a7f; }
+  html[data-theme="dark"] .ficha-mapa-sobre { color: #b0ab9f; }
   html[data-theme="dark"] .ficha-mapa-titulo { color: #f4f1ea; }
   html[data-theme="dark"] .ficha-mapa-meta { color: #b0ab9f; }
   html[data-theme="dark"] .ficha-mapa-zona { background: #3a2a14; color: #e8b878; }
@@ -2194,55 +2215,63 @@ body {
   color: #57534e;
 }
 
+/* Pestañas de vistas (fase 2): fijas bajo la barra de arriba, con icono y nombre; la activa, subrayada en dorado. */
 .selector-vista {
+  position: relative;
+  display: flex;
+  align-items: stretch;
   gap: 0.125rem;
-  box-shadow: 0 18px 40px -16px rgb(20 54 43 / 0.45), 0 2px 6px rgb(0 0 0 / 0.06);
-  transition: box-shadow 0.3s ease;
 }
-.selector-vista:focus-within {
-  box-shadow: 0 18px 40px -16px rgb(20 54 43 / 0.55), 0 0 0 2px rgb(20 54 43 / 0.18);
+.selector-vista-opcion {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  height: 2.75rem;
+  flex: none;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0 0.75rem;
+  border-radius: 0.5rem 0.5rem 0 0;
+  white-space: nowrap;
+  color: var(--ui-tinta-suave, #4a4640);
+  font-size: 13px;
+  font-weight: 500;
+  transition:
+    color 180ms ease,
+    background-color 180ms ease;
 }
-.selector-vista-opcion[aria-pressed="true"]:focus-visible {
-  outline-color: #14362b;
+.selector-vista-opcion:hover {
+  background: var(--ui-hover-discreto, rgb(17 17 17 / 0.05));
+  color: var(--ui-tinta, #111111);
+}
+.selector-vista-opcion[aria-pressed="true"] {
+  color: #14362b;
+}
+.selector-vista-opcion:focus-visible {
+  outline: 2px solid #14362b;
+  outline-offset: -2px;
 }
 .selector-vista-fondo {
   position: absolute;
-  top: 0.25rem;
-  bottom: 0.25rem;
+  bottom: 0;
   left: 0;
-  z-index: 0;
+  z-index: 2;
   width: 0;
-  border-radius: 999px;
-  background: #14362b;
-  box-shadow: 0 6px 16px -6px rgb(14 54 43 / 0.7);
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--oro-trazo, #96782f);
   opacity: 0;
+  pointer-events: none;
   transition:
     transform 0.38s cubic-bezier(0.3, 0.8, 0.3, 1),
     width 0.38s cubic-bezier(0.3, 0.8, 0.3, 1),
     opacity 0.2s ease;
-}
-.selector-vista-texto-activo {
-  display: inline;
-  animation: selector-vista-texto 0.35s ease;
-}
-@keyframes selector-vista-texto {
-  from {
-    opacity: 0;
-    transform: translateX(-4px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
 }
 @media (prefers-reduced-motion: reduce) {
   .tarjeta-foto,
   .tarjeta-velo,
   .selector-vista-fondo {
     transition: none;
-  }
-  .selector-vista-texto-activo {
-    animation: none;
   }
   .tarjeta-cine:hover .tarjeta-foto {
     transform: none;
@@ -2296,14 +2325,7 @@ body {
     color: #7fddb3;
   }
   html[data-theme="dark"] .selector-vista-opcion:focus-visible {
-    outline-color: #7fddb3;
-  }
-  html[data-theme="dark"] .selector-vista-opcion:not([aria-pressed="true"]):hover {
-    background: rgb(244 241 234 / 0.08);
-  }
-  html[data-theme="dark"] .selector-vista-fondo {
-    background: #26805D;
-    box-shadow: 0 6px 16px -6px rgb(0 0 0 / 0.7);
+    outline-color: #c5a45d;
   }
 }
 
@@ -3029,5 +3051,229 @@ body {
   }
   .boton:active:not(:disabled) {
     transform: none;
+  }
+}
+
+/* =====================================================================================================================
+   Estructura de la pantalla (fase 2 de la mejora visual)
+   - Barra de arriba en tres zonas: marca y proyecto; buscador ancho; acción principal, herramientas y cuenta.
+   - Menú de cuenta: Sala Oscura, idioma, sincronización (que sigue viéndose como un punto en el botón) y cerrar sesión.
+   - Vistas en pestañas fijas bajo la barra de arriba: ya no flotan encima del contenido.
+   Solo pantalla.
+   ===================================================================================================================== */
+@media screen {
+  /* ---------- Barra de arriba ---------- */
+  .cabecera-separador {
+    width: 1px;
+    height: 1.5rem;
+    flex: none;
+    margin: 0 0.25rem;
+    background: rgb(20 54 43 / 0.16);
+  }
+  html[data-theme="dark"] .cabecera-separador {
+    background: rgb(197 164 93 / 0.24);
+  }
+  /* En teléfonos estrechos (360–399 px) la marca baja un punto para que quepan sin pisarse proyecto, «A caza de luz»,
+     herramientas y cuenta, todos con su tamaño táctil completo. */
+  @media (max-width: 399px) {
+    header.cine-cabecera .cine-marca {
+      gap: 0.45rem;
+      font-size: 1.2rem;
+    }
+  }
+
+  /* ---------- Pestañas de vistas ---------- */
+  .barra-vistas {
+    position: relative;
+    z-index: 20;
+    height: 2.75rem;
+    align-items: stretch;
+    padding: 0 0.25rem;
+    overflow-x: auto;
+    scrollbar-width: none;
+    background:
+      linear-gradient(90deg, transparent 0%, var(--cine-oro-suave, rgb(197 164 93 / 0.42)) 18%, rgb(197 164 93 / 0.85) 50%, var(--cine-oro-suave, rgb(197 164 93 / 0.42)) 82%, transparent 100%) bottom / 100% 1px no-repeat,
+      rgb(245 243 238 / 0.82);
+    backdrop-filter: blur(14px) saturate(1.3);
+    -webkit-backdrop-filter: blur(14px) saturate(1.3);
+    box-shadow: 0 14px 34px -28px rgb(12 14 13 / 0.55);
+  }
+  .barra-vistas::-webkit-scrollbar {
+    display: none;
+  }
+  html[data-theme="dark"] .barra-vistas {
+    background:
+      linear-gradient(90deg, transparent 0%, var(--cine-oro-suave, rgb(197 164 93 / 0.5)) 18%, rgb(197 164 93 / 0.85) 50%, var(--cine-oro-suave, rgb(197 164 93 / 0.5)) 82%, transparent 100%) bottom / 100% 1px no-repeat,
+      rgb(12 14 13 / 0.78);
+    box-shadow: 0 16px 40px -26px rgb(0 0 0 / 0.9);
+  }
+  @media (min-width: 1280px) {
+    .barra-vistas {
+      padding: 0 0.75rem;
+    }
+  }
+  /* La barra de arriba y las pestañas son un solo bloque: el filete dorado y la sombra pasan a las pestañas. */
+  @media (min-width: 768px) {
+    header.cine-cabecera:has(+ .barra-vistas)::after {
+      display: none;
+    }
+    header.cine-cabecera:has(+ .barra-vistas),
+    html[data-theme="dark"] header.cine-cabecera:has(+ .barra-vistas) {
+      box-shadow: none;
+    }
+  }
+
+  /* ---------- Menú de cuenta ---------- */
+  .menu-cuenta {
+    min-width: 16.5rem;
+  }
+  .menu-cuenta-iniciales {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+  .menu-cuenta-punto {
+    position: absolute;
+    right: -1px;
+    bottom: -1px;
+    width: 0.7rem;
+    height: 0.7rem;
+    border-radius: 999px;
+    background: #2f8f5b;
+    box-shadow: 0 0 0 2px var(--ui-superficie);
+  }
+  .menu-cuenta-persona {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 0.5rem 0.75rem 0.55rem;
+  }
+  .menu-cuenta-avatar {
+    display: grid;
+    width: 2.25rem;
+    height: 2.25rem;
+    flex: none;
+    place-items: center;
+    border-radius: 999px;
+    background: var(--ui-verde);
+    color: #ffffff;
+    box-shadow: inset 0 -2px 0 rgb(197 164 93 / 0.65);
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .menu-cuenta-nombre {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--ui-tinta);
+    font-size: 13.5px;
+    font-weight: 600;
+  }
+  .menu-cuenta-rol {
+    display: block;
+    color: var(--ui-tenue);
+    font-size: 12px;
+  }
+  .menu-cuenta-estado {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.55rem;
+    margin: 0.15rem 0.3rem 0.3rem;
+    padding: 0.5rem 0.6rem;
+    border-radius: 0.5rem;
+    background: var(--ui-hover);
+  }
+  .menu-cuenta-luz {
+    width: 0.5rem;
+    height: 0.5rem;
+    flex: none;
+    margin-top: 0.3rem;
+    border-radius: 999px;
+    background: #2f8f5b;
+  }
+  .menu-cuenta-punto[data-estado="local"],
+  .menu-cuenta-estado[data-estado="local"] .menu-cuenta-luz {
+    background: #d99a2b;
+  }
+  .menu-cuenta-punto[data-estado="trabajando"],
+  .menu-cuenta-estado[data-estado="trabajando"] .menu-cuenta-luz {
+    background: #6fa284;
+    animation: menu-cuenta-latido 1.6s ease-in-out infinite;
+  }
+  @keyframes menu-cuenta-latido {
+    50% {
+      opacity: 0.4;
+    }
+  }
+  .menu-cuenta-estado-texto {
+    display: block;
+    color: var(--ui-tinta);
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+  .menu-cuenta-ayuda {
+    display: block;
+    margin-top: 0.1rem;
+    color: var(--ui-tenue);
+    font-size: 11.5px;
+    line-height: 1.4;
+  }
+  .menu-cuenta-separador {
+    height: 1px;
+    margin: 0.3rem 0.4rem;
+    background: var(--ui-borde);
+  }
+  .menu-cuenta-grupo {
+    margin: 0;
+    padding: 0.35rem 0.75rem 0.15rem;
+    color: var(--ui-tenue);
+    font-size: 11.5px;
+    font-weight: 600;
+  }
+  .menu-cuenta [aria-checked="true"] > svg {
+    color: var(--ui-accion);
+  }
+  .menu-cuenta-interruptor {
+    position: relative;
+    width: 1.9rem;
+    height: 1.1rem;
+    flex: none;
+    border-radius: 999px;
+    background: rgb(20 54 43 / 0.22);
+    transition: background-color 180ms ease;
+  }
+  .menu-cuenta-interruptor::after {
+    content: "";
+    position: absolute;
+    top: 0.15rem;
+    left: 0.15rem;
+    width: 0.8rem;
+    height: 0.8rem;
+    border-radius: 999px;
+    background: #ffffff;
+    box-shadow: 0 1px 2px rgb(12 14 13 / 0.3);
+    transition: transform 180ms ease;
+  }
+  [aria-checked="true"] > .menu-cuenta-interruptor {
+    background: var(--ui-verde);
+  }
+  [aria-checked="true"] > .menu-cuenta-interruptor::after {
+    transform: translateX(0.8rem);
+  }
+  html[data-theme="dark"] .menu-cuenta-interruptor {
+    background: rgb(244 241 234 / 0.2);
+  }
+  html[data-theme="dark"] [aria-checked="true"] > .menu-cuenta-interruptor {
+    background: #c5a45d;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .menu-cuenta-punto,
+  .menu-cuenta-luz,
+  .menu-cuenta-interruptor,
+  .menu-cuenta-interruptor::after {
+    animation: none !important;
+    transition: none;
   }
 }

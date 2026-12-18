@@ -1,12 +1,12 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { cardinalDeAzimut } from '@/lib/solar';
 import { rumbo16 } from '@/lib/estudio-solar';
 import { TIPOS_PUNTO_CROQUIS, colorTipo, lineaPunto, type PuntoCroquis } from '@/lib/croquis-logistico';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { AlertTriangle, ChevronDown, Layers, MapPin, Route as RutaIcono, Table2 } from 'lucide-react';
+import { AlertTriangle, ChevronDown, Layers, MapPin, Navigation, Route as RutaIcono, Table2 } from 'lucide-react';
 import {
   ANILLO_M30,
   PERIMETRO_ZBEDEP_CENTRO,
@@ -21,7 +21,7 @@ import FichaFlotanteMapa from './FichaFlotanteMapa';
 import MatrizDistancias from './MatrizDistancias';
 import type { PuntoMatriz } from '@/lib/matriz-distancias';
 import { useIdioma } from './IdiomaContexto';
-import { COMUNIDADES_TERRITORIO, SALTOS_CANARIAS, SIN_FILTRO_TERRITORIO, encuadreDeFiltro, type FiltroTerritorio } from '@/lib/territorio';
+import { COMUNIDADES_TERRITORIO, SALTOS_CANARIAS, SIN_FILTRO_TERRITORIO, comunidadPorId, encuadreDeFiltro, unidadPorId, type FiltroTerritorio } from '@/lib/territorio';
 
 export type IdCapa = 'zbedep' | 'eliptica' | 'm30' | 'parques' | 'ruta';
 
@@ -162,7 +162,14 @@ export default function MapaLocalizaciones({
   etiquetaFicha = 'Ver ficha técnica',
   territorio,
   onTerritorio,
+  capasAbiertas,
+  fichaFlotante = true,
 }: {
+  /** Panel de capas abierto de inicio; sin indicarlo, abierto en pantallas anchas. */
+  capasAbiertas?: boolean;
+  /** Tarjeta flotante al pulsar un pin o elegir una localización. Si quien usa el mapa enseña ya su propia vista previa,
+   *  la apaga: nunca salen dos a la vez. */
+  fichaFlotante?: boolean;
   /** Territorio filtrado: al cambiar, el mapa se encuadra en su provincia, isla o comunidad. */
   territorio?: FiltroTerritorio;
   /** Salto rápido entre comunidades y entre islas de Canarias (solo equipo de gestión). */
@@ -211,7 +218,7 @@ export default function MapaLocalizaciones({
       ? { zbedep: soloCapas.includes('zbedep'), eliptica: soloCapas.includes('eliptica'), m30: soloCapas.includes('m30'), parques: soloCapas.includes('parques'), ruta: soloCapas.includes('ruta') }
       : { zbedep: true, eliptica: true, m30: false, parques: false, ruta: true },
   );
-  const [panelAbierto, setPanelAbierto] = useState(() => typeof window === 'undefined' || window.innerWidth >= 1024);
+  const [panelAbierto, setPanelAbierto] = useState(() => capasAbiertas ?? (typeof window === 'undefined' || window.innerWidth >= 1024));
 
   // ---------- Tarjeta flotante: se abre al pulsar un pin o al seleccionar una tarjeta del catálogo ----------
   const [fichaAbierta, setFichaAbierta] = useState<string | null>(null);
@@ -219,8 +226,10 @@ export default function MapaLocalizaciones({
   const [claveVista, setClaveVista] = useState(claveFoco);
   if (claveFoco !== claveVista) {
     setClaveVista(claveFoco);
-    setFichaAbierta(focusedId ?? activeId ?? null);
+    setFichaAbierta(fichaFlotante ? (focusedId ?? activeId ?? null) : null);
   }
+  // Una sola vista previa a la vez: mientras quien usa el mapa enseña la suya, la tarjeta flotante queda cerrada.
+  if (!fichaFlotante && fichaAbierta !== null) setFichaAbierta(null);
   const itemFicha = fichaAbierta ? items.find((item) => item.id === fichaAbierta) ?? null : null;
 
   // ---------- Radios desde la base o un punto de referencia ----------
@@ -721,6 +730,12 @@ export default function MapaLocalizaciones({
     { id: 'referencias', titulo: 'Referencias' },
   ];
 
+  // Salto entre regiones en un solo desplegable: comunidades, islas de Canarias y, si el filtro del catálogo ha elegido una
+  // provincia, también esa provincia (bajo su comunidad), para que el desplegable diga siempre dónde está el mapa.
+  const unidadElegida = territorio?.unidad ? unidadPorId(territorio.unidad) : null;
+  const provinciaElegida = unidadElegida && unidadElegida.tipo !== 'isla' ? unidadElegida : null;
+  const valorRegion = territorio?.comunidad ? (unidadElegida ? `${territorio.comunidad}:${unidadElegida.id}` : territorio.comunidad) : '';
+
   const datosFicha = itemFicha
     ? {
         id: itemFicha.id,
@@ -741,43 +756,37 @@ export default function MapaLocalizaciones({
       <div ref={mapContainerRef} className="z-0 h-full min-h-0 w-full rounded-sm border border-stone-300/40" />
 
       {onTerritorio && (
-        <div aria-label={t('Ir a una región')} className="mapa-regiones" data-mapa-regiones="" role="group">
-          <div className="mapa-regiones-lista">
-            {COMUNIDADES_TERRITORIO.map((comunidad) => {
-              const activa = territorio?.comunidad === comunidad.id;
-              return (
-                <button
-                  aria-pressed={activa}
-                  className="mapa-region"
-                  data-mapa-region={comunidad.id}
-                  key={comunidad.id}
-                  onClick={() => onTerritorio(activa && !territorio?.unidad ? SIN_FILTRO_TERRITORIO : { comunidad: comunidad.id, unidad: '' })}
-                  type="button"
-                >
-                  {t(comunidad.corto)}
-                </button>
-              );
-            })}
-          </div>
-          {territorio?.comunidad === 'canarias' && (
-            <div aria-label={t('Islas de Canarias')} className="mapa-regiones-lista" data-mapa-islas="" role="group">
-              {SALTOS_CANARIAS.map((isla) => {
-                const activa = territorio.unidad === isla.id;
-                return (
-                  <button
-                    aria-pressed={activa}
-                    className="mapa-region mapa-region-isla"
-                    data-mapa-isla={isla.id}
-                    key={isla.id}
-                    onClick={() => onTerritorio({ comunidad: 'canarias', unidad: activa ? '' : isla.id })}
-                    type="button"
-                  >
-                    {isla.nombre}
-                  </button>
-                );
-              })}
-            </div>
-          )}
+        <div className="mapa-regiones" data-mapa-regiones="">
+          <Navigation aria-hidden="true" className="mapa-regiones-icono" size={13} />
+          <select
+            aria-label={t('Ir a una región')}
+            className="mapa-regiones-select"
+            onChange={(evento) => {
+              const [idComunidad = '', unidad = ''] = evento.target.value.split(':');
+              const comunidad = comunidadPorId(idComunidad);
+              onTerritorio(comunidad ? { comunidad: comunidad.id, unidad } : SIN_FILTRO_TERRITORIO);
+            }}
+            title={t('Ir a una región')}
+            value={valorRegion}
+          >
+            <option value="">{t('Todas las comunidades')}</option>
+            {COMUNIDADES_TERRITORIO.map((comunidad) => (
+              <Fragment key={comunidad.id}>
+                <option data-mapa-region={comunidad.id} value={comunidad.id}>
+                  {t(comunidad.nombre)}
+                </option>
+                {provinciaElegida?.comunidad === comunidad.id && <option value={`${comunidad.id}:${provinciaElegida.id}`}>{`\u00a0\u00a0${provinciaElegida.nombre}`}</option>}
+              </Fragment>
+            ))}
+            <optgroup data-mapa-islas="" label={t('Islas de Canarias')}>
+              {SALTOS_CANARIAS.map((isla) => (
+                <option data-mapa-isla={isla.id} key={isla.id} value={`canarias:${isla.id}`}>
+                  {isla.nombre}
+                </option>
+              ))}
+            </optgroup>
+          </select>
+          <ChevronDown aria-hidden="true" className="mapa-regiones-flecha" size={13} />
         </div>
       )}
 

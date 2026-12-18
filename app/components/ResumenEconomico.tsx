@@ -47,7 +47,7 @@ export default function ResumenEconomico({
         aria-expanded={abierto}
         aria-haspopup="dialog"
         aria-label={`${t("Presupuesto de localizaciones")}${porcentaje !== null ? `: ${porcentaje}% ${t("consumido")}` : ""}`}
-        className="relative flex h-10 min-w-10 items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-[#D6D3D1]/70 bg-white px-2.5 text-xs font-semibold text-[#14362B] transition-colors hover:bg-[#F4F1EA]"
+        className="boton boton-secundario relative gap-1.5 px-2.5"
         onClick={() => fijarAbierto(!abierto)}
         title={t("Presupuesto de localizaciones")}
         type="button"

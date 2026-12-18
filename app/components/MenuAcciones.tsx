@@ -20,23 +20,28 @@ const SEPARACION = 6;
 // Primer pintado fuera de la pantalla (pero visible, para poder enfocar la primera opción): se mide y se coloca antes de
 // que el navegador lo enseñe.
 const FUERA: CSSProperties = { top: -9999, left: -9999 };
+// Opciones que se recorren con el teclado: las normales y las de marcar (tema, idioma), salvo las deshabilitadas.
+const OPCIONES = '[role^="menuitem"]:not([aria-disabled="true"])';
 
 /**
- * Botón «⋯» con un menú de acciones secundarias (Duplicar, Eliminar…). Así una acción destructiva nunca queda como un
- * botón rojo suelto. Teclado: flechas, Inicio y Fin recorren las opciones; Escape cierra y devuelve el foco al botón.
+ * Lo común de los menús flotantes (el «⋯» de acciones y el menú de cuenta): van en un portal junto a su botón, se cierran
+ * al pulsar fuera, cuando otra cosa se lleva el foco, al desplazar la página o al cambiar el tamaño de la ventana, y se
+ * recorren con el teclado: flechas, Inicio y Fin; Escape o Tab cierran y devuelven el foco al botón.
  */
-export default function MenuAcciones({ opciones, etiqueta, className = "" }: { opciones: OpcionMenuAcciones[]; etiqueta?: string; className?: string }) {
-  const { t } = useIdioma();
+export function useMenuFlotante() {
   const [abierto, setAbierto] = useState(false);
   const [posicion, setPosicion] = useState<CSSProperties>(FUERA);
   const boton = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
-  const id = useId();
-  const nombre = etiqueta ?? t("Más acciones");
 
   const cerrar = useCallback((devolverFoco: boolean) => {
     setAbierto(false);
     if (devolverFoco) boton.current?.focus({ preventScroll: true });
+  }, []);
+
+  const alternar = useCallback((valor?: boolean) => {
+    setPosicion(FUERA);
+    setAbierto((actual) => valor ?? !actual);
   }, []);
 
   // Coloca el menú bajo el botón, alineado a su derecha; si no cabe debajo, se abre hacia arriba.
@@ -49,7 +54,7 @@ export default function MenuAcciones({ opciones, etiqueta, className = "" }: { o
     const top = cabeDebajo ? disparador.bottom + SEPARACION : Math.max(MARGEN, disparador.top - SEPARACION - caja.height);
     const left = Math.min(Math.max(MARGEN, disparador.right - caja.width), window.innerWidth - caja.width - MARGEN);
     setPosicion({ top, left });
-    menu.current?.querySelector<HTMLElement>('[role="menuitem"]:not([aria-disabled="true"])')?.focus({ preventScroll: true });
+    menu.current?.querySelector<HTMLElement>(OPCIONES)?.focus({ preventScroll: true });
   }, [abierto]);
 
   // Se cierra al pulsar fuera, cuando otra cosa se lleva el foco (la paleta de comandos, un diálogo), al desplazar la
@@ -78,13 +83,9 @@ export default function MenuAcciones({ opciones, etiqueta, className = "" }: { o
     };
   }, [abierto, cerrar]);
 
-  // El menú va en un portal, pero los eventos de React siguen subiendo por el árbol: la tarjeta o la ficha que lo
-  // contiene no deben enterarse de lo que pasa dentro.
-  const aislar = (evento: SyntheticEvent) => evento.stopPropagation();
-
   const alTeclearMenu = (evento: KeyboardEvent<HTMLDivElement>) => {
     evento.stopPropagation();
-    const items = [...(menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([aria-disabled="true"])') ?? [])];
+    const items = [...(menu.current?.querySelectorAll<HTMLElement>(OPCIONES) ?? [])];
     if (items.length === 0) return;
     const actual = items.indexOf(document.activeElement as HTMLElement);
     const ir = (indice: number) => items[(indice + items.length) % items.length]?.focus({ preventScroll: true });
@@ -109,6 +110,23 @@ export default function MenuAcciones({ opciones, etiqueta, className = "" }: { o
     }
   };
 
+  return { abierto, posicion, boton, menu, cerrar, alternar, alTeclearMenu };
+}
+
+/**
+ * Botón «⋯» con un menú de acciones secundarias (Duplicar, Eliminar…). Así una acción destructiva nunca queda como un
+ * botón rojo suelto. Teclado: flechas, Inicio y Fin recorren las opciones; Escape cierra y devuelve el foco al botón.
+ */
+export default function MenuAcciones({ opciones, etiqueta, className = "" }: { opciones: OpcionMenuAcciones[]; etiqueta?: string; className?: string }) {
+  const { t } = useIdioma();
+  const { abierto, posicion, boton, menu, cerrar, alternar, alTeclearMenu } = useMenuFlotante();
+  const id = useId();
+  const nombre = etiqueta ?? t("Más acciones");
+
+  // El menú va en un portal, pero los eventos de React siguen subiendo por el árbol: la tarjeta o la ficha que lo
+  // contiene no deben enterarse de lo que pasa dentro.
+  const aislar = (evento: SyntheticEvent) => evento.stopPropagation();
+
   const elegir = (opcion: OpcionMenuAcciones) => {
     if (opcion.deshabilitada) return;
     cerrar(true);
@@ -126,15 +144,13 @@ export default function MenuAcciones({ opciones, etiqueta, className = "" }: { o
         data-menu-acciones=""
         onClick={(evento) => {
           evento.stopPropagation();
-          setPosicion(FUERA);
-          setAbierto((valor) => !valor);
+          alternar();
         }}
         onKeyDown={(evento) => {
           if (evento.key === "ArrowDown" || evento.key === "ArrowUp" || evento.key === "Enter" || evento.key === " ") evento.stopPropagation();
           if ((evento.key === "ArrowDown" || evento.key === "ArrowUp") && !abierto) {
             evento.preventDefault();
-            setPosicion(FUERA);
-            setAbierto(true);
+            alternar(true);
           }
         }}
         ref={boton}
