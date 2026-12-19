@@ -3745,3 +3745,210 @@ body {
     padding-inline: 0.5rem;
   }
 }
+
+/* =====================================================================================================================
+   Móvil (fase 5 de la mejora visual)
+   - Al bajar por el catálogo solo se quedan fijos el buscador, «Filtros» y la vista; el título y las métricas se van.
+   - Filtros en un panel que sube desde abajo. Tarjeta con la foto limpia: las acciones, en «⋯»; las miniaturas, puntos.
+   ===================================================================================================================== */
+@media screen and (max-width: 767px) {
+  /* La cabecera deja de ser una caja: así el buscador y los filtros se fijan respecto a toda la lista, sin el título. */
+  .catalogo-cabecera {
+    display: contents;
+  }
+  .catalogo-titulo {
+    container-type: inline-size;
+    align-items: center;
+    padding: 0.75rem 1rem 0.25rem;
+  }
+  .catalogo-fijo {
+    margin-top: 0;
+    padding: max(0.5rem, env(safe-area-inset-top, 0px)) 1rem 0.5rem;
+    border-bottom: 1px solid var(--ui-borde);
+    background: inherit;
+  }
+  .catalogo-fijo[data-fijo] {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+  }
+  .catalogo-fijo > label {
+    margin-bottom: 0.5rem;
+  }
+  .catalogo-fijo .barra-herramientas > button {
+    height: 2.5rem;
+    padding-inline: 0.9rem;
+    font-size: 13px;
+  }
+  /* El número de «Filtros» ya dice cuántos hay; para verlos y quitarlos, están los primeros en el panel. */
+  .catalogo-fijo .filtros-activos {
+    display: none;
+  }
+
+  /* ---------- Panel de filtros ---------- */
+  .hoja-fondo {
+    position: fixed;
+    inset: 0;
+    z-index: 2490;
+    background: rgb(14 26 21 / 0.5);
+    animation: locamad-overlay-in 180ms ease-out both;
+  }
+  .hoja-movil {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 2500;
+    display: flex;
+    max-height: 88dvh;
+    flex-direction: column;
+    border-radius: 1.25rem 1.25rem 0 0;
+    background: var(--ui-superficie);
+    box-shadow: 0 -20px 50px -20px rgb(0 0 0 / 0.5);
+    color: var(--ui-tinta);
+    outline: none;
+    animation: hoja-sube 240ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  }
+  .hoja-cabecera,
+  .hoja-pie {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 1rem;
+  }
+  .hoja-cabecera {
+    justify-content: space-between;
+    padding-right: 0.5rem;
+    border-bottom: 1px solid var(--ui-borde);
+  }
+  .hoja-pie {
+    padding-bottom: calc(0.5rem + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid var(--ui-borde);
+  }
+  .hoja-pie > .boton-principal {
+    flex: 1;
+    justify-content: center;
+  }
+  .hoja-cuerpo {
+    min-height: 0;
+    flex: 1 1 auto;
+    padding: 1rem;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .hoja-cuerpo button[aria-pressed],
+  .hoja-cuerpo label {
+    height: auto;
+    min-height: 2.5rem;
+  }
+  .hoja-cuerpo button[aria-pressed] {
+    font-size: 12.5px;
+  }
+  .hoja-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+  }
+  .hoja-chips > li {
+    max-width: 100%;
+  }
+  .hoja-chips button {
+    display: flex;
+    max-width: 100%;
+    min-height: 2.5rem;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0 0.8rem;
+    border: 1px solid var(--ui-borde-fuerte);
+    border-radius: 999px;
+    color: var(--ui-accion);
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+  .hoja-chips svg {
+    flex: none;
+  }
+
+  /* ---------- Tarjeta: foto limpia ---------- */
+  .tarjeta-cine:not(.tarjeta-compacta) .tarjeta-datos {
+    padding-top: 0.5rem;
+  }
+  .tarjeta-puntos {
+    bottom: 0.5rem;
+    left: 0.5rem;
+  }
+  /* El estado y la casilla se tocan en 40 px de alto, pero su color solo ocupa 28. */
+  .tarjeta-cine .pildora-estado,
+  .tarjeta-visor label {
+    border-block: 0.375rem solid transparent;
+    border-radius: 0.65rem;
+    background-clip: padding-box !important; /* el color de Sala Oscura lo reiniciaría */
+  }
+  .tarjeta-visor label {
+    top: 0.25rem;
+  }
+  .tarjeta-cine .tarjeta-insignias {
+    row-gap: 0.375rem;
+  }
+  .tarjeta-cine:not(.tarjeta-compacta) .tarjeta-verificacion {
+    margin-top: 0.5rem;
+  }
+  /* Punto pequeño, zona de toque grande. */
+  .tarjeta-punto {
+    width: 2rem;
+    height: 2rem;
+  }
+  .tarjeta-punto::before {
+    width: 0.5rem;
+    height: 0.5rem;
+  }
+}
+@keyframes hoja-sube {
+  from {
+    transform: translateY(100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hoja-movil,
+  .hoja-fondo {
+    animation-duration: 1ms;
+  }
+}
+
+/* Ficha impresa: las etiquetas llevan su recuadro y su color (los estilos de la base común son solo de pantalla). */
+@media print {
+  .locamad-detail-panel .etiqueta {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: auto;
+    padding: 2px 7px;
+    border: 1px solid #cfcabd;
+    border-radius: 4px;
+    background: #f4f2ec;
+    color: #4a4640;
+    font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1.4;
+    letter-spacing: 0;
+    text-transform: none;
+    white-space: nowrap;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .locamad-detail-panel .etiqueta:is([data-tono="ok"], [data-tono="base"]) {
+    border-color: #a9cdb4;
+    background: #e2efe5;
+    color: #22573a;
+  }
+  .locamad-detail-panel .etiqueta:is([data-tono="aviso"], [data-tono="zona"]) {
+    border-color: #dfc98b;
+    background: #f8edd0;
+    color: #6d4f10;
+  }
+  .locamad-detail-panel .etiqueta[data-tono="problema"] {
+    border-color: #dfa79f;
+    background: #f9e3df;
+    color: #9c3428;
+  }
+}

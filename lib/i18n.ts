@@ -2118,6 +2118,8 @@ export const DICCIONARIO_EN: Record<string, string> = {
   "Aviso a vecinos": "Neighbour notice",
   "Memoria del Ayuntamiento": "City Council report",
   "Estado y avisos": "Status and alerts",
+  // Móvil
+  "Ver": "Show",
 };
 
 export type Traductor = (texto: string) => string;

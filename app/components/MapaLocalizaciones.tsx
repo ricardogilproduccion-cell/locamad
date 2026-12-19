@@ -579,7 +579,11 @@ export default function MapaLocalizaciones({
     if (!map || !encuadre) return;
     map.invalidateSize();
     map.stop();
-    map.flyTo([encuadre.centro[0], encuadre.centro[1]], encuadre.zoom, { animate: true, duration: 0.8, easeLinearity: 0.25 });
+    const centro: L.LatLngTuple = [encuadre.centro[0], encuadre.centro[1]];
+    // En el catálogo del móvil el mapa está oculto (mide cero) y la animación daría coordenadas NaN: se coloca sin animar.
+    const { x: ancho, y: alto } = map.getSize();
+    if (ancho > 0 && alto > 0) map.flyTo(centro, encuadre.zoom, { animate: true, duration: 0.8, easeLinearity: 0.25 });
+    else map.setView(centro, encuadre.zoom, { animate: false });
     // Solo debe reaccionar a un cambio de región, no a cada render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [claveTerritorio]);

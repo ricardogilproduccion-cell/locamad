@@ -2,11 +2,14 @@
 
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, X } from "lucide-react";
+import { useAnchoMinimo } from "./useAnchoMinimo";
+import { useIdioma } from "./IdiomaContexto";
 
 /**
  * Botón de la barra contextual que despliega un panel limpio (popover). El panel se pinta fuera del contenedor con
  * posición fija: las cabeceras con scroll no lo recortan. Se cierra con Esc, al pulsar fuera o al desplazar la página.
+ * Con `hoja`, en móvil es un panel que sube desde abajo, con sus botones siempre a la vista («Limpiar» y «Ver N resultados»).
  */
 export default function PopoverBarra({
   etiqueta,
@@ -17,6 +20,8 @@ export default function PopoverBarra({
   ancho = 360,
   abierto: abiertoControlado,
   onAbiertoChange,
+  clase = "",
+  hoja,
   children,
 }: {
   etiqueta: string;
@@ -30,6 +35,9 @@ export default function PopoverBarra({
   ancho?: number;
   abierto?: boolean;
   onAbiertoChange?: (abierto: boolean) => void;
+  /** Clases extra del botón (p. ej. para que solo exista en móvil o en escritorio). */
+  clase?: string;
+  hoja?: { accion: string; alLimpiar?: () => void };
   children: ReactNode;
 }) {
   const [interno, setInterno] = useState(false);
@@ -45,6 +53,9 @@ export default function PopoverBarra({
   const panel = useRef<HTMLDivElement>(null);
   const [posicion, setPosicion] = useState<{ top: number; left: number; maxAlto: number } | null>(null);
   const id = useId();
+  const { t } = useIdioma();
+  const escritorio = useAnchoMinimo(768);
+  const comoHoja = Boolean(hoja) && !escritorio;
 
   // La posición se mide al abrir (y al cambiar el tamaño de la ventana), junto al botón.
   const medir = useCallback(() => {
@@ -57,9 +68,33 @@ export default function PopoverBarra({
     setPosicion({ top, left, maxAlto: Math.max(200, window.innerHeight - top - margen) });
   }, [ancho]);
 
+  // Panel del móvil: la página de detrás no se mueve y el foco entra en él y no sale con el tabulador.
+  useEffect(() => {
+    if (!abierto || !comoHoja) return;
+    const anterior = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    panel.current?.focus({ preventScroll: true });
+    const alTabular = (evento: KeyboardEvent) => {
+      if (evento.key !== "Tab" || !panel.current) return;
+      const campos = [...panel.current.querySelectorAll<HTMLElement>("button:not(:disabled), input, select")].filter((campo) => campo.getClientRects().length > 0);
+      const destino = evento.shiftKey ? campos[0] : campos[campos.length - 1];
+      const fuera = !panel.current.contains(document.activeElement) || document.activeElement === panel.current;
+      if (document.activeElement !== destino && !(fuera && evento.shiftKey)) return;
+      evento.preventDefault();
+      campos[evento.shiftKey ? campos.length - 1 : 0]?.focus();
+    };
+    document.addEventListener("keydown", alTabular);
+    return () => {
+      document.body.style.overflow = anterior;
+      document.removeEventListener("keydown", alTabular);
+    };
+  }, [abierto, comoHoja]);
+
   useEffect(() => {
     if (!abierto) return;
     const alPulsar = (evento: PointerEvent) => {
+      // En el panel del móvil cierra su fondo, al soltar: si se cerrara al tocar, el toque llegaría a la tarjeta de detrás.
+      if (comoHoja) return;
       const destino = evento.target as Node;
       if (panel.current?.contains(destino) || boton.current?.contains(destino)) return;
       fijar(false);
@@ -70,6 +105,7 @@ export default function PopoverBarra({
       boton.current?.focus();
     };
     const alDesplazar = (evento: Event) => {
+      if (comoHoja) return;
       if (panel.current && evento.target instanceof Node && panel.current.contains(evento.target)) return;
       fijar(false);
     };
@@ -83,7 +119,7 @@ export default function PopoverBarra({
       document.removeEventListener("pointerdown", alPulsar);
       document.removeEventListener("keydown", alTecla);
     };
-  }, [abierto, fijar, medir]);
+  }, [abierto, comoHoja, fijar, medir]);
 
   return (
     <>
@@ -94,7 +130,7 @@ export default function PopoverBarra({
         aria-label={etiquetaAccesible}
         className={`flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-[11px] font-semibold transition-all duration-200 ${
           abierto || contador > 0 ? "border-[#14362B] bg-[#14362B] text-white" : "border-[#D6D3D1]/70 bg-white text-[#2B2F2A] hover:border-[#14362B]"
-        }`}
+        } ${clase}`}
         onClick={() => {
           medir();
           fijar(!abierto);
@@ -112,6 +148,33 @@ export default function PopoverBarra({
         <ChevronDown aria-hidden="true" className={`transition-transform duration-200 ${abierto ? "rotate-180" : ""}`} size={12} />
       </button>
       {abierto &&
+        comoHoja &&
+        hoja &&
+        createPortal(
+          <div className="locamad-no-print">
+            <div aria-hidden="true" className="hoja-fondo" onClick={() => fijar(false)} />
+            <div aria-label={etiquetaAccesible ?? etiqueta} aria-modal="true" className="hoja-movil" id={id} ref={panel} role="dialog" tabIndex={-1}>
+              <div className="hoja-cabecera">
+                <p className="font-serif text-xl">{etiqueta}</p>
+                <button aria-label={t("Cerrar")} className="boton boton-discreto boton-icono" onClick={() => fijar(false)} type="button">
+                  <X aria-hidden="true" size={18} />
+                </button>
+              </div>
+              <div className="hoja-cuerpo">{children}</div>
+              <div className="hoja-pie">
+                <button className="boton boton-secundario" disabled={!hoja.alLimpiar} onClick={hoja.alLimpiar} type="button">
+                  {t("Limpiar")}
+                </button>
+                <button className="boton boton-principal" onClick={() => fijar(false)} type="button">
+                  {hoja.accion}
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
+      {abierto &&
+        !comoHoja &&
         posicion &&
         createPortal(
           <div

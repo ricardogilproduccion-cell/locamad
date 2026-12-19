@@ -59,7 +59,7 @@ import PortadaArquitectonica from "./PortadaArquitectonica";
 import { CintaTecnica, VisorEncuadre } from "./CintaTecnica";
 import InspectorCinematico, { type DatosInspector } from "./InspectorCinematico";
 import { ledsDeLocalizacion } from "@/lib/led-estado";
-import { AJUSTES_MESA_INICIALES, BarraControlesMesa, FotoCinematografica, ListaOpciones, SelectorEncuadre, SelectorVista, type AjustesMesa } from "./MesaDeLuz";
+import { AJUSTES_MESA_INICIALES, BarraControlesMesa, FotoCinematografica, ListaOpciones, OPCIONES_ENCUADRE, SelectorEncuadre, SelectorVista, type AjustesMesa } from "./MesaDeLuz";
 import { MAX_COMPARADAS } from "@/lib/comparador";
 import { CargandoModal, CargandoVista, falloCarga, usePrecarga } from "./diferido";
 import FechaPrevistaRodaje from "./FechaPrevistaRodaje";
@@ -418,6 +418,15 @@ const OPCIONES_AMBITO: ReadonlyArray<readonly [AmbitoBusqueda, string, string]> 
   ["internet", "En internet", "Solo sitios nuevos en internet"],
 ];
 
+/** Vistas que se pueden elegir en móvil (en escritorio son las pestañas de arriba). */
+const OPCIONES_VISTA_MOVIL: ReadonlyArray<readonly ["dividida" | "tablero" | "comparador" | "jornada" | "lookbook", string, string]> = [
+  ["dividida", "Lista", ""],
+  ["tablero", "Tablero", ""],
+  ["comparador", "Comparar", ""],
+  ["jornada", "Jornada", ""],
+  ["lookbook", "Lookbook", ""],
+];
+
 /** Nombre corto para un botón de la barra: el completo va en su etiqueta accesible. */
 const recortarNombre = (texto: string, maximo = 18) => (texto.length > maximo ? `${texto.slice(0, maximo - 1).trimEnd()}…` : texto);
 
@@ -771,6 +780,7 @@ function ExploradorInterno({
   // Pestaña visible de la ficha lateral (vuelve a "Técnica y Logística" al cambiar de localización).
   // Ficha con el pase operativo abierto (se abre desde «Documentos»).
   const [paseDeId, setPaseDeId] = useState<string | null>(null);
+  const [menuVistaMovil, setMenuVistaMovil] = useState(false);
   const [pestanaFicha, setPestanaFicha] = useState<{ id: string; pestana: PestanaFicha }>({ id: "", pestana: "visual" });
   // Subida rápida de foto de portada (se guarda en este navegador, como el resto de ediciones locales).
   const inputFotoRapidaRef = useRef<HTMLInputElement | null>(null);
@@ -2438,6 +2448,8 @@ function ExploradorInterno({
   // Enviar a jornada: producción y administración; nunca en la vista de cliente ni para invitados.
   const puedeEnviarAJornada = puedeGestionar && !ocultarInterno && !vistaCliente;
   const tarjetasCompactas = escritorio && vista !== "galeria";
+  // En móvil la tarjeta conserva la foto grande, pero limpia: sus acciones van en «⋯» y las miniaturas son puntos, como en la compacta.
+  const accionesEnMenu = tarjetasCompactas || !escritorio;
   const abrirEnvioJornada = (ids: string[]) => {
     if (puedeEnviarAJornada && ids.length > 0) setEnvioJornada(ids);
   };
@@ -4384,9 +4396,9 @@ function ExploradorInterno({
       <main ref={mainRef} className={`grid min-h-[calc(100vh-64px-4rem-env(safe-area-inset-bottom,0px))] w-full grid-cols-1 md:h-auto md:min-h-0 md:flex-1 md:grid-rows-[minmax(0,1fr)] ${vista === "dividida" ? "md:grid-cols-[45%_55%]" : "md:grid-cols-1"}`}>
         {/* Sección de Catálogo / Filtros: Visible en desktop o si en móvil se pulsa 'Lista' */}
         <section className={`${vistaMovil === "lista" ? "flex" : "hidden"} ${vista === "mapa" ? "md:hidden" : "md:flex"} min-h-[500px] flex-col ${vista === "dividida" ? "border-r border-[#D6D3D1]/70" : ""} bg-[#F4F1EA] md:h-full md:min-h-0 md:overflow-y-auto md:overscroll-contain`}>
-          <div className={`${vista === "comparador" || vista === "jornada" ? "" : vista === "tablero" ? "md:sticky md:max-h-[70vh] md:overflow-y-auto" : `sticky max-h-[70vh] overflow-y-auto ${filtradas.length === 0 ? "max-md:static max-md:max-h-none max-md:overflow-visible" : ""} ${filtradas.length === 0 && chipsActivos.every((chip) => chip.id === "busqueda") ? "max-md:[&_[data-contador-filtros]]:hidden" : ""}`} @container top-0 z-10 shrink-0 border-b border-[#D6D3D1]/70 bg-[#F4F1EA] px-4 pb-2.5 pt-3 sm:px-6`}>
+          <div className={`${vista === "comparador" || vista === "jornada" ? "" : vista === "tablero" ? "md:sticky md:max-h-[70vh] md:overflow-y-auto" : `sticky max-h-[70vh] overflow-y-auto ${filtradas.length === 0 ? "max-md:static max-md:max-h-none max-md:overflow-visible" : ""} ${filtradas.length === 0 && chipsActivos.every((chip) => chip.id === "busqueda") ? "max-md:[&_[data-contador-filtros]]:hidden" : ""}`} catalogo-cabecera @container top-0 z-10 shrink-0 border-b border-[#D6D3D1]/70 bg-[#F4F1EA] px-4 pb-2.5 pt-3 sm:px-6`}>
             {/* Cabecera editorial: título, métricas en una línea y las dos acciones principales */}
-            <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
+            <div className="catalogo-titulo flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                   <h1 className="font-serif text-[1.6rem] font-normal leading-none tracking-tight text-[#14362B] sm:text-[1.9rem]">{t("Localizaciones")}</h1>
@@ -4396,29 +4408,6 @@ function ExploradorInterno({
                       : String(filtradas.length).padStart(2, "0")}
                     /{String(ambitoBusqueda === "internet" ? resultadosInternet.length : localizacionesCatalogo.length).padStart(2, "0")}
                   </span>
-                {!vistaCliente && (
-                  <div aria-label={t("Vista")} className="flex w-full flex-wrap rounded-3xl border border-[#D6D3D1]/70 bg-white p-0.5 md:hidden" role="group">
-                    {(
-                      [
-                        ["dividida", "Lista"],
-                        ["tablero", "Tablero"],
-                        ["comparador", "Comparar"],
-                        ["jornada", "Jornada"],
-                        ["lookbook", "Lookbook"],
-                      ] as const
-                    ).filter(([id]) => !ocultarInterno || id !== "tablero").map(([id, etiqueta]) => (
-                      <button
-                        aria-pressed={vista === id || (id === "dividida" && vista !== "tablero" && vista !== "comparador" && vista !== "jornada")}
-                        className={`h-10 flex-auto rounded-full px-3 text-[11px] font-semibold ${vista === id || (id === "dividida" && vista !== "tablero" && vista !== "comparador" && vista !== "jornada") ? "bg-[#14362B] text-white" : "text-[#6B6962]"}`}
-                        key={id}
-                        onClick={() => elegirVista(id)}
-                        type="button"
-                      >
-                        {t(etiqueta)}
-                      </button>
-                    ))}
-                  </div>
-                )}
                 </div>
                 <p
                   aria-label={t("Métricas del catálogo")}
@@ -4467,7 +4456,7 @@ function ExploradorInterno({
                     ) : (
                       <>
                         <span className="@max-[46rem]:hidden">{`${t("Exportar Dossier PDF")} (${filtradas.length})`}</span>
-                        <span className="@min-[46rem]:hidden">{`${t("Dossier PDF")} (${filtradas.length})`}</span>
+                        <span className="@min-[46rem]:hidden">{t("Dossier PDF")}<span className="max-md:hidden">{` (${filtradas.length})`}</span></span>
                       </>
                     )}
                   </button>
@@ -4476,7 +4465,11 @@ function ExploradorInterno({
               </div>
             </div>
 
-            <div aria-label={t("Buscador global de localizaciones")} className="mt-3">
+            <div
+              aria-label={t("Buscador global de localizaciones")}
+              className="catalogo-fijo mt-3"
+              data-fijo={filtradas.length > 0 && vista !== "comparador" && vista !== "jornada" && vista !== "tablero" ? "" : undefined}
+            >
               {/* En escritorio el buscador principal vive en la cabecera; aquí solo se muestra en móvil/tablet. */}
               <label className="mb-2.5 flex h-10 items-center gap-2.5 rounded-md border border-[#D6D3D1]/70 bg-white px-3 text-[#6B6962] focus-within:border-[#14362B] md:hidden">
                 <Search aria-hidden="true" size={16} />
@@ -4499,28 +4492,15 @@ function ExploradorInterno({
 
               {/* Barra contextual única: ámbito y zona, filtros, y los controles de cámara y luz de la Mesa de Luz */}
               <div aria-label={t("Barra de herramientas del catálogo")} className="barra-herramientas flex flex-wrap items-center gap-2" role="toolbar">
-                <PopoverBarra
-                  ancho={340}
-                  etiqueta={t(NOMBRE_AMBITO[ambitoBusqueda])}
-                  etiquetaAccesible={`${t("Ámbito de búsqueda")}: ${t(NOMBRE_AMBITO[ambitoBusqueda])}`}
-                  icono={<Search aria-hidden="true" size={13} />}
-                >
-                  <ListaOpciones etiqueta="Ámbito de búsqueda" onChange={setAmbitoBusqueda} opciones={OPCIONES_AMBITO} valor={ambitoBusqueda} />
-                </PopoverBarra>
                 {(() => {
+                  const listaAmbito = <ListaOpciones etiqueta="Ámbito de búsqueda" onChange={setAmbitoBusqueda} opciones={OPCIONES_AMBITO} valor={ambitoBusqueda} />;
                   // Una sola «Zona»: el territorio del catálogo y, si se busca fuera, la zona de la búsqueda en internet.
                   const unidadElegida = filtroTerritorio.unidad ? unidadPorId(filtroTerritorio.unidad) : null;
                   const comunidadElegida = filtroTerritorio.comunidad ? comunidadPorId(filtroTerritorio.comunidad) : null;
                   const zonaElegida =
                     unidadElegida?.nombre ??
                     (comunidadElegida ? t(comunidadElegida.nombre) : ambitoBusqueda !== "catalogo" && zonaId !== ZONA_CAM.id ? resolverZona(zonaId).nombre : null);
-                  return (
-                    <PopoverBarra
-                      ancho={340}
-                      etiqueta={zonaElegida ? recortarNombre(zonaElegida) : t("Zona")}
-                      etiquetaAccesible={`${t("Zona")}: ${zonaElegida ?? t("Todas")}`}
-                      icono={<MapPin aria-hidden="true" size={13} />}
-                    >
+                  const panelZona = (
                       <div className="space-y-4">
                         <div className="space-y-1.5" data-filtro-territorio="">
                           <p className="text-[9px] font-bold uppercase tracking-[0.16em] text-[#7D5A30]">{t("Territorio")}</p>
@@ -4591,19 +4571,60 @@ function ExploradorInterno({
                           </div>
                         )}
                       </div>
-                    </PopoverBarra>
                   );
-                })()}
+                  const numeroResultados = ambitoBusqueda === "internet" ? resultadosInternet.length : filtradas.length;
+                  // En escritorio, ámbito y zona tienen su desplegable; en móvil van dentro del panel de filtros.
+                  return (
+                    <>
+                <PopoverBarra
+                  ancho={340}
+                  clase="max-md:hidden"
+                  etiqueta={t(NOMBRE_AMBITO[ambitoBusqueda])}
+                  etiquetaAccesible={`${t("Ámbito de búsqueda")}: ${t(NOMBRE_AMBITO[ambitoBusqueda])}`}
+                  icono={<Search aria-hidden="true" size={13} />}
+                >
+                  {listaAmbito}
+                </PopoverBarra>
+                <PopoverBarra
+                  ancho={340}
+                  clase="max-md:hidden"
+                  etiqueta={zonaElegida ? recortarNombre(zonaElegida) : t("Zona")}
+                  etiquetaAccesible={`${t("Zona")}: ${zonaElegida ?? t("Todas")}`}
+                  icono={<MapPin aria-hidden="true" size={13} />}
+                >
+                  {panelZona}
+                </PopoverBarra>
                 <PopoverBarra
                   abierto={mostrarFiltrosMovil}
                   ancho={420}
                   contador={chipsActivos.length}
                   etiqueta={t("Filtros")}
                   icono={<SlidersHorizontal aria-hidden="true" size={13} />}
+                  hoja={{
+                    accion: `${t("Ver")} ${numeroResultados} ${t(numeroResultados === 1 ? "resultado" : "resultados")}`,
+                    alLimpiar: chipsActivos.length > 0 ? quitarTodosLosFiltros : undefined,
+                  }}
                   onAbiertoChange={setMostrarFiltrosMovil}
                 >
                   <div className="space-y-4" id="filtros-avanzados">
-                    <div className="flex items-center justify-between gap-3">
+                    {!escritorio && (
+                      <>
+                        {chipsActivos.length > 0 && (
+                          <ul aria-label={t("Filtros activos")} className="hoja-chips">
+                            {chipsActivos.map((chip) => (
+                              <li key={chip.id}>
+                                <button aria-label={`${t("Quitar filtro")}: ${chip.etiqueta}`} onClick={chip.quitar} type="button">
+                                  <span className="truncate">{chip.etiqueta}</span> <X aria-hidden="true" size={14} />
+                                </button>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                        {panelZona}
+                        {listaAmbito}
+                      </>
+                    )}
+                    <div className="flex items-center justify-between gap-3 max-md:hidden">
                       <p className="font-serif text-xl text-[#14362B]">{t("Filtros")}</p>
                       {chipsActivos.length > 0 && (
                         <button className="text-[11px] font-medium text-[#6B6962] underline underline-offset-2 transition-colors hover:text-[#14362B]" onClick={quitarTodosLosFiltros} type="button">
@@ -4866,8 +4887,37 @@ function ExploradorInterno({
                   ))}
                 </div>
                     </section>
+                    {!escritorio && vista !== "galeria" && vista !== "comparador" && (
+                      <section className="border-t border-[#D6D3D1]/50 pt-3">
+                        <ListaOpciones etiqueta="Encuadre" onChange={(encuadre) => setAjustesMesa({ ...ajustesMesa, encuadre })} opciones={OPCIONES_ENCUADRE} valor={ajustesMesa.encuadre} />
+                      </section>
+                    )}
                   </div>
                 </PopoverBarra>
+                    </>
+                  );
+                })()}
+                {!vistaCliente && (
+                  <PopoverBarra
+                    abierto={menuVistaMovil}
+                    ancho={260}
+                    clase="md:hidden"
+                    etiqueta={t(OPCIONES_VISTA_MOVIL.find(([id]) => id === vista)?.[1] ?? "Lista")}
+                    etiquetaAccesible={`${t("Vista")}: ${t(OPCIONES_VISTA_MOVIL.find(([id]) => id === vista)?.[1] ?? "Lista")}`}
+                    icono={<LayoutDashboard aria-hidden="true" size={13} />}
+                    onAbiertoChange={setMenuVistaMovil}
+                  >
+                    <ListaOpciones
+                      etiqueta="Vista"
+                      onChange={(id) => {
+                        setMenuVistaMovil(false);
+                        elegirVista(id);
+                      }}
+                      opciones={OPCIONES_VISTA_MOVIL.filter(([id]) => !ocultarInterno || id !== "tablero")}
+                      valor={OPCIONES_VISTA_MOVIL.find(([id]) => id === vista)?.[0] ?? "dividida"}
+                    />
+                  </PopoverBarra>
+                )}
                 {(vista === "galeria" || vista === "comparador") && (
                   // Controles de cámara y luz: en pantallas medias forman una segunda fila ordenada (no un salto accidental); con espacio, siguen en la misma línea.
                   <div className="flex flex-wrap items-center gap-2 max-xl:w-full max-xl:border-t max-xl:border-[#E7E5E0] max-xl:pt-2 xl:contents">
@@ -4879,7 +4929,7 @@ function ExploradorInterno({
                     )}
                   </div>
                 )}
-                {vista !== "galeria" && vista !== "comparador" && vista !== "tablero" && vista !== "jornada" && <SelectorEncuadre ajustes={ajustesMesa} onChange={setAjustesMesa} />}
+                {vista !== "galeria" && vista !== "comparador" && vista !== "tablero" && vista !== "jornada" && <SelectorEncuadre ajustes={ajustesMesa} clase="max-md:hidden" onChange={setAjustesMesa} />}
                 {/* Filtros activos en la misma fila: los que caben y «+N» con el resto */}
                 {chipsActivos.length > 0 && (
                   <div aria-label={t("Filtros activos")} className={`filtros-activos flex min-w-0 flex-[1_1_5rem] items-center gap-1.5 ${filtradas.length === 0 && chipsActivos.every((chip) => chip.id === "busqueda") ? "max-md:hidden" : ""}`} role="group">
@@ -5234,7 +5284,7 @@ function ExploradorInterno({
                     ] as const).filter(([etiquetaBoton]) => etiquetaBoton !== "Enviar a jornada" || puedeEnviarAJornada);
                     // Estado (con su menú para cambiarlo): sobre la foto en la tarjeta grande; junto al título en la compacta.
                     const pildoraEstado = ocultarInterno ? null : (
-                      <span className={tarjetasCompactas ? "relative shrink-0" : "absolute right-2.5 top-2.5"}>
+                      <span className={accionesEnMenu ? "relative shrink-0" : "absolute right-2.5 top-2.5"}>
                         {puedeGestionarReal ? (
                           <button
                             aria-expanded={menuEstadoId === localizacion.id}
@@ -5278,7 +5328,7 @@ function ExploradorInterno({
                       </span>
                     );
                     const opcionesMenu: OpcionMenuAcciones[] = [
-                      ...(tarjetasCompactas
+                      ...(accionesEnMenu
                         ? [
                             {
                               id: "ficha",
@@ -5407,7 +5457,7 @@ function ExploradorInterno({
                                   encuadre={ajustesMesa.encuadre}
                                   escena={String(index + 1).padStart(2, "0")}
                                   leds={ledsTarjeta(localizacion)}
-                                  soloLeds={tarjetasCompactas}
+                                  soloLeds={accionesEnMenu}
                                 />
                                 {vistaCliente && fotosCard.length > 0 && (
                                   <button
@@ -5422,7 +5472,7 @@ function ExploradorInterno({
                                 )}
                                 {botonAnadirFoto}
 
-                                {!tarjetasCompactas && fotosCard.length > 1 && (
+                                {!accionesEnMenu && fotosCard.length > 1 && (
                                   <span className={`absolute bottom-9 left-2 z-[3] flex max-w-[60%] gap-1 [@media(pointer:coarse)]:max-w-[88%] ${visibleAlHover}`}>
                                     {fotosCard.slice(0, 5).map((foto, indice) => (
                                       <button
@@ -5443,7 +5493,7 @@ function ExploradorInterno({
                                     ))}
                                   </span>
                                 )}
-                                {tarjetasCompactas && fotosCard.length > 1 && (
+                                {accionesEnMenu && fotosCard.length > 1 && (
                                   <span className="tarjeta-puntos">
                                     {fotosCard.slice(0, 5).map((foto, indice) => (
                                       <button
@@ -5462,7 +5512,7 @@ function ExploradorInterno({
                                   </span>
                                 )}
 
-                                {!tarjetasCompactas && (
+                                {!accionesEnMenu && (
                                 <span className={`absolute right-2 top-1/2 flex -translate-y-1/2 flex-col gap-1.5 ${visibleAlHover}`}>
                                   {accionesTarjeta.map(([etiquetaBoton, icono, accion]) => (
                                     <button
@@ -5519,9 +5569,9 @@ function ExploradorInterno({
                             )}
                           </label>
 
-                          {!tarjetasCompactas && pildoraEstado}
+                          {!accionesEnMenu && pildoraEstado}
                           {!ocultarInterno && leerPrioridad(gestionLocal[localizacion.id]?.prioridad) && (
-                            <span className={tarjetasCompactas ? "hidden" : "absolute right-2.5 top-11 z-[3]"}>
+                            <span className={accionesEnMenu ? "hidden" : "absolute right-2.5 top-11 z-[3]"}>
                               <InsigniaPrioridad valor={gestionLocal[localizacion.id]?.prioridad} />
                             </span>
                           )}
@@ -5536,8 +5586,8 @@ function ExploradorInterno({
                               </span>
                               <span className="cifra shrink-0 font-semibold text-stone-700">{formatearContador(index + 1, filtradas.length)}</span>
                             </p>
-                            {tarjetasCompactas && pildoraEstado}
-                            {tarjetasCompactas && menuTarjeta}
+                            {accionesEnMenu && pildoraEstado}
+                            {accionesEnMenu && menuTarjeta}
                           </div>
                           <h3 className="tarjeta-titulo mt-1.5 line-clamp-2 font-serif text-[1.65rem] font-normal leading-[1.1] tracking-tight text-[#111111] transition-colors duration-300 group-hover:text-[#14362B]">
                             {localizacion.nombre}
@@ -5589,10 +5639,10 @@ function ExploradorInterno({
                             const hayInsignias =
                               localizacion.esZbedepCentro || localizacion.esZbe || localizacion.espacioBaseProd || !!plazoInsignia || mostrarAsignacion || jornadas.length > 0 ||
                               (!ocultarInterno && (permisoEstadoValido(g?.permisoEstado) || evaluarTramite(g?.tramite).requiereAtencion || !!g?.clienteFeedback?.length)) ||
-                              (tarjetasCompactas && !ocultarInterno && !!leerPrioridad(g?.prioridad));
+                              (accionesEnMenu && !ocultarInterno && !!leerPrioridad(g?.prioridad));
                             return hayInsignias ? (
-                              <FilaEtiquetas className="tarjeta-insignias mt-2.5" etiqueta={t("Etiquetas técnicas")} ordenar unaLinea={tarjetasCompactas}>
-                                {tarjetasCompactas && !ocultarInterno && <InsigniaPrioridad valor={g?.prioridad} />}
+                              <FilaEtiquetas className="tarjeta-insignias mt-2.5" etiqueta={t("Etiquetas técnicas")} ordenar unaLinea={accionesEnMenu}>
+                                {accionesEnMenu && !ocultarInterno && <InsigniaPrioridad valor={g?.prioridad} />}
                                 {localizacion.esZbedepCentro && <span className="insignia-tec etiqueta" data-tono="zona">ZBEDEP</span>}
                                 {localizacion.esZbe && <span className="insignia-tec etiqueta" data-tono="aviso">ZBE</span>}
                                 {localizacion.espacioBaseProd && <span className="insignia-tec etiqueta" data-tono="base">{t("Base prod.")}</span>}
@@ -5638,13 +5688,15 @@ function ExploradorInterno({
                           {/* Pie: accesos a cartografía y ficha. En la tarjeta compacta todo esto vive en el menú «⋯» */}
                           {!tarjetasCompactas && (
                             <div className="mt-auto flex items-center gap-1 pt-4">
-                              <EnlacesMapa
-                                claseCatastro="boton boton-discreto boton-icono"
-                                claseEnlace="boton boton-discreto boton-icono"
-                                compacto
-                                lugar={localizacion}
-                                onCatastro={() => setNotificacion("Coordenadas copiadas: pégalas en el buscador del visor del Catastro.")}
-                              />
+                              {!accionesEnMenu && (
+                                <EnlacesMapa
+                                  claseCatastro="boton boton-discreto boton-icono"
+                                  claseEnlace="boton boton-discreto boton-icono"
+                                  compacto
+                                  lugar={localizacion}
+                                  onCatastro={() => setNotificacion("Coordenadas copiadas: pégalas en el buscador del visor del Catastro.")}
+                                />
+                              )}
                               <button
                                 className="boton boton-secundario ml-auto"
                                 onClick={(event) => {
@@ -5655,7 +5707,7 @@ function ExploradorInterno({
                               >
                                 {t("Ver ficha")} <ArrowUpRight aria-hidden="true" size={15} />
                               </button>
-                              {menuTarjeta}
+                              {!accionesEnMenu && menuTarjeta}
                             </div>
                           )}
                         </div>
@@ -6864,15 +6916,13 @@ function ExploradorInterno({
       {/* Barra de navegación inferior móvil fija (Bottom Navigation Bar) */}
       <nav
         aria-label={t("Navegación móvil")}
-        className={`cine-nav-movil fixed bottom-0 left-0 right-0 z-50 grid items-end border-t border-[#294236] bg-[#142921] px-2 pb-[env(safe-area-inset-bottom,0px)] text-white shadow-xl md:hidden ${
+        className={`cine-nav-movil fixed bottom-0 left-0 right-0 z-50 grid items-end px-2 md:hidden ${
           puedeGestionar ? "grid-cols-[1fr_auto_1fr]" : "grid-cols-2"
         }`}
       >
         <button
           aria-pressed={vistaMovil === "lista"}
-          className={`flex min-h-16 flex-col items-center justify-center gap-1 py-1 text-xs font-medium transition-all duration-200 active:scale-95 ${
-            vistaMovil === "lista" ? "font-bold text-emerald-400" : "text-neutral-400 hover:text-white"
-          }`}
+          className="flex min-h-16 flex-col items-center justify-center gap-1 py-1 text-xs font-medium transition-transform duration-200 active:scale-95"
           onClick={() => {
             setVistaMovil("lista");
             setLocalizacionActivaId(null);
@@ -6886,7 +6936,7 @@ function ExploradorInterno({
         {puedeGestionar && (
           <button
             aria-label={t("Captura rápida")}
-            className="-mt-5 mb-1 flex min-w-[8.5rem] flex-col items-center justify-center gap-0.5 rounded-3xl border-4 border-[#142921] bg-emerald-600 px-4 py-2 text-white shadow-lg transition-all duration-200 active:scale-95"
+            className="nav-movil-captura -mt-5 mb-1 flex min-w-[8.5rem] flex-col items-center justify-center gap-0.5 rounded-3xl border-4 px-4 py-2 transition-transform duration-200 active:scale-95"
             onClick={() => setCapturaRapida(true)}
             type="button"
           >
@@ -6897,9 +6947,7 @@ function ExploradorInterno({
 
         <button
           aria-pressed={vistaMovil === "mapa"}
-          className={`flex min-h-16 flex-col items-center justify-center gap-1 py-1 text-xs font-medium transition-all duration-200 active:scale-95 ${
-            vistaMovil === "mapa" ? "font-bold text-emerald-400" : "text-neutral-400 hover:text-white"
-          }`}
+          className="flex min-h-16 flex-col items-center justify-center gap-1 py-1 text-xs font-medium transition-transform duration-200 active:scale-95"
           onClick={() => {
             setVistaMovil("mapa");
             setLocalizacionActivaId(null);

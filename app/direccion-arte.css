@@ -164,11 +164,6 @@
   }
 
   /* Botón central de la navegación móvil: verde bosque con filete dorado. */
-  nav.cine-nav-movil .bg-emerald-600 {
-    background-color: #1f5440;
-    box-shadow: 0 0 0 1px rgb(197 164 93 / 0.7), 0 10px 22px -10px rgb(0 0 0 / 0.8);
-  }
-
   /* La tarjeta flotante del mapa queda por encima de la barra de selección, si la hay. */
   @media (min-width: 768px) {
     body:has(.barra-seleccion) .ficha-mapa {

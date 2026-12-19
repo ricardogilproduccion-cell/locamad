@@ -145,7 +145,7 @@ export function ListaOpciones<T extends string>({ etiqueta, valor, opciones, onC
             >
               <span className="min-w-0 flex-1">
                 <span className="block text-xs font-semibold text-[#111111]">{t(texto)}</span>
-                <span className="block text-[11px] leading-4 text-[#6B6962]">{t(detalle)}</span>
+                {detalle && <span className="block text-[11px] leading-4 text-[#6B6962]">{t(detalle)}</span>}
               </span>
               {valor === id && <Check aria-hidden="true" className="shrink-0 text-[#14362B]" size={15} />}
             </button>
@@ -158,7 +158,7 @@ export function ListaOpciones<T extends string>({ etiqueta, valor, opciones, onC
 
 const NOMBRE_LUZ: Record<LuzMesa, string> = { natural: "Natural", golden: "Golden Hour", bn: "B&N" };
 
-const OPCIONES_ENCUADRE: ReadonlyArray<readonly [EncuadreMesa, string, string]> = [
+export const OPCIONES_ENCUADRE: ReadonlyArray<readonly [EncuadreMesa, string, string]> = [
   ["16:9", "16:9 (TV / Streaming)", "Panorámica estándar de televisión y plataformas"],
   ["2.39", "2.39:1 Scope", "Cine anamórfico: barras superior e inferior"],
   ["1.85", "1.85:1 Flat", "Cine estándar: ligeras barras superior e inferior"],
@@ -226,11 +226,11 @@ export function BarraControlesMesa({ ajustes, onChange }: { ajustes: AjustesMesa
 }
 
 /** Encuadre del visor en Lista y mapa: un desplegable pequeño con las mismas opciones que el de la Mesa de Luz. */
-export function SelectorEncuadre({ ajustes, onChange }: { ajustes: AjustesMesa; onChange: (ajustes: AjustesMesa) => void }) {
+export function SelectorEncuadre({ ajustes, onChange, clase }: { ajustes: AjustesMesa; onChange: (ajustes: AjustesMesa) => void; clase?: string }) {
   const { t } = useIdioma();
   const valor = etiquetaEncuadre(ajustes.encuadre);
   return (
-    <PopoverBarra ancho={340} etiqueta={valor} etiquetaAccesible={`${t("Encuadre")}: ${valor}`} icono={<Aperture aria-hidden="true" size={13} />}>
+    <PopoverBarra ancho={340} clase={clase} etiqueta={valor} etiquetaAccesible={`${t("Encuadre")}: ${valor}`} icono={<Aperture aria-hidden="true" size={13} />}>
       <ListaOpciones etiqueta="Encuadre" onChange={(encuadre) => onChange({ ...ajustes, encuadre })} opciones={OPCIONES_ENCUADRE} valor={ajustes.encuadre} />
     </PopoverBarra>
   );
