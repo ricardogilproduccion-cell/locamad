@@ -4399,7 +4399,7 @@ function ExploradorInterno({
           <div className={`${vista === "comparador" || vista === "jornada" ? "" : vista === "tablero" ? "md:sticky md:max-h-[70vh] md:overflow-y-auto" : `sticky max-h-[70vh] overflow-y-auto ${filtradas.length === 0 ? "max-md:static max-md:max-h-none max-md:overflow-visible" : ""} ${filtradas.length === 0 && chipsActivos.every((chip) => chip.id === "busqueda") ? "max-md:[&_[data-contador-filtros]]:hidden" : ""}`} catalogo-cabecera @container top-0 z-10 shrink-0 border-b border-[#D6D3D1]/70 bg-[#F4F1EA] px-4 pb-2.5 pt-3 sm:px-6`}>
             {/* Cabecera editorial: título, métricas en una línea y las dos acciones principales */}
             <div className="catalogo-titulo flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
-              <div className="min-w-0">
+              <div className="catalogo-rotulo min-w-0">
                 <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                   <h1 className="font-serif text-[1.6rem] font-normal leading-none tracking-tight text-[#14362B] sm:text-[1.9rem]">{t("Localizaciones")}</h1>
                   <span className="cifra text-xs text-[#6B6962]">
@@ -4456,7 +4456,7 @@ function ExploradorInterno({
                     ) : (
                       <>
                         <span className="@max-[46rem]:hidden">{`${t("Exportar Dossier PDF")} (${filtradas.length})`}</span>
-                        <span className="@min-[46rem]:hidden">{t("Dossier PDF")}<span className="max-md:hidden">{` (${filtradas.length})`}</span></span>
+                        <span className="@min-[46rem]:hidden">{t("Dossier PDF")}<span className="max-md:hidden @max-[30rem]:hidden">{` (${filtradas.length})`}</span></span>
                       </>
                     )}
                   </button>
@@ -5211,7 +5211,7 @@ function ExploradorInterno({
                   }
                 />
               ) : (
-                <div className={`grid grid-cols-1 sm:grid-cols-2 ${vista === "galeria" ? "gap-5 lg:grid-cols-3 2xl:grid-cols-4" : "gap-x-8 gap-y-10 md:grid-cols-1 md:gap-y-3"}`}>
+                <div className={`grid grid-cols-1 sm:grid-cols-2 ${vista === "galeria" ? "gap-5 lg:grid-cols-3 2xl:grid-cols-4" : "gap-x-8 gap-y-10 md:grid-cols-1 md:gap-3 min-[118.75rem]:grid-cols-2"}`}>
                   {filtradas.map((localizacion, index) => {
                     const activa = localizacion.id === localizacionActivaId;
                     const asignacionActiva = proyectoActivoId === "todos"
@@ -5604,7 +5604,7 @@ function ExploradorInterno({
                             return datos.length > 0 ? (
                               <dl aria-label={t("Datos técnicos")} className="tarjeta-tecnica mt-3">
                                 {datos.map((dato) => (
-                                  <div key={dato.rotulo}>
+                                  <div data-dato={dato.rotulo} key={dato.rotulo}>
                                     <dt>{dato.rotulo}</dt>
                                     <dd className={tieneCifras(dato.valor) ? "cifra" : undefined}>{dato.valor}</dd>
                                   </div>

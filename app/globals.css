@@ -3461,6 +3461,58 @@ body {
     margin-top: 0.375rem;
   }
 
+  /* Tarjeta estrecha: una columna en pantallas de unos 1024 px, o dos columnas en las muy anchas (desde 1900 px).
+     Foto más pequeña, estilo junto al nombre y datos en una línea; las coordenadas siguen en la ficha. */
+  @media (min-width: 768px) and (max-width: 1199px), (min-width: 1900px) and (max-width: 2199px) {
+    .tarjeta-compacta {
+      grid-template-columns: 8rem minmax(0, 1fr);
+      column-gap: 0.75rem;
+      padding-block: 0.5rem;
+    }
+    .tarjeta-compacta .tarjeta-insignias {
+      margin-top: 0.375rem;
+    }
+    .tarjeta-compacta .cine-cinta-leds {
+      top: 0.5rem;
+      bottom: auto;
+    }
+    .tarjeta-compacta .tarjeta-datos > .tarjeta-estilo {
+      flex-basis: 3.5rem;
+    }
+    .tarjeta-compacta .tarjeta-tecnica > [data-dato="GPS"] {
+      display: none;
+    }
+    .tarjeta-compacta .tarjeta-tecnica > div {
+      margin-right: 0.5rem;
+      padding-right: 0.5rem;
+    }
+    .tarjeta-compacta .tarjeta-tecnica > :is(:last-child, :nth-last-child(2):has(+ [data-dato="GPS"])) {
+      margin-right: 0;
+      padding-right: 0;
+      border-right: 0;
+    }
+  }
+  /* Catálogo estrecho (pantallas de unos 1024 px): título y botones comparten fila; las métricas, debajo. */
+  @media (min-width: 768px) {
+    @container (max-width: 30rem) {
+      .catalogo-titulo {
+        align-items: center;
+        row-gap: 0.25rem;
+      }
+      .catalogo-rotulo {
+        display: contents;
+      }
+      .catalogo-rotulo > p {
+        order: 1;
+        flex-basis: 100%;
+        margin-top: 0;
+      }
+      .catalogo-rotulo h1 {
+        font-size: 1.6rem;
+      }
+    }
+  }
+
   /* Puntos para cambiar de foto (sustituyen a las miniaturas en la foto pequeña). */
   .tarjeta-puntos {
     position: absolute;
