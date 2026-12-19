@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, type DragEvent } from "react";
+import { useState, type CSSProperties, type DragEvent } from "react";
 import { GripVertical, ImageOff, Trash2 } from "lucide-react";
+import FilaEtiquetas from "./FilaEtiquetas";
 import ImagenSegura from "./ImagenSegura";
 import MenuAcciones from "./MenuAcciones";
 import { InsigniaPermiso } from "./PropiedadPermisos";
@@ -54,8 +55,11 @@ export default function TableroEstados({ localizaciones, estadoDe, gestion, edit
     setDestino(columna);
   };
 
+  // Las columnas vacías ocupan menos: siguen ahí para soltar tarjetas, pero dejan el sitio a las que tienen.
+  const plantilla = COLUMNAS_TABLERO.map(({ id }) => (tarjetas.some((tarjeta) => tarjeta.columna === id) ? "minmax(15rem, 1fr)" : "minmax(9rem, 10rem)")).join(" ");
+
   return (
-    <div className="tablero" role="list" aria-label={t("Tablero de producción")}>
+    <div className="tablero" role="list" aria-label={t("Tablero de producción")} style={{ "--tablero-columnas": plantilla } as CSSProperties}>
       {COLUMNAS_TABLERO.map(({ id, titulo, nota }) => {
         const propias = tarjetas.filter((tarjeta) => tarjeta.columna === id);
         return (
@@ -63,6 +67,7 @@ export default function TableroEstados({ localizaciones, estadoDe, gestion, edit
             aria-label={`${t(titulo)}: ${propias.length}`}
             className={`tablero-columna rounded-xl border bg-[#F1F0EC] ${destino === id ? "border-[#14362B]" : "border-[#D6D3D1]/70"}`}
             data-columna={id}
+            data-vacia={propias.length === 0 ? "" : undefined}
             key={id}
             onDragLeave={(evento) => {
               if (!evento.currentTarget.contains(evento.relatedTarget as Node | null)) setDestino((actual) => (actual === id ? null : actual));
@@ -93,7 +98,7 @@ export default function TableroEstados({ localizaciones, estadoDe, gestion, edit
                 const zonaSer = entorno.aparcamiento ?? (entorno.interiorM30 ? "Zona SER (interior M-30)" : null);
                 return (
                   <li
-                    className={`rounded-lg border border-[#D6D3D1]/70 bg-white shadow-sm transition-shadow hover:shadow-md ${arrastrada === localizacion.id ? "opacity-50" : ""}`}
+                    className={`tablero-tarjeta ${arrastrada === localizacion.id ? "opacity-50" : ""}`}
                     data-id={localizacion.id}
                     draggable={editable}
                     key={localizacion.id}
@@ -107,28 +112,28 @@ export default function TableroEstados({ localizaciones, estadoDe, gestion, edit
                       setArrastrada(localizacion.id);
                     }}
                   >
-                    <button className="block w-full cursor-pointer p-2 text-left" onClick={() => onAbrirFicha(localizacion.id)} type="button">
-                      <span className="flex gap-2.5">
-                        <span className="grid size-16 shrink-0 place-items-center overflow-hidden rounded-md bg-[#EDECE8] text-[#6B6962]">
-                          {portada ? <ImagenSegura alt="" className="size-full object-cover" draggable={false} loading="lazy" src={portada} /> : <ImageOff aria-hidden="true" size={18} />}
-                        </span>
-                        <span className="min-w-0 flex-1">
-                          <span className="line-clamp-2 font-serif text-[15px] leading-tight text-[#111111]">{localizacion.nombre}</span>
-                          <span className="mt-0.5 block truncate text-[11px] text-[#6B6962]">{[localizacion.distritoBarrio, localizacion.municipio].filter(Boolean).join(" · ")}</span>
-                          <span className="block truncate text-[11px] italic text-[#6B6962]">{localizacion.tipoEspacio}</span>
-                        </span>
+                    {/* Mismo estilo que la tarjeta compacta del catálogo: foto a la izquierda; zona, nombre y tipo a la derecha. */}
+                    <button className="flex w-full cursor-pointer gap-2.5 p-2 text-left" onClick={() => onAbrirFicha(localizacion.id)} type="button">
+                      <span className="tablero-foto grid size-[4.5rem] shrink-0 place-items-center overflow-hidden bg-[#EDECE8] text-[#6B6962]">
+                        {portada ? <ImagenSegura alt="" className="size-full object-cover" draggable={false} loading="lazy" src={portada} /> : <ImageOff aria-hidden="true" size={18} />}
                       </span>
-                      <span className="mt-1.5 flex flex-wrap gap-1 empty:hidden">
-                        {permisoEstadoValido(g?.permisoEstado) && <InsigniaPermiso compacta estado={g?.permisoEstado} />}
-                        {entorno.zbedep && <span className="etiqueta" data-tono="aviso">ZBEDEP {t(entorno.zbedep)}</span>}
-                        {zonaSer && <span className="etiqueta" data-tono="neutro">{t(zonaSer === "Zona SER (interior M-30)" ? "SER" : zonaSer)}</span>}
-                        {!portada && id !== "SIN_FOTO" && <span className="etiqueta" data-tono="aviso">{t("Pendiente de foto")}</span>}
-                        {estado === "CONTRATADA" && <span className="etiqueta" data-tono="ok">{t("Contratada")}</span>}
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[12px] text-[#6B6962]">{[localizacion.distritoBarrio, localizacion.municipio].filter(Boolean).join(" · ")}</span>
+                        <span className="mt-0.5 line-clamp-2 font-serif text-[15px] leading-tight text-[#111111]">{localizacion.nombre}</span>
+                        <span className="mt-0.5 block truncate font-serif text-[12px] italic text-[#6B6962]">{localizacion.tipoEspacio}</span>
                       </span>
                     </button>
+                    {/* Lo urgente primero y, si no cabe, «+N» con el resto. */}
+                    <FilaEtiquetas className="flex gap-1 px-2 pb-2 empty:hidden" etiqueta={t("Etiquetas técnicas")} ordenar unaLinea>
+                      {permisoEstadoValido(g?.permisoEstado) && <InsigniaPermiso compacta estado={g?.permisoEstado} />}
+                      {entorno.zbedep && <span className="etiqueta" data-tono="aviso">ZBEDEP {t(entorno.zbedep)}</span>}
+                      {zonaSer && <span className="etiqueta" data-tono="neutro">{t(zonaSer === "Zona SER (interior M-30)" ? "SER" : zonaSer)}</span>}
+                      {!portada && id !== "SIN_FOTO" && <span className="etiqueta" data-tono="aviso">{t("Pendiente de foto")}</span>}
+                      {estado === "CONTRATADA" && <span className="etiqueta" data-tono="ok">{t("Contratada")}</span>}
+                    </FilaEtiquetas>
                     {editable && (
                       <div className="flex items-center border-t border-[#D6D3D1]/50 pr-1">
-                      <label className="flex min-w-0 flex-1 items-center gap-1.5 px-2 py-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#6B6962]">
+                      <label className="flex min-w-0 flex-1 items-center gap-1.5 px-2 py-1.5 text-[11px] font-medium text-[#6B6962]">
                         <GripVertical aria-hidden="true" className="hidden shrink-0 md:block" size={13} />
                         {t("Mover a")}
                         <select

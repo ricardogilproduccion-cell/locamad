@@ -2104,6 +2104,15 @@ export const DICCIONARIO_EN: Record<string, string> = {
   // Estructura de la pantalla
   "Cuenta y preferencias": "Account and preferences",
   "Vistas": "Views",
+  // Catálogo
+  "Tu catálogo y, además, sitios nuevos en internet": "Your catalogue plus new places from the web",
+  "Solo las localizaciones guardadas": "Only saved locations",
+  "Solo sitios nuevos en internet": "Only new places from the web",
+  "Ver todas las etiquetas": "Show all tags",
+  "Ver todos los filtros activos": "Show all active filters",
+  "Quitar del Dossier/Ruta": "Remove from Dossier/Route",
+  "Cambiar por otra localización": "Swap for another location",
+  "Cambiar por…": "Swap for…",
 };
 
 export type Traductor = (texto: string) => string;

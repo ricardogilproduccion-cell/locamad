@@ -3277,3 +3277,296 @@ body {
     transition: none;
   }
 }
+
+/* =====================================================================================================================
+   Catálogo (fase 3 de la mejora visual)
+   - Fila de etiquetas: lo urgente primero y, si no caben, «+N» con el resto (nada se esconde: se despliega).
+   - Tarjeta compacta en Lista y mapa (escritorio): foto a la izquierda, datos a la derecha, acciones en «⋯».
+   La Mesa de Luz y el móvil conservan la tarjeta grande. Colores con las variables de la base común: valen en la Sala Oscura.
+   ===================================================================================================================== */
+@media screen {
+  /* ---------- Fila de etiquetas con «+N» ---------- */
+  .fila-etiquetas {
+    position: relative;
+    min-width: 0;
+  }
+  .fila-etiquetas[data-una-linea] {
+    flex-wrap: nowrap;
+    overflow-x: clip;
+    overflow-clip-margin: 4px;
+  }
+  .fila-etiquetas[data-una-linea] > * {
+    flex-shrink: 0;
+  }
+  /* Las que no caben salen de la fila, pero los lectores de pantalla las siguen leyendo. */
+  .fila-etiquetas > [data-oculta] {
+    position: absolute;
+    top: 0;
+    left: 0;
+    clip-path: inset(50%);
+    pointer-events: none;
+  }
+  .fila-etiquetas > [data-encoge] {
+    flex-shrink: 1;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .fila-etiquetas-final {
+    display: flex;
+    order: 1000;
+  }
+  .fila-etiquetas-mas {
+    order: 999;
+    cursor: pointer;
+    transition: box-shadow 150ms ease;
+  }
+  .etiqueta.fila-etiquetas-mas::before {
+    display: none;
+  }
+  .fila-etiquetas-mas:hover {
+    box-shadow: inset 0 0 0 1px var(--ui-borde-fuerte);
+  }
+  .fila-etiquetas-mas:focus-visible {
+    outline: 2px solid var(--ui-accion);
+    outline-offset: 2px;
+  }
+  /* En la barra, «+N» tiene el alto de los filtros activos; desplegados, pasan a una fila propia a lo ancho. */
+  .barra-herramientas .fila-etiquetas-mas {
+    height: 1.75rem;
+    border-radius: 999px;
+  }
+  .filtros-activos:has(> .fila-etiquetas[data-abierta]) {
+    flex-basis: 100%;
+  }
+  /* Sin búsqueda en curso, el rótulo del ámbito solo existe para lectores de pantalla: no ocupa sitio en la barra. */
+  .indicador-ambito:not(:has(svg)) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .fila-etiquetas[data-abierta] {
+    flex-wrap: wrap;
+  }
+
+  /* ---------- Cabeza de los datos de la tarjeta: zona y tipo, número, estado y «⋯» ---------- */
+  .tarjeta-cabeza {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+  }
+  .tarjeta-cabeza > .tarjeta-meta {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  /* ---------- Tarjeta compacta ---------- */
+  .tarjeta-compacta {
+    position: relative;
+    display: grid;
+    grid-template-columns: 11rem minmax(0, 1fr);
+    align-items: stretch;
+    column-gap: 1rem;
+    padding: 0.625rem;
+    border: 1px solid var(--ui-borde);
+    border-radius: 0.875rem;
+    background: var(--ui-superficie);
+    transition: border-color 200ms ease, box-shadow 200ms ease;
+  }
+  .tarjeta-compacta.tarjeta-sobrevolada {
+    outline: 0;
+  }
+  .tarjeta-compacta.tarjeta-sobrevolada,
+  .tarjeta-compacta:hover {
+    border-color: var(--ui-borde-fuerte);
+  }
+  .tarjeta-compacta.tarjeta-activa,
+  .tarjeta-compacta.tarjeta-resaltada {
+    outline-offset: 3px;
+  }
+  /* La foto no sube al pasar el ratón: la tarjeta entera ya responde con su borde. */
+  .tarjeta-cine.tarjeta-compacta:hover .tarjeta-visor {
+    transform: none;
+  }
+  .tarjeta-compacta .tarjeta-visor {
+    min-height: 7.5rem;
+  }
+  .tarjeta-compacta .tarjeta-foto-caja {
+    height: 100%;
+    aspect-ratio: auto;
+    border-radius: 0.5rem;
+  }
+  /* Foto pequeña: sin escuadras de encuadre, que la recargan. */
+  .tarjeta-compacta .tarjeta-foto-caja::after {
+    display: none;
+  }
+  /* Datos en filas que se comparten si hay sitio: nombre y estilo, verificación y base cercana. */
+  .tarjeta-compacta .tarjeta-datos {
+    min-width: 0;
+    padding-top: 0;
+    flex-flow: row wrap;
+    align-content: flex-start;
+    align-items: baseline;
+    column-gap: 0.6rem;
+  }
+  .tarjeta-compacta .tarjeta-datos > * {
+    flex: 1 0 100%;
+    min-width: 0;
+  }
+  .tarjeta-compacta .tarjeta-datos > .tarjeta-titulo,
+  .tarjeta-compacta .tarjeta-datos > .tarjeta-verificacion {
+    flex: 0 1 auto;
+  }
+  .tarjeta-compacta .tarjeta-datos > .tarjeta-estilo {
+    flex: 1 1 6rem;
+  }
+  .tarjeta-compacta .tarjeta-datos > .tarjeta-base {
+    flex: 1 1 10rem;
+  }
+  /* Columna de datos estrecha (pantallas de 1024): el número de orden ya está en la casilla de la foto y deja sitio a la zona. */
+  .tarjeta-compacta .tarjeta-datos {
+    container-type: inline-size;
+  }
+  @container (max-width: 18rem) {
+    .tarjeta-compacta .tarjeta-meta > .cifra {
+      display: none;
+    }
+  }
+  .tarjeta-compacta .pildora-estado {
+    height: 1.5rem;
+  }
+  .tarjeta-compacta .tarjeta-titulo {
+    margin-top: 0.125rem;
+    font-size: 1.3rem;
+    line-height: 1.2;
+    -webkit-line-clamp: 1;
+  }
+  .tarjeta-compacta .tarjeta-estilo {
+    margin-top: 0;
+    font-size: 0.8125rem;
+  }
+  .tarjeta-compacta .tarjeta-tecnica {
+    margin-top: 0.375rem;
+  }
+  .tarjeta-compacta .tarjeta-insignias {
+    margin-top: 0.5rem;
+  }
+  .tarjeta-compacta .tarjeta-verificacion {
+    margin-top: 0.375rem;
+  }
+  .tarjeta-compacta .tarjeta-base {
+    margin-top: 0.375rem;
+  }
+
+  /* Puntos para cambiar de foto (sustituyen a las miniaturas en la foto pequeña). */
+  .tarjeta-puntos {
+    position: absolute;
+    bottom: 0.375rem;
+    left: 0.375rem;
+    z-index: 3;
+    display: flex;
+    padding: 0 0.125rem;
+    border-radius: 999px;
+    background: rgb(12 14 13 / 0.5);
+  }
+  .tarjeta-punto {
+    display: grid;
+    place-items: center;
+    width: 1rem;
+    height: 1rem;
+    cursor: pointer;
+  }
+  .tarjeta-punto::before {
+    content: "";
+    width: 0.375rem;
+    height: 0.375rem;
+    border-radius: 999px;
+    background: rgb(255 255 255 / 0.5);
+    transition: background-color 150ms ease;
+  }
+  .tarjeta-punto:hover::before,
+  .tarjeta-punto[aria-pressed="true"]::before {
+    background: #fff;
+  }
+  .tarjeta-punto:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: -2px;
+    border-radius: 999px;
+  }
+
+  /* Solo los LED, abajo a la derecha de la foto pequeña (su rótulo, al pasar el ratón y para lectores de pantalla). */
+  .cine-cinta-leds {
+    position: absolute;
+    right: 0.375rem;
+    bottom: 0.375rem;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.3rem 0.4rem;
+    border-radius: 999px;
+    background: rgb(12 14 13 / 0.55);
+  }
+  .cine-cinta-leds .cine-led-rotulo {
+    padding: 0;
+    background: none;
+  }
+
+  /* ---------- Tablero: el mismo estilo de tarjeta; las columnas vacías, más estrechas y solo con su contorno ---------- */
+  .tablero-tarjeta {
+    border: 1px solid var(--ui-borde);
+    border-radius: 0.875rem;
+    background: var(--ui-superficie);
+    transition: border-color 200ms ease;
+  }
+  .tablero-tarjeta:hover {
+    border-color: var(--ui-borde-fuerte);
+  }
+  .tablero-foto {
+    border-radius: 0.5rem;
+  }
+  .tablero > .tablero-columna[data-vacia] {
+    border-style: dashed;
+    background: transparent;
+  }
+
+  /* ---------- Comparador: acciones con los botones comunes y nombres fijos solo cuando hacen falta ---------- */
+  .comparador-accion {
+    width: 100%;
+    height: auto;
+    min-height: var(--ui-alto);
+    padding-block: 0.375rem;
+    white-space: normal;
+    text-align: center;
+  }
+  .comparador-descartar {
+    color: var(--ui-peligro);
+  }
+  .comparador-descartar:hover:not(:disabled) {
+    background: var(--ui-peligro-fondo);
+    color: var(--ui-peligro);
+  }
+  .comparador-rejilla .comparador-fijo {
+    transition: opacity 150ms ease;
+  }
+  .comparador-rejilla:not([data-nombres-fijos]) .comparador-fijo {
+    opacity: 0;
+  }
+}
+@media screen and (min-width: 640px) {
+  .tablero {
+    grid-template-columns: var(--tablero-columnas, none);
+  }
+}
+@media screen and (pointer: fine) {
+  /* «⋯» de la tarjeta compacta, del alto de la píldora de estado (con ratón basta; en táctil conserva sus 44 px). */
+  .tarjeta-compacta .tarjeta-cabeza [data-menu-acciones] {
+    width: 1.75rem;
+    min-width: 1.75rem;
+    height: 1.75rem;
+    padding: 0;
+  }
+}

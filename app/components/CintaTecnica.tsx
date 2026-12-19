@@ -37,9 +37,22 @@ export function LedEstado({ led, rotulo = true }: { led: Led; rotulo?: boolean }
   );
 }
 
-/** Cinta técnica sobre la parte baja de la fotografía: claqueta con el número de escena, categoría, formato y LED de estado. */
-export function CintaTecnica({ escena, categoria, encuadre, leds }: { escena: string; categoria: string; encuadre: EncuadreMesa; leds: readonly Led[] }) {
+/**
+ * Cinta técnica sobre la parte baja de la fotografía: claqueta con el número de escena, categoría, formato y LED de estado.
+ * Con `soloLeds` (foto pequeña de la tarjeta compacta) quedan solo los LED, con su rótulo para lectores de pantalla y al pasar el
+ * ratón: el número, la categoría y el formato ya están junto a la foto.
+ */
+export function CintaTecnica({ escena, categoria, encuadre, leds, soloLeds = false }: { escena: string; categoria: string; encuadre: EncuadreMesa; leds: readonly Led[]; soloLeds?: boolean }) {
   const { t } = useIdioma();
+  if (soloLeds) {
+    return leds.length > 0 ? (
+      <span aria-label={t("Indicadores de estado")} className="cine-cinta-leds" data-cinta-tecnica="" role="group">
+        {leds.map((led) => (
+          <LedEstado key={led.id} led={led} rotulo={false} />
+        ))}
+      </span>
+    ) : null;
+  }
   return (
     <div className="cine-cinta cine-mono" data-cinta-tecnica="">
       <span aria-label={`${t("Escena")} ${escena}`} className="cine-claqueta">

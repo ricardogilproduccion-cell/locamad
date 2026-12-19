@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment, type CSSProperties, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Check, ExternalLink, ListChecks, Plus, Trophy, X } from "lucide-react";
 import type { Localizacion } from "./ExploradorLocalizaciones";
 import { esPlaceholder } from "./imagenesLocalizacion";
@@ -96,6 +96,16 @@ export default function ComparadorCaraACara({
   const { t } = useIdioma();
   const ids = columnas.map((l) => l.id);
   const libres = candidatas.filter((candidata) => !ids.includes(candidata.id));
+  // Los nombres que acompañan al desplazarse solo aparecen cuando las cabeceras (con el nombre) ya no se ven: así no se repiten.
+  const rejillaRef = useRef<HTMLDivElement>(null);
+  const [nombresFijos, setNombresFijos] = useState(false);
+  useEffect(() => {
+    const cabecera = rejillaRef.current?.querySelector(".comparador-columna");
+    if (!cabecera || typeof IntersectionObserver === "undefined") return;
+    const observador = new IntersectionObserver(([entrada]) => setNombresFijos(!entrada.isIntersecting && entrada.boundingClientRect.top < window.innerHeight / 2));
+    observador.observe(cabecera);
+    return () => observador.disconnect();
+  }, [columnas.length]);
   const datos = columnas.map(datosDe);
 
   const si = (valor: boolean) => (valor ? t("Sí") : t("No"));
@@ -365,25 +375,28 @@ export default function ComparadorCaraACara({
       {barra}
       {columnas.length < 2 && <p className="mb-2 text-xs text-[#6B6962]">{t("Añade otra localización para compararlas.")}</p>}
       <div className="comparador-marco">
-        <div className="comparador-rejilla" style={rejilla}>
+        <div className="comparador-rejilla" data-nombres-fijos={nombresFijos ? "" : undefined} ref={rejillaRef} style={rejilla}>
           {/* Cabeceras: selector, portada (abre el visor), título y categoría */}
           <div className="comparador-etiqueta bg-[#F4F1EA]" />
           {columnas.map((l, indice) => (
             <div className="comparador-columna min-w-0 rounded-2xl border border-[#D6D3D1]/70 bg-white p-2" data-columna={l.id} key={l.id}>
-              <div className="mb-2 flex items-center gap-1.5">
-                <select
-                  aria-label={`${t("Localización")} ${indice + 1}`}
-                  className={`${claseSelect} flex-1`}
-                  onChange={(evento) => onCambiar(ids.map((id, i) => (i === indice ? evento.target.value : id)))}
-                  value={l.id}
-                >
-                  <option value={l.id}>{l.nombre}</option>
-                  {libres.map((candidata) => (
-                    <option key={candidata.id} value={candidata.id}>
-                      {candidata.nombre}
-                    </option>
-                  ))}
-                </select>
+              <div className="mb-2 flex items-center justify-end gap-1.5">
+                {/* El nombre se lee una vez, en el título: el selector solo ofrece cambiarla por otra. */}
+                {libres.length > 0 && (
+                  <select
+                    aria-label={`${t("Cambiar por otra localización")}: ${l.nombre}`}
+                    className={`${claseSelect} flex-1`}
+                    onChange={(evento) => evento.target.value && onCambiar(ids.map((id, i) => (i === indice ? evento.target.value : id)))}
+                    value=""
+                  >
+                    <option value="">{t("Cambiar por…")}</option>
+                    {libres.map((candidata) => (
+                      <option key={candidata.id} value={candidata.id}>
+                        {candidata.nombre}
+                      </option>
+                    ))}
+                  </select>
+                )}
                 <button
                   aria-label={`${t("Quitar del comparador")}: ${l.nombre}`}
                   className="grid size-9 shrink-0 place-items-center rounded-lg border border-[#D6D3D1]/70 text-[#6B6962] hover:bg-[#F4F1EA]"
@@ -403,7 +416,7 @@ export default function ComparadorCaraACara({
                 onAmpliar={(foto) => onAmpliar(l.id, foto)}
                 relleno={relleno(l)}
               />
-              <h2 className="mt-2 break-words font-serif text-lg italic leading-tight text-[#111111]">{l.nombre}</h2>
+              <h2 className="mt-2 break-words font-serif text-[1.3rem] leading-tight text-[#111111]">{l.nombre}</h2>
               <p className="text-[11px] text-[#6B6962]">{l.tipoEspacio}</p>
               {(() => {
                 const zbedep = diagnosticoEntorno(l, gestion[l.id]?.parquePatrimonio).zbedep;
@@ -464,8 +477,9 @@ export default function ComparadorCaraACara({
             <div className="flex min-w-0 flex-col gap-1.5 pt-2" key={`acciones-${l.id}`}>
               {puedeGestionar && (
                 <>
+                  {/* Botones de la base común: ninguno es la acción principal de la pantalla. */}
                   <button
-                    className="flex min-h-10 items-center justify-center gap-1.5 rounded-full bg-[#14362B] px-3 py-1.5 text-xs font-semibold text-white shadow-sm transition-all duration-200 hover:bg-[#0E271F] disabled:opacity-50"
+                    className="boton boton-secundario comparador-accion"
                     disabled={l.estado === "APROBADA"}
                     onClick={() => onEstado(l, "APROBADA")}
                     type="button"
@@ -473,7 +487,7 @@ export default function ComparadorCaraACara({
                     <Trophy aria-hidden="true" className="shrink-0" size={14} /> {t("Marcar como Ganadora / Aprobada")}
                   </button>
                   <button
-                    className="flex h-9 items-center justify-center gap-1.5 rounded-full border border-[#EBC2B9] bg-[#FBEDEA] px-3 text-xs font-semibold text-[#9A3B2C] transition-all duration-200 hover:bg-[#F6E1DC] disabled:opacity-50"
+                    className="boton boton-discreto comparador-accion comparador-descartar"
                     disabled={l.estado === "DESCARTADA"}
                     onClick={() => onEstado(l, "DESCARTADA")}
                     type="button"
@@ -483,7 +497,7 @@ export default function ComparadorCaraACara({
                 </>
               )}
               <button
-                className="flex h-9 items-center justify-center gap-1.5 rounded-full border border-[#D6D3D1]/70 bg-white px-3 text-xs font-semibold text-[#14362B] transition-all duration-200 hover:bg-[#F4F1EA]"
+                className="boton boton-discreto comparador-accion"
                 onClick={() => onAbrirFicha(l.id)}
                 type="button"
               >

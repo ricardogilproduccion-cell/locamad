@@ -10,6 +10,7 @@ import { ChevronDown } from "lucide-react";
  */
 export default function PopoverBarra({
   etiqueta,
+  etiquetaAccesible,
   resumen,
   icono,
   contador = 0,
@@ -19,6 +20,8 @@ export default function PopoverBarra({
   children,
 }: {
   etiqueta: string;
+  /** Nombre completo para lectores de pantalla y para el aviso al pasar el ratón, si el botón solo enseña el valor («Encuadre: 16:9»). */
+  etiquetaAccesible?: string;
   /** Valor actual, en pequeño junto a la etiqueta («16:9»). */
   resumen?: string;
   icono?: ReactNode;
@@ -88,6 +91,7 @@ export default function PopoverBarra({
         aria-controls={abierto ? id : undefined}
         aria-expanded={abierto}
         aria-haspopup="dialog"
+        aria-label={etiquetaAccesible}
         className={`flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-[11px] font-semibold transition-all duration-200 ${
           abierto || contador > 0 ? "border-[#14362B] bg-[#14362B] text-white" : "border-[#D6D3D1]/70 bg-white text-[#2B2F2A] hover:border-[#14362B]"
         }`}
@@ -96,6 +100,7 @@ export default function PopoverBarra({
           fijar(!abierto);
         }}
         ref={boton}
+        title={etiquetaAccesible}
         type="button"
       >
         {icono}
@@ -110,7 +115,7 @@ export default function PopoverBarra({
         posicion &&
         createPortal(
           <div
-            aria-label={etiqueta}
+            aria-label={etiquetaAccesible ?? etiqueta}
             className="popover-barra locamad-no-print fixed z-[2500] overflow-y-auto overscroll-contain rounded-2xl border border-[#D6D3D1]/70 bg-white p-4 shadow-2xl"
             id={id}
             ref={panel}

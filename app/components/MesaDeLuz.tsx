@@ -126,7 +126,7 @@ export function SelectorVista({
 // Barra de controles de cámara y luz
 // =====================================================================================
 
-function ListaOpciones<T extends string>({ etiqueta, valor, opciones, onChange }: { etiqueta: string; valor: T; opciones: ReadonlyArray<readonly [T, string, string]>; onChange: (valor: T) => void }) {
+export function ListaOpciones<T extends string>({ etiqueta, valor, opciones, onChange }: { etiqueta: string; valor: T; opciones: ReadonlyArray<readonly [T, string, string]>; onChange: (valor: T) => void }) {
   const { t } = useIdioma();
   return (
     <div aria-label={t(etiqueta)} role="radiogroup">
@@ -158,6 +158,13 @@ function ListaOpciones<T extends string>({ etiqueta, valor, opciones, onChange }
 
 const NOMBRE_LUZ: Record<LuzMesa, string> = { natural: "Natural", golden: "Golden Hour", bn: "B&N" };
 
+const OPCIONES_ENCUADRE: ReadonlyArray<readonly [EncuadreMesa, string, string]> = [
+  ["16:9", "16:9 (TV / Streaming)", "Panorámica estándar de televisión y plataformas"],
+  ["2.39", "2.39:1 Scope", "Cine anamórfico: barras superior e inferior"],
+  ["1.85", "1.85:1 Flat", "Cine estándar: ligeras barras superior e inferior"],
+  ["4:3", "4:3 Clásico", "Formato académico y cámara de fotos: barras laterales"],
+];
+
 /** Encuadre / Óptica y Luz de la Mesa de Luz: dos botones de la barra contextual que despliegan sus opciones. */
 export function BarraControlesMesa({ ajustes, onChange }: { ajustes: AjustesMesa; onChange: (ajustes: AjustesMesa) => void }) {
   const { t } = useIdioma();
@@ -170,17 +177,7 @@ export function BarraControlesMesa({ ajustes, onChange }: { ajustes: AjustesMesa
         icono={<Aperture aria-hidden="true" size={13} />}
         resumen={etiquetaEncuadre(ajustes.encuadre)}
       >
-        <ListaOpciones
-          etiqueta="Encuadre"
-          onChange={(encuadre) => onChange({ ...ajustes, encuadre })}
-          opciones={[
-            ["16:9", "16:9 (TV / Streaming)", "Panorámica estándar de televisión y plataformas"],
-            ["2.39", "2.39:1 Scope", "Cine anamórfico: barras superior e inferior"],
-            ["1.85", "1.85:1 Flat", "Cine estándar: ligeras barras superior e inferior"],
-            ["4:3", "4:3 Clásico", "Formato académico y cámara de fotos: barras laterales"],
-          ]}
-          valor={ajustes.encuadre}
-        />
+        <ListaOpciones etiqueta="Encuadre" onChange={(encuadre) => onChange({ ...ajustes, encuadre })} opciones={OPCIONES_ENCUADRE} valor={ajustes.encuadre} />
         <button
           aria-checked={ajustes.tercios}
           className="mt-3 flex w-full items-center justify-between gap-3 rounded-xl border-t border-[#E7E5E0] px-3 pt-3 text-left text-xs font-semibold text-[#111111]"
@@ -225,6 +222,17 @@ export function BarraControlesMesa({ ajustes, onChange }: { ajustes: AjustesMesa
         />
       </PopoverBarra>
     </>
+  );
+}
+
+/** Encuadre del visor en Lista y mapa: un desplegable pequeño con las mismas opciones que el de la Mesa de Luz. */
+export function SelectorEncuadre({ ajustes, onChange }: { ajustes: AjustesMesa; onChange: (ajustes: AjustesMesa) => void }) {
+  const { t } = useIdioma();
+  const valor = etiquetaEncuadre(ajustes.encuadre);
+  return (
+    <PopoverBarra ancho={340} etiqueta={valor} etiquetaAccesible={`${t("Encuadre")}: ${valor}`} icono={<Aperture aria-hidden="true" size={13} />}>
+      <ListaOpciones etiqueta="Encuadre" onChange={(encuadre) => onChange({ ...ajustes, encuadre })} opciones={OPCIONES_ENCUADRE} valor={ajustes.encuadre} />
+    </PopoverBarra>
   );
 }
 
