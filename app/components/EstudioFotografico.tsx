@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type FormEvent, type MouseEvent, type ReactNode, type SyntheticEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent, type MouseEvent, type ReactNode, type SyntheticEvent } from "react";
 import { ChevronLeft, ChevronRight, Expand, Eye, EyeOff, Lock, MapPinPlus, ScanLine, Trash2 } from "lucide-react";
 import ImagenSegura from "./ImagenSegura";
 import { useIdioma } from "./IdiomaContexto";
@@ -91,6 +91,7 @@ export default function EstudioFotografico({
   onAmpliar,
   vacio,
   acciones,
+  ajustada = false,
 }: {
   fotos: readonly string[];
   pies?: PiesFoto;
@@ -102,6 +103,11 @@ export default function EstudioFotografico({
   vacio?: ReactNode;
   /** Botones propios de quien lo usa (cámara, portada…). */
   acciones?: ReactNode;
+  /**
+   * Ficha interna: la escena toma la proporción de la foto (sin franjas vacías ni recortes). Si la foto es tan alta que no
+   * cabe, los lados se rellenan con la propia foto desenfocada.
+   */
+  ajustada?: boolean;
 }) {
   const { t } = useIdioma();
   const [elegida, setElegida] = useState(0);
@@ -125,6 +131,7 @@ export default function EstudioFotografico({
   const pie = foto ? pieDe(pies, foto) : "";
   const razon = (foto && naturales[foto]) || 3 / 2;
   const marco = caja.ancho > 0 && caja.alto > 0 ? encajar(caja.ancho, caja.alto, razon) : null;
+  const conRelleno = ajustada && marco !== null && (caja.ancho - marco.ancho > 2 || caja.alto - marco.alto > 2);
   const lleno = totalAnotaciones(anotaciones) >= MAX_ANOTACIONES;
 
   // La foto se ajusta entera a la escena: así los pines y las máscaras caen sobre la imagen y no sobre el fondo.
@@ -213,7 +220,8 @@ export default function EstudioFotografico({
 
   return (
     <div className="es-foto">
-      <div className="es-escena locamad-no-print" ref={medir}>
+      <div className="es-escena locamad-no-print" ref={medir} style={ajustada ? ({ "--es-razon": razon } as CSSProperties) : undefined}>
+        {conRelleno && <ImagenSegura alt="" aria-hidden="true" className="es-relleno" draggable={false} key={`relleno-${foto}`} src={foto} />}
         <div
           className="es-marco"
           data-anotando={anotando || Boolean(borrador)}
@@ -254,6 +262,11 @@ export default function EstudioFotografico({
             </button>
           )}
         </div>
+        {ajustada && total > 1 && (
+          <span aria-hidden="true" className="es-contador">
+            {indice + 1} / {total}
+          </span>
+        )}
         {total > 1 && (
           <>
             <button aria-label={t("Fotografía anterior")} className="es-flecha es-flecha-izquierda" onClick={() => ir(indice - 1)} type="button">

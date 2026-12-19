@@ -15,6 +15,8 @@ export default function PaseOperativo({
   onCopiado,
   clase = "boton boton-secundario",
   compacto = false,
+  abierto: abiertoFuera = false,
+  onCerrar,
 }: {
   datos: DatosPase;
   onCopiado: (mensaje: string) => void;
@@ -22,9 +24,14 @@ export default function PaseOperativo({
   clase?: string;
   /** Muestra solo el botón de copiar y el de ajustes en una línea compacta (tarjetas de jornada). */
   compacto?: boolean;
+  /** Con `onCerrar`, quien lo monta decide cuándo se abre (menú «Documentos» de la ficha) y aquí solo se pinta el diálogo. */
+  abierto?: boolean;
+  onCerrar?: () => void;
 }) {
   const { t } = useIdioma();
-  const [abierto, setAbierto] = useState(false);
+  const [interno, setInterno] = useState(false);
+  const abierto = onCerrar ? abiertoFuera : interno;
+  const cerrarDialogo = () => (onCerrar ? onCerrar() : setInterno(false));
   const [incluirContacto, setIncluirContacto] = useState(false);
   const [hora, setHora] = useState<string | null>(null);
   const horaActual = hora ?? datos.convocatoria ?? "";
@@ -34,11 +41,13 @@ export default function PaseOperativo({
   useEffect(() => {
     if (!abierto) return;
     const cerrar = (evento: KeyboardEvent) => {
-      if (evento.key === "Escape") setAbierto(false);
+      if (evento.key !== "Escape") return;
+      setInterno(false);
+      onCerrar?.();
     };
     window.addEventListener("keydown", cerrar);
     return () => window.removeEventListener("keydown", cerrar);
-  }, [abierto]);
+  }, [abierto, onCerrar]);
 
   const copiar = async () => {
     try {
@@ -51,7 +60,7 @@ export default function PaseOperativo({
 
   return (
     <>
-      <span className="inline-flex shrink-0 items-center gap-1" data-pase-operativo="">
+      {!onCerrar && <span className="inline-flex shrink-0 items-center gap-1" data-pase-operativo="">
         <button className={clase} data-copiar-pase="" onClick={() => void copiar()} title={t("Mensaje listo para WhatsApp: sin tarifas ni datos de la propiedad")} type="button">
           <ClipboardCopy aria-hidden="true" size={13} /> {compacto ? t("Copiar pase") : t("Copiar Pase Operativo")}
         </button>
@@ -59,22 +68,22 @@ export default function PaseOperativo({
           aria-label={t("Opciones del pase operativo")}
           className={compacto ? "grid size-9 shrink-0 place-items-center rounded-full border border-[#14362B]/20 bg-white text-[#14362B] transition-colors hover:bg-[#F4F1EA]" : "boton boton-secundario boton-icono"}
           data-pase-opciones=""
-          onClick={() => setAbierto(true)}
+          onClick={() => setInterno(true)}
           type="button"
         >
           <SlidersHorizontal aria-hidden="true" size={13} />
         </button>
-      </span>
+      </span>}
 
       {abierto && (
-        <div aria-label={t("Pase operativo")} aria-modal="true" className="fixed inset-0 z-[3000] flex items-center justify-center bg-[#0E1A15]/45 p-0 backdrop-blur-[2px] sm:p-4 print:hidden" onClick={() => setAbierto(false)} role="dialog">
+        <div aria-label={t("Pase operativo")} aria-modal="true" className="fixed inset-0 z-[3000] flex items-center justify-center bg-[#0E1A15]/45 p-0 backdrop-blur-[2px] sm:p-4 print:hidden" onClick={cerrarDialogo} role="dialog">
           <div className="flex h-full max-h-[100dvh] w-full max-w-xl flex-col overflow-hidden border border-[#D6D3D1]/70 bg-[#F4F1EA] shadow-xl sm:h-auto sm:max-h-[92dvh] sm:rounded-2xl" onClick={(evento) => evento.stopPropagation()}>
             <header className="flex shrink-0 items-center justify-between gap-2 border-b border-[#D6D3D1]/50 bg-white px-4 py-3.5 sm:px-5">
               <div className="min-w-0">
                 <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#7D5A30]">{t("Formato WhatsApp")}</p>
                 <h2 className="truncate text-base font-semibold tracking-tight text-[#14362B]">{t("Pase operativo")} · {datos.lugar.nombre}</h2>
               </div>
-              <button aria-label={t("Cerrar")} className="grid size-9 shrink-0 place-items-center rounded-full border border-[#D6D3D1]/70 text-[#596158] hover:bg-[#F4F1EA]" onClick={() => setAbierto(false)} type="button">
+              <button aria-label={t("Cerrar")} className="grid size-9 shrink-0 place-items-center rounded-full border border-[#D6D3D1]/70 text-[#596158] hover:bg-[#F4F1EA]" onClick={cerrarDialogo} type="button">
                 <X size={18} />
               </button>
             </header>
@@ -103,7 +112,7 @@ export default function PaseOperativo({
               </pre>
             </div>
             <footer className="flex shrink-0 justify-end gap-2 border-t border-[#D6D3D1]/50 bg-white px-4 py-3 sm:px-5">
-              <button className="flex h-9 items-center rounded-full border border-[#14362B]/25 bg-white px-4 text-xs font-semibold text-[#14362B] hover:bg-[#F1F4F1]" onClick={() => setAbierto(false)} type="button">
+              <button className="flex h-9 items-center rounded-full border border-[#14362B]/25 bg-white px-4 text-xs font-semibold text-[#14362B] hover:bg-[#F1F4F1]" onClick={cerrarDialogo} type="button">
                 {t("Cerrar")}
               </button>
               <button
@@ -111,7 +120,7 @@ export default function PaseOperativo({
                 data-copiar-pase-dialogo=""
                 onClick={() => {
                   void copiar();
-                  setAbierto(false);
+                  cerrarDialogo();
                 }}
                 type="button"
               >

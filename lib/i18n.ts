@@ -145,8 +145,6 @@ export const DICCIONARIO_EN: Record<string, string> = {
   "Editar": "Edit",
   "Editar localización": "Edit location",
   "Aviso Vecinos": "Neighbour Notice",
-  "Memoria Ayuntamiento": "City Council Report",
-  "Copiar Orden Rodaje": "Copy Call Sheet Block",
   "Plantilla lista para copiar o imprimir en PDF a partir de los datos de esta ficha": "Ready-made template to copy or print as PDF from this sheet's data",
   "Secciones de la ficha": "Sheet sections",
   "Técnica y Logística": "Technical & Logistics",
@@ -2113,6 +2111,13 @@ export const DICCIONARIO_EN: Record<string, string> = {
   "Quitar del Dossier/Ruta": "Remove from Dossier/Route",
   "Cambiar por otra localización": "Swap for another location",
   "Cambiar por…": "Swap for…",
+  // Ficha de localización
+  "Volver": "Back",
+  "Documentos": "Documents",
+  "Orden de rodaje": "Call sheet block",
+  "Aviso a vecinos": "Neighbour notice",
+  "Memoria del Ayuntamiento": "City Council report",
+  "Estado y avisos": "Status and alerts",
 };
 
 export type Traductor = (texto: string) => string;

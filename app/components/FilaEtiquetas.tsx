@@ -152,7 +152,7 @@ export default function FilaEtiquetas({
         <button
           aria-expanded={abierta}
           aria-label={abierta ? t("Ver menos") : `${etiquetaMas ?? t("Ver todas las etiquetas")} (+${ocultas.cuantas})`}
-          className="etiqueta fila-etiquetas-mas"
+          className="etiqueta fila-etiquetas-mas locamad-no-print"
           data-etiquetas-mas=""
           data-tono="neutro"
           onClick={(evento) => {

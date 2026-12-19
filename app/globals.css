@@ -3570,3 +3570,178 @@ body {
     padding: 0;
   }
 }
+
+/* =====================================================================================================================
+   Ficha de localización (fase 4 de la mejora visual)
+   - Solo la ficha interna (.ficha-interna): la del cliente comparte .es-ficha y .es-columna-foto y no cambia.
+   - La foto manda: la escena toma su proporción. En móvil, el nombre y los datos van justo debajo.
+   ===================================================================================================================== */
+@media screen {
+  /* Al acabar la entrada no queda transformación: si quedara, los diálogos fijos se colocarían respecto a la ficha. */
+  .locamad-detail-panel.es-ficha.ficha-interna {
+    animation-fill-mode: backwards;
+  }
+  .ficha-interna .ficha-tecnica {
+    margin-top: 0.75rem;
+    padding: 0.5rem 0;
+  }
+  .ficha-acciones {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  .ficha-barra {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    flex: none;
+    align-items: center;
+    gap: 0.25rem;
+    padding: calc(0.25rem + env(safe-area-inset-top, 0px)) 0.5rem 0.25rem;
+    border-bottom: 1px solid var(--ui-borde);
+    background: var(--ui-superficie);
+  }
+  .ficha-barra-nombre {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    color: var(--ui-tinta);
+    font-family: var(--font-editorial), Georgia, serif;
+    font-size: 1.05rem;
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* ---------- Foto sin franjas ni recortes ---------- */
+  .ficha-interna .es-columna-foto .es-escena {
+    flex: none;
+    width: 100%;
+    height: auto;
+    min-height: 0;
+    max-height: 42vh;
+    aspect-ratio: var(--es-razon, 1.5);
+  }
+  .ficha-interna .es-relleno {
+    position: absolute;
+    inset: -8%;
+    width: 116%;
+    max-width: none;
+    height: 116%;
+    object-fit: cover;
+    filter: blur(28px) saturate(0.85) brightness(0.8);
+  }
+  .ficha-interna .es-contador {
+    position: absolute;
+    bottom: 10px;
+    left: 10px;
+    z-index: 2;
+    padding: 0.15rem 0.55rem;
+    border-radius: 999px;
+    background: rgb(14 20 17 / 0.66);
+    color: #fff;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@media screen and (min-width: 1024px) {
+  .ficha-interna .es-columna-foto .es-escena {
+    max-height: 68vh;
+  }
+  .ficha-interna .es-contador {
+    display: none;
+  }
+  /* Las cinco pestañas, enteras a 1440 px. */
+  .ficha-interna .ficha-bloque {
+    padding-inline: 0.55rem;
+  }
+  /* Un poco más estrechos, para que los cuatro quepan en una línea desde 1440 px. */
+  .ficha-acciones > .boton {
+    padding-inline: 0.75rem;
+  }
+  /* El sitio que deja la foto lo aprovechan las miniaturas, más grandes. */
+  .ficha-interna .es-tira {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+    overflow: visible;
+  }
+  .ficha-interna .es-tira button {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 3 / 2;
+  }
+}
+
+/* Hasta 1023 px la ficha es una sola columna: foto, nombre y datos, acciones, herramientas de la foto y secciones. */
+@media screen and (max-width: 1023px) {
+  .ficha-barra {
+    display: flex;
+  }
+  .ficha-interna .es-columna-foto,
+  .ficha-interna .es-columna-foto .es-foto:not(.es-foto-vacia),
+  .ficha-interna .es-columna-info {
+    display: contents;
+  }
+  .ficha-interna .es-escena,
+  .ficha-interna .es-foto-vacia {
+    order: 1;
+  }
+  .ficha-interna .es-columna-foto .es-foto.es-foto-vacia {
+    flex: none;
+    height: auto;
+    min-height: 0;
+  }
+  .ficha-interna .ficha-cabecera {
+    order: 2;
+  }
+  .ficha-interna .ficha-acciones {
+    order: 3;
+  }
+  .ficha-interna .es-bajo {
+    order: 4;
+    flex: none;
+    background: var(--es-fondo);
+  }
+  /* El número de foto ya se ve sobre la propia foto. */
+  .ficha-interna .es-pie-foto {
+    min-height: 0;
+  }
+  .ficha-interna .es-pie-foto > span {
+    display: none;
+  }
+  .ficha-interna .ficha-cuerpo {
+    order: 5;
+    flex: none;
+    scroll-margin-top: calc(var(--ui-alto) + 0.5rem + env(safe-area-inset-top, 0px));
+  }
+  .ficha-interna .ficha-bloques {
+    top: calc(var(--ui-alto) + 0.5rem + env(safe-area-inset-top, 0px));
+  }
+  .ficha-interna #ficha-bloque-propiedad {
+    scroll-margin-top: 8rem;
+  }
+}
+
+/* Columna estrecha (1024 px): sin iconos caben las cinco pestañas. */
+@media screen and (min-width: 640px) {
+  @container (max-width: 449px) {
+    .ficha-interna .ficha-bloque {
+      padding-inline: 0.5rem;
+    }
+    .ficha-interna .ficha-bloque-icono {
+      display: none;
+    }
+  }
+}
+
+@media screen and (max-width: 639px) {
+  .ficha-acciones {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ficha-acciones > .boton {
+    justify-content: center;
+    padding-inline: 0.5rem;
+  }
+}

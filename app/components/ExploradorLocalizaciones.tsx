@@ -130,6 +130,7 @@ import {
   ClipboardList,
   FileSpreadsheet,
   Link2,
+  ArrowLeft,
   ArrowUpRight,
   Building2,
   Camera,
@@ -768,6 +769,8 @@ function ExploradorInterno({
   const [estadosLocales, setEstadosLocales] = useState<Record<string, string>>({});
   const [menuEstadoId, setMenuEstadoId] = useState<string | null>(null);
   // Pestaña visible de la ficha lateral (vuelve a "Técnica y Logística" al cambiar de localización).
+  // Ficha con el pase operativo abierto (se abre desde «Documentos»).
+  const [paseDeId, setPaseDeId] = useState<string | null>(null);
   const [pestanaFicha, setPestanaFicha] = useState<{ id: string; pestana: PestanaFicha }>({ id: "", pestana: "visual" });
   // Subida rápida de foto de portada (se guarda en este navegador, como el resto de ediciones locales).
   const inputFotoRapidaRef = useRef<HTMLInputElement | null>(null);
@@ -2804,6 +2807,7 @@ function ExploradorInterno({
         Boolean(generadorDocs) ||
         Boolean(invitacionAbierta) ||
         Boolean(documentoActivo) ||
+        Boolean(paseDeId) ||
         Boolean(dossierLocalizaciones) ||
         Boolean(localizacionEditando);
       if (!hayModalEncima && localizacionActiva) setLocalizacionActivaId(null);
@@ -2813,6 +2817,7 @@ function ExploradorInterno({
   }, [
     capturaRapida,
     documentoActivo,
+    paseDeId,
     dossierLocalizaciones,
     generadorDocs,
     gestionProyectos,
@@ -3606,6 +3611,36 @@ function ExploradorInterno({
   };
   const guardarAnotaciones = (id: string, foto: string, lista: Anotacion[]) =>
     setGestionLocal((actual) => ({ ...actual, [id]: { ...actual[id], anotaciones: conAnotaciones(leerAnotaciones(actual[id]?.anotaciones), foto, lista) } }));
+  // Cambia de sección. Si la barra de pestañas ya está fija arriba, la sección nueva empieza por su principio.
+  const elegirPestanaFicha = (pestana: PestanaFicha) => {
+    if (!localizacionActiva) return;
+    setPestanaFicha({ id: localizacionActiva.id, pestana });
+    window.requestAnimationFrame(() => {
+      const secciones = document.getElementById("ficha-secciones");
+      const barra = secciones?.querySelector('[role="tablist"]');
+      if (secciones && barra && secciones.getBoundingClientRect().top < barra.getBoundingClientRect().top - 1) secciones.scrollIntoView({ block: "start" });
+    });
+  };
+  // «Documentos ▾»: solo para el equipo (el menú no se monta si hay que ocultar lo interno).
+  const opcionesDocumentos: OpcionMenuAcciones[] =
+    localizacionActiva && !ocultarInterno
+      ? [
+          { id: "pase", etiqueta: t("Pase operativo"), icono: <ClipboardCopy aria-hidden="true" size={15} />, alElegir: () => setPaseDeId(localizacionActiva.id) },
+          { id: "orden", etiqueta: t("Orden de rodaje"), icono: <Clapperboard aria-hidden="true" size={15} />, alElegir: () => setDocumentoActivo({ id: localizacionActiva.id, pestana: "orden" }) },
+          { id: "aviso", etiqueta: t("Aviso a vecinos"), icono: <Megaphone aria-hidden="true" size={15} />, alElegir: () => setGeneradorDocs({ id: localizacionActiva.id, pestana: "aviso" }) },
+          { id: "memoria", etiqueta: t("Memoria del Ayuntamiento"), icono: <Landmark aria-hidden="true" size={15} />, alElegir: () => setGeneradorDocs({ id: localizacionActiva.id, pestana: "memoria" }) },
+          {
+            id: "contacto",
+            etiqueta: t("Contacto y permisos"),
+            icono: <FileText aria-hidden="true" size={15} />,
+            alElegir: () => {
+              setPestanaFicha({ id: localizacionActiva.id, pestana: "permisos" });
+              window.setTimeout(() => document.getElementById("ficha-bloque-propiedad")?.scrollIntoView({ block: "start" }), 80);
+            },
+          },
+        ]
+      : [];
+
   const fotosDeFicha = localizacionActiva ? localizacionActiva.fotos.filter((foto) => !esPlaceholder(foto)) : [];
   const guardarGaleria = (id: string, fotos: string[], pies: PiesFoto) => {
     const antes = fotosRealesDe(id);
@@ -5727,8 +5762,50 @@ function ExploradorInterno({
       </main>
 
       {/* Ficha de localización: estudio fotográfico a la izquierda y pestañas técnico-artísticas a la derecha. */}
-      {localizacionActiva && (
-        <div className="locamad-detail-overlay fixed inset-x-0 top-0 bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] z-[1000] flex bg-[#0E1A15]/55 backdrop-blur-[2px] md:inset-0 md:p-3" role="presentation">
+      {localizacionActiva && (() => {
+        // Menú «⋯» de la ficha (el mismo en la barra del móvil y junto al título en escritorio).
+        const opcionesFicha: OpcionMenuAcciones[] = [
+          { id: "camara", etiqueta: t("Hacer foto en campo"), icono: <Camera aria-hidden="true" size={15} />, alElegir: () => camaraInputRef.current?.click() },
+          // Se imprime cuando el menú ya se ha cerrado.
+          { id: "imprimir", etiqueta: t("Imprimir ficha"), icono: <Printer aria-hidden="true" size={15} />, alElegir: () => void window.setTimeout(() => window.print(), 60) },
+          ...(puedeGestionar && asistenteIA.config && !vistaCliente && localizacionActiva.fotos.some((foto) => !esPlaceholder(foto))
+            ? [
+                {
+                  id: "analizar",
+                  etiqueta: t("Analizar fotos con IA"),
+                  icono: <Sparkles aria-hidden="true" size={15} />,
+                  alElegir: () => {
+                    setPestanaFormulario("C");
+                    setLocalizacionEditando(localizacionActiva);
+                  },
+                },
+              ]
+            : []),
+          ...(puedeGestionar && !ocultarInterno
+            ? [
+                {
+                  id: "duplicar",
+                  etiqueta: t("Duplicar como sub-set"),
+                  icono: <Copy aria-hidden="true" size={15} />,
+                  deshabilitada: guardandoFormulario,
+                  alElegir: () => void duplicarComoSubset(localizacionActiva),
+                },
+              ]
+            : []),
+          ...(puedeGestionar
+            ? [
+                {
+                  id: "eliminar",
+                  etiqueta: t("Eliminar localización"),
+                  icono: <Trash2 aria-hidden="true" size={15} />,
+                  peligro: true,
+                  alElegir: () => setLocalizacionPorEliminar(localizacionActiva.id),
+                },
+              ]
+            : []),
+        ];
+        return (
+        <div className="locamad-detail-overlay fixed inset-0 z-[1000] flex bg-[#0E1A15]/55 backdrop-blur-[2px] md:p-3" role="presentation">
           <button
             className="locamad-no-print absolute inset-0 hidden size-full cursor-default md:block"
             aria-label={t("Cerrar ficha")}
@@ -5739,19 +5816,20 @@ function ExploradorInterno({
           <aside
             aria-labelledby="ficha-titulo"
             aria-modal="true"
-            className="locamad-detail-panel es-ficha relative z-10 flex size-full min-h-0 flex-col overflow-y-auto overscroll-contain bg-white shadow-xl md:rounded-2xl lg:grid lg:grid-cols-[minmax(0,1.35fr)_minmax(420px,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden"
+            className="locamad-detail-panel es-ficha ficha-interna relative z-10 flex size-full min-h-0 flex-col overflow-y-auto overscroll-contain bg-white shadow-xl md:rounded-2xl lg:grid lg:grid-cols-[minmax(0,1.35fr)_minmax(420px,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:overflow-hidden"
             role="dialog"
           >
-            <button
-              aria-label={t("Cerrar ficha")}
-              className="locamad-no-print fixed right-3 top-3 z-30 grid size-9 place-items-center rounded-full bg-[#0E1A15]/70 text-white md:right-6 md:top-6 lg:hidden"
-              onClick={() => setLocalizacionActivaId(null)}
-              type="button"
-            >
-              <X size={18} />
-            </button>
+            {/* Móvil y tableta: una barra con volver, el nombre y «⋯». En escritorio, «⋯» y cerrar van junto al título. */}
+            <div className="ficha-barra locamad-no-print lg:hidden" data-ficha-barra="">
+              <button aria-label={t("Volver")} className="boton boton-discreto boton-icono" onClick={() => setLocalizacionActivaId(null)} type="button">
+                <ArrowLeft aria-hidden="true" size={20} />
+              </button>
+              <p aria-hidden="true" className="ficha-barra-nombre">{localizacionActiva.nombre}</p>
+              <MenuAcciones opciones={opcionesFicha} />
+            </div>
             <div className="es-columna-foto shrink-0">
               <EstudioFotografico
+                ajustada
                 acciones={
                   puedeGestionar && fotosDeFicha.length > 0 ? (
                     <button disabled={subiendoFotoId === localizacionActiva.id} onClick={() => abrirSubidaFoto(localizacionActiva.id)} type="button">
@@ -5784,60 +5862,55 @@ function ExploradorInterno({
             </div>
             <div className="es-columna-info min-w-0 shrink-0 bg-white lg:min-h-0 lg:shrink lg:overflow-y-auto lg:overscroll-contain">
             {/* Página de monografía: número de archivo, título grande y panorámica */}
-            <div className="shrink-0 bg-white px-5 pb-6 pt-3 sm:px-9 sm:pt-6 print:bg-white">
-              <div className="flex items-start justify-between gap-3">
-                <p className="pt-2.5 text-[12.5px] text-stone-600">
+            <div className="ficha-cabecera shrink-0 bg-white px-5 pb-3 pt-4 sm:px-7 print:bg-white">
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-[12.5px] text-stone-600">
                   <span className="font-semibold text-[#111111]">{t("Archivo")} <span className="cifra">{formatearContador(Math.max(0, filtradas.findIndex((item) => item.id === localizacionActiva.id)) + 1, filtradas.length)}</span></span> · {localizacionActiva.municipio || "Madrid"} · {localizacionActiva.tipoEspacio}
                 </p>
-                <div className="locamad-no-print flex shrink-0 items-center gap-0.5">
-                  <button
-                    aria-label={t("Disparar foto con cámara")}
-                    className="boton boton-discreto boton-icono"
-                    onClick={() => camaraInputRef.current?.click()}
-                    title={t("Hacer foto en campo")}
-                    type="button"
-                  >
-                    <Camera size={16} />
-                  </button>
-                  <button
-                    aria-label={t("Imprimir ficha")}
-                    className="boton boton-discreto boton-icono hidden sm:inline-flex"
-                    onClick={() => window.print()}
-                    title={t("Imprimir ficha")}
-                    type="button"
-                  >
-                    <Printer size={16} />
-                  </button>
-                  {puedeGestionar && (
-                    <MenuAcciones
-                      opciones={[
-                        {
-                          id: "eliminar",
-                          etiqueta: t("Eliminar localización"),
-                          icono: <Trash2 aria-hidden="true" size={15} />,
-                          peligro: true,
-                          alElegir: () => setLocalizacionPorEliminar(localizacionActiva.id),
-                        },
-                      ]}
-                    />
+                <div className="locamad-no-print flex shrink-0 items-center gap-1">
+                  {ocultarInterno ? null : puedeGestionarReal ? (
+                    <label className="relative inline-flex">
+                      <select
+                        aria-label={t("Estado de la localización")}
+                        className="etiqueta etiqueta-control cursor-pointer appearance-none"
+                        data-tono={tonoEstadoLocalizacion(estadoActual(localizacionActiva))}
+                        onChange={(event) => void cambiarEstado(localizacionActiva, event.target.value)}
+                        value={estadoActual(localizacionActiva)}
+                      >
+                        {(estadosEditables as readonly string[]).includes(estadoActual(localizacionActiva))
+                          ? null
+                          : <option value={estadoActual(localizacionActiva)}>{t(estadoLabel[estadoActual(localizacionActiva)] ?? estadoActual(localizacionActiva))}</option>}
+                        {estadosEditables.map((opcion) => (
+                          <option key={opcion} value={opcion}>{t(estadoLabel[opcion])}</option>
+                        ))}
+                      </select>
+                      <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 opacity-70" size={14} />
+                    </label>
+                  ) : (
+                    <span className="etiqueta" data-tono={tonoEstadoLocalizacion(estadoActual(localizacionActiva))}>
+                      {t(estadoLabel[estadoActual(localizacionActiva)] ?? estadoActual(localizacionActiva))}
+                    </span>
                   )}
-                  <button
-                    aria-label={t("Cerrar ficha")}
-                    className="boton boton-discreto boton-icono"
-                    onClick={() => setLocalizacionActivaId(null)}
-                    title="Esc"
-                    type="button"
-                  >
-                    <X size={18} />
-                  </button>
+                  <div className="hidden items-center lg:flex">
+                    <MenuAcciones opciones={opcionesFicha} />
+                    <button
+                      aria-label={t("Cerrar ficha")}
+                      className="boton boton-discreto boton-icono"
+                      onClick={() => setLocalizacionActivaId(null)}
+                      title="Esc"
+                      type="button"
+                    >
+                      <X size={18} />
+                    </button>
+                  </div>
                 </div>
               </div>
 
-              <h2 className="mt-5 font-serif text-3xl font-normal leading-[1.06] tracking-tight text-[#111111] sm:text-4xl" id="ficha-titulo">
+              <h2 className="mt-2 font-serif text-3xl font-normal leading-[1.06] tracking-tight text-[#111111] sm:text-4xl" id="ficha-titulo">
                 {localizacionActiva.nombre}
               </h2>
               <button
-                className="group/dir mt-3 flex max-w-full items-center gap-1.5 text-left font-serif text-[15px] italic leading-6 text-stone-600 transition-colors hover:text-[#111111]"
+                className="group/dir mt-1.5 flex max-w-full items-center gap-1.5 text-left font-serif text-[15px] italic leading-6 text-stone-600 transition-colors hover:text-[#111111]"
                 onClick={async () => {
                   try {
                     await navigator.clipboard.writeText([localizacionActiva.direccion, localizacionActiva.distritoBarrio || localizacionActiva.municipio].filter(Boolean).join(", "));
@@ -5887,39 +5960,21 @@ function ExploradorInterno({
                   </dl>
                 ) : null;
               })()}
-              {!fichaSinUbicar && Number.isFinite(localizacionActiva.latitud) && Number.isFinite(localizacionActiva.longitud) && (
-                <AccesosCampo lugar={localizacionActiva} onCopiado={setNotificacion} parcela={catastro.parcela} />
-              )}
-
-              <div className={ocultarInterno ? "hidden" : "locamad-no-print mt-5 flex flex-wrap items-center gap-2"}>
-                {ocultarInterno ? null : puedeGestionarReal ? (
-                  <label className="relative inline-flex">
-                    <select
-                      aria-label={t("Estado de la localización")}
-                      className="etiqueta etiqueta-control cursor-pointer appearance-none"
-                      data-tono={tonoEstadoLocalizacion(estadoActual(localizacionActiva))}
-                      onChange={(event) => void cambiarEstado(localizacionActiva, event.target.value)}
-                      value={estadoActual(localizacionActiva)}
-                    >
-                      {(estadosEditables as readonly string[]).includes(estadoActual(localizacionActiva))
-                        ? null
-                        : <option value={estadoActual(localizacionActiva)}>{t(estadoLabel[estadoActual(localizacionActiva)] ?? estadoActual(localizacionActiva))}</option>}
-                      {estadosEditables.map((opcion) => (
-                        <option key={opcion} value={opcion}>{t(estadoLabel[opcion])}</option>
-                      ))}
-                    </select>
-                    <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 opacity-70" size={14} />
-                  </label>
-                ) : (
-                  <span className="etiqueta" data-tono={tonoEstadoLocalizacion(estadoActual(localizacionActiva))}>
-                    {t(estadoLabel[estadoActual(localizacionActiva)] ?? estadoActual(localizacionActiva))}
-                  </span>
+              {/* Lo urgente primero y, si no cabe, «+N» con el resto. */}
+              <FilaEtiquetas className="mt-3 flex flex-wrap gap-1.5 empty:hidden" etiqueta={t("Estado y avisos")} ordenar unaLinea>
+                <AvisosEntorno diagnostico={diagnosticoEntorno(localizacionActiva, gestionLocal[localizacionActiva.id]?.parquePatrimonio)} soloAlertas />
+                {localizacionActiva.esZbe && <span className="etiqueta" data-tono="aviso">{t("ZBE Madrid")}</span>}
+                {!ocultarInterno && permisoEstadoValido(gestionLocal[localizacionActiva.id]?.permisoEstado) && (
+                  <InsigniaPermiso estado={gestionLocal[localizacionActiva.id]?.permisoEstado} />
                 )}
-              </div>
+                {!ocultarInterno && <InsigniaTramite permisoEstado={gestionLocal[localizacionActiva.id]?.permisoEstado} tramite={gestionLocal[localizacionActiva.id]?.tramite} />}
+                {!ocultarInterno && <InsigniaValoracion valoraciones={gestionLocal[localizacionActiva.id]?.clienteFeedback} />}
+                <BadgesSemaforo gestion={gestionLocal[localizacionActiva.id]} />
+              </FilaEtiquetas>
             </div>
 
-            {/* Acciones principales */}
-            <div className="locamad-no-print flex shrink-0 flex-wrap gap-2 border-b border-[#D6D3D1]/50 bg-white px-5 py-3 sm:px-7">
+            {/* Acciones: cuatro botones como mucho; lo demás, en «Documentos» y en «⋯» */}
+            <div className="ficha-acciones locamad-no-print shrink-0 border-b border-[#D6D3D1]/50 bg-white px-5 pb-4 pt-1 sm:px-7">
               {puedeGestionar && (
                 <button
                   className="boton boton-principal"
@@ -5933,30 +5988,6 @@ function ExploradorInterno({
                   <Pencil size={15} /> {t("Editar")}
                 </button>
               )}
-              {puedeGestionar && asistenteIA.config && !vistaCliente && localizacionActiva.fotos.some((foto) => !esPlaceholder(foto)) && (
-                <button
-                  className="boton boton-secundario"
-                  onClick={() => {
-                    setPestanaFormulario("C");
-                    setLocalizacionEditando(localizacionActiva);
-                  }}
-                  title={t("Abre la ficha en la pestaña de fotos para analizarlas con tu asistente IA")}
-                  type="button"
-                >
-                  <Sparkles aria-hidden="true" size={13} /> {t("Analizar fotos con IA")}
-                </button>
-              )}
-              {puedeGestionar && !ocultarInterno && (
-                <button
-                  className="boton boton-secundario"
-                  disabled={guardandoFormulario}
-                  onClick={() => void duplicarComoSubset(localizacionActiva)}
-                  title={t("Crea otra localización en el mismo emplazamiento, con su ubicación y logística base")}
-                  type="button"
-                >
-                  <Copy aria-hidden="true" size={13} /> {t("Duplicar como sub-set")}
-                </button>
-              )}
               {puedeEnviarAJornada && (
                 <button
                   className="boton boton-secundario"
@@ -5964,7 +5995,7 @@ function ExploradorInterno({
                   title={t("Añade la localización a una hoja de jornada")}
                   type="button"
                 >
-                  <CalendarPlus aria-hidden="true" size={13} /> {t("Enviar a jornada")}
+                  <CalendarPlus aria-hidden="true" size={15} /> {t("Enviar a jornada")}
                 </button>
               )}
               <button
@@ -5973,71 +6004,12 @@ function ExploradorInterno({
                 title={t("Vista previa del dossier de scouting")}
                 type="button"
               >
-                <Printer size={13} /> {t("Dossier PDF")}
+                <Printer aria-hidden="true" size={15} /> {t("Dossier PDF")}
               </button>
-              {!ocultarInterno && (
-                <button
-                  className="boton boton-secundario"
-                  onClick={() => {
-                    setPestanaFicha({ id: localizacionActiva.id, pestana: "permisos" });
-                    window.setTimeout(() => document.getElementById("ficha-bloque-propiedad")?.scrollIntoView({ block: "start" }), 80);
-                  }}
-                  type="button"
-                >
-                  <FileText size={13} /> {t("Contacto y permisos")}
-                </button>
-              )}
-              {!ocultarInterno && <PaseOperativo datos={datosPaseDe(localizacionActiva)} key={`pase-${localizacionActiva.id}`} onCopiado={setNotificacion} />}
-              {!ocultarInterno && ([
-                ["aviso", "Aviso Vecinos", Megaphone],
-                ["memoria", "Memoria Ayuntamiento", FileText],
-                ["orden", "Copiar Orden Rodaje", ClipboardCopy],
-              ] as const).map(([pestana, etiqueta, Icono]) => (
-                <button
-                  className="boton boton-secundario"
-                  key={pestana}
-                  onClick={() =>
-                    pestana === "orden"
-                      ? setDocumentoActivo({ id: localizacionActiva.id, pestana })
-                      : setGeneradorDocs({ id: localizacionActiva.id, pestana })
-                  }
-                  title={t("Plantilla lista para copiar o imprimir en PDF a partir de los datos de esta ficha")}
-                  type="button"
-                >
-                  <Icono size={13} /> {t(etiqueta)}
-                </button>
-              ))}
+              {!ocultarInterno && <MenuAcciones icono={<FileText aria-hidden="true" size={15} />} opciones={opcionesDocumentos} texto={t("Documentos")} />}
             </div>
 
-            {/* Estado y avisos de la localización (la galería es la columna izquierda) */}
-            <div className="shrink-0 px-5 pt-5 sm:px-7">
-              <div className="flex flex-wrap gap-1.5">
-                <AvisosEntorno diagnostico={diagnosticoEntorno(localizacionActiva, gestionLocal[localizacionActiva.id]?.parquePatrimonio)} soloAlertas />
-                {localizacionActiva.esZbe && <span className="etiqueta" data-tono="aviso">{t("ZBE Madrid")}</span>}
-                {!ocultarInterno && permisoEstadoValido(gestionLocal[localizacionActiva.id]?.permisoEstado) && (
-                  <InsigniaPermiso estado={gestionLocal[localizacionActiva.id]?.permisoEstado} />
-                )}
-                {!ocultarInterno && <InsigniaTramite permisoEstado={gestionLocal[localizacionActiva.id]?.permisoEstado} tramite={gestionLocal[localizacionActiva.id]?.tramite} />}
-                {!ocultarInterno && <InsigniaValoracion valoraciones={gestionLocal[localizacionActiva.id]?.clienteFeedback} />}
-                <BadgesSemaforo gestion={gestionLocal[localizacionActiva.id]} />
-              </div>
-              {!ocultarInterno && gestionLocal[localizacionActiva.id]?.clienteFeedback?.length ? (
-                <div className="mt-3">
-                  <ValoracionRecibida valoraciones={gestionLocal[localizacionActiva.id]?.clienteFeedback} />
-                </div>
-              ) : null}
-              {(() => {
-                // Invitados de consulta (y lo compartido desde otro espacio): pueden valorar, sin ver las valoraciones ajenas.
-                const consulta = !vistaCliente && supabaseConfigurado && (!puedeGestionarReal || !escribeEnEspacio(espacioPropio, localizacionActiva.id));
-                const canal = canalValoracion(localizacionActiva.id);
-                return consulta && canal.envio ? (
-                  <div className="mt-3">
-                    <SelectorValoracion canal={canal} firmante={usuario?.nombre} key={`${canal.proyecto}-${localizacionActiva.id}`} localizacionId={localizacionActiva.id} nombre={localizacionActiva.nombre} />
-                  </div>
-                ) : null;
-              })()}
-            </div>
-            <div className="px-5 pb-10 pt-5 sm:px-7">
+            <div className="ficha-cuerpo px-5 pb-10 sm:px-7" id="ficha-secciones">
               <div aria-label={t("Secciones de la ficha")} className="ficha-bloques locamad-no-print sticky top-0 z-20 -mx-5 flex gap-0.5 overflow-x-auto border-b border-[#D6D3D1]/50 bg-white/95 px-5 backdrop-blur-md sm:-mx-7 sm:px-7" role="tablist">
                 {PESTANAS_FICHA.filter(({ interna }) => !(interna && ocultarInterno)).map(({ id, etiqueta, corta, icono: Icono }, posicion) => (
                   <button
@@ -6048,8 +6020,8 @@ function ExploradorInterno({
                     id={`ficha-tab-${id}`}
                     key={id}
                     onClick={(evento) => {
-                      setPestanaFicha({ id: localizacionActiva.id, pestana: id });
-                      // Solo desplazamiento horizontal de la barra (nunca mueve la página): centra la pestaña elegida.
+                      elegirPestanaFicha(id);
+                      // La barra solo se desplaza en horizontal: centra la pestaña elegida.
                       const pestana = evento.currentTarget;
                       pestana.parentElement?.scrollTo({ left: pestana.offsetLeft - (pestana.parentElement.clientWidth - pestana.offsetWidth) / 2, behavior: "smooth" });
                     }}
@@ -6057,8 +6029,8 @@ function ExploradorInterno({
                       const destino = siguienteBloque(pestanaFichaActual, evento.key, ocultarInterno);
                       if (!destino) return;
                       evento.preventDefault();
-                      setPestanaFicha({ id: localizacionActiva.id, pestana: destino });
-                      document.getElementById(`ficha-tab-${destino}`)?.focus();
+                      elegirPestanaFicha(destino);
+                      document.getElementById(`ficha-tab-${destino}`)?.focus({ preventScroll: true });
                     }}
                     role="tab"
                     tabIndex={pestanaFichaActual === id ? 0 : -1}
@@ -6081,6 +6053,21 @@ function ExploradorInterno({
                 id="ficha-panel-visual"
                 role="tabpanel"
               >
+                {!ocultarInterno && gestionLocal[localizacionActiva.id]?.clienteFeedback?.length ? (
+                  <div>
+                    <ValoracionRecibida valoraciones={gestionLocal[localizacionActiva.id]?.clienteFeedback} />
+                  </div>
+                ) : null}
+                {(() => {
+                  // Invitados de consulta (y lo compartido desde otro espacio): pueden valorar, sin ver las valoraciones ajenas.
+                  const consulta = !vistaCliente && supabaseConfigurado && (!puedeGestionarReal || !escribeEnEspacio(espacioPropio, localizacionActiva.id));
+                  const canal = canalValoracion(localizacionActiva.id);
+                  return consulta && canal.envio ? (
+                    <div>
+                      <SelectorValoracion canal={canal} firmante={usuario?.nombre} key={`${canal.proyecto}-${localizacionActiva.id}`} localizacionId={localizacionActiva.id} nombre={localizacionActiva.nombre} />
+                    </div>
+                  ) : null;
+                })()}
                 {gestionLocal[localizacionActiva.id]?.notaArte?.trim() && (
                   <section className="border-l-2 border-[#A0784A] pl-4">
                     <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">{t("Dirección y arte")}</h3>
@@ -6294,6 +6281,12 @@ function ExploradorInterno({
                 id="ficha-panel-logistica"
                 role="tabpanel"
               >
+                {!fichaSinUbicar && Number.isFinite(localizacionActiva.latitud) && Number.isFinite(localizacionActiva.longitud) && (
+                  <section className="locamad-no-print">
+                    <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">{t("Ubicación")}</h3>
+                    <AccesosCampo lugar={localizacionActiva} onCopiado={setNotificacion} parcela={catastro.parcela} />
+                  </section>
+                )}
                 <section>
                   <h3 className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-stone-500">{t("Espacio")}</h3>
                   <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-3">
@@ -6862,9 +6855,11 @@ function ExploradorInterno({
               )}
             </div>
             </div>
+            {!ocultarInterno && <PaseOperativo datos={datosPaseDe(localizacionActiva)} abierto={paseDeId === localizacionActiva.id} key={`pase-${localizacionActiva.id}`} onCerrar={() => setPaseDeId(null)} onCopiado={setNotificacion} />}
           </aside>
         </div>
-      )}
+        );
+      })()}
 
       {/* Barra de navegación inferior móvil fija (Bottom Navigation Bar) */}
       <nav

@@ -1,6 +1,6 @@
 "use client";
 
-import { Ellipsis } from "lucide-react";
+import { ChevronDown, Ellipsis } from "lucide-react";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode, type SyntheticEvent } from "react";
 import { createPortal } from "react-dom";
 import { useIdioma } from "./IdiomaContexto";
@@ -114,14 +114,15 @@ export function useMenuFlotante() {
 }
 
 /**
+ * Con `texto`, el botón es un desplegable con nombre («Documentos ▾») en lugar de «⋯».
  * Botón «⋯» con un menú de acciones secundarias (Duplicar, Eliminar…). Así una acción destructiva nunca queda como un
  * botón rojo suelto. Teclado: flechas, Inicio y Fin recorren las opciones; Escape cierra y devuelve el foco al botón.
  */
-export default function MenuAcciones({ opciones, etiqueta, className = "" }: { opciones: OpcionMenuAcciones[]; etiqueta?: string; className?: string }) {
+export default function MenuAcciones({ opciones, etiqueta, texto, icono, className = "" }: { opciones: OpcionMenuAcciones[]; etiqueta?: string; texto?: string; icono?: ReactNode; className?: string }) {
   const { t } = useIdioma();
   const { abierto, posicion, boton, menu, cerrar, alternar, alTeclearMenu } = useMenuFlotante();
   const id = useId();
-  const nombre = etiqueta ?? t("Más acciones");
+  const nombre = etiqueta ?? texto ?? t("Más acciones");
 
   // El menú va en un portal, pero los eventos de React siguen subiendo por el árbol: la tarjeta o la ficha que lo
   // contiene no deben enterarse de lo que pasa dentro.
@@ -140,7 +141,7 @@ export default function MenuAcciones({ opciones, etiqueta, className = "" }: { o
         aria-expanded={abierto}
         aria-haspopup="menu"
         aria-label={nombre}
-        className={`boton boton-discreto boton-icono ${className}`}
+        className={`boton ${texto ? "boton-secundario" : "boton-discreto boton-icono"} ${className}`}
         data-menu-acciones=""
         onClick={(evento) => {
           evento.stopPropagation();
@@ -157,7 +158,13 @@ export default function MenuAcciones({ opciones, etiqueta, className = "" }: { o
         title={nombre}
         type="button"
       >
-        <Ellipsis aria-hidden="true" size={18} />
+        {texto ? (
+          <>
+            {icono} {texto} <ChevronDown aria-hidden="true" size={14} />
+          </>
+        ) : (
+          <Ellipsis aria-hidden="true" size={18} />
+        )}
       </button>
       {abierto &&
         createPortal(
