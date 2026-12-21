@@ -292,8 +292,9 @@ export default function EstudioFotografico({
             <ScanLine aria-hidden="true" size={14} /> {t("Visor de cámara")}
           </button>
           {(notas.length > 0 || onAnotar) && (
-            <button aria-pressed={verNotas} onClick={() => setVerNotas((v) => !v)} type="button">
-              {verNotas ? <Eye aria-hidden="true" size={14} /> : <EyeOff aria-hidden="true" size={14} />} {t("Notas")} ({notas.length})
+            // Sin notas no hay nada que enseñar u ocultar: el botón no se marca como activo hasta que haya alguna.
+            <button aria-pressed={verNotas && notas.length > 0} onClick={() => setVerNotas((v) => !v)} type="button">
+              {verNotas && notas.length > 0 ? <Eye aria-hidden="true" size={14} /> : <EyeOff aria-hidden="true" size={14} />} {t("Notas")} ({notas.length})
             </button>
           )}
           {onAnotar && (
