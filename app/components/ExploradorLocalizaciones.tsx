@@ -211,6 +211,7 @@ import type { Diapositiva } from "./Lookbook";
 import { construirPresentacion } from "@/lib/presentacion-cliente";
 import { PERMISO_ESTADOS } from "@/lib/propiedad-permisos";
 import BarraPresupuesto from "./BarraPresupuesto";
+import PresupuestoPlegable from "./PresupuestoPlegable";
 import ResumenEconomico from "./ResumenEconomico";
 import { usePresupuestoRemoto } from "./usePresupuestoRemoto";
 import { detectarZbedep } from "@/lib/zbedep";
@@ -4985,14 +4986,20 @@ function ExploradorInterno({
           {/* En pantallas estrechas no cabe en la barra superior: va bajo los filtros, sin quitar altura al listado. */}
           {compromisoActual && (
             <div className="shrink-0 px-4 pt-3.5 sm:px-5 xl:hidden">
-              <BarraPresupuesto
-                compromiso={compromisoActual}
-                guardadoEnProyecto={presupuestoRemoto.guardadoEnProyecto}
-                key={proyectoActivoId}
-                maximo={presupuestosPrevistos[proyectoActivoId] ?? null}
-                onCambiarMaximo={fijarPresupuesto}
-                onDetalle={() => setModalPanelProyecto(true)}
-              />
+              {/* En el teléfono, en una línea que se despliega al tocarla: deja la pantalla para las tarjetas. */}
+              {(() => {
+                const Presupuesto = escritorio ? BarraPresupuesto : PresupuestoPlegable;
+                return (
+                  <Presupuesto
+                    compromiso={compromisoActual}
+                    guardadoEnProyecto={presupuestoRemoto.guardadoEnProyecto}
+                    key={proyectoActivoId}
+                    maximo={presupuestosPrevistos[proyectoActivoId] ?? null}
+                    onCambiarMaximo={fijarPresupuesto}
+                    onDetalle={() => setModalPanelProyecto(true)}
+                  />
+                );
+              })()}
             </div>
           )}
 

@@ -3940,6 +3940,47 @@ body {
     display: none;
   }
 
+  /* ---------- Presupuesto del proyecto en una línea ---------- */
+  .presupuesto-plegable-boton {
+    display: flex;
+    width: 100%;
+    min-height: 2.5rem;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0 0.875rem;
+    border: 1px solid var(--ui-borde);
+    border-radius: 0.75rem;
+    background: var(--ui-superficie);
+    color: var(--ui-tinta);
+    font-size: 13px;
+    text-align: left;
+  }
+  .presupuesto-plegable-boton[aria-expanded="true"] {
+    border-color: var(--ui-borde-fuerte);
+  }
+  .presupuesto-plegable-rotulo {
+    color: var(--ui-tenue);
+    font-size: 12px;
+  }
+  .presupuesto-plegable-consumo {
+    overflow: hidden;
+    color: var(--ui-tenue);
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .presupuesto-plegable-consumo[data-alerta="riesgo"] {
+    color: #8a5a1a;
+    font-weight: 600;
+  }
+  .presupuesto-plegable-consumo[data-alerta="excedido"] {
+    color: var(--ui-peligro);
+    font-weight: 600;
+  }
+  html[data-theme="dark"] .presupuesto-plegable-consumo[data-alerta="riesgo"] {
+    color: #e5c97f;
+  }
+
   /* ---------- Panel de filtros ---------- */
   .hoja-fondo {
     position: fixed;
