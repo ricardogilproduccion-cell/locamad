@@ -3738,7 +3738,7 @@ function ExploradorInterno({
 
       <header className={`cine-cabecera relative ${menuBackup || radarAbierto || gestionProyectos || resumenAbierto ? "z-[1100]" : "z-30"} flex h-16 shrink-0 items-center gap-1.5 border-b border-[#D6D3D1]/70 bg-[#FBF9F6] px-3 sm:gap-3 sm:px-4 xl:gap-5 xl:px-6`}>
         {/* Izquierda: marca y proyecto activo, con lo que depende del proyecto (presupuesto, enlace de cliente, invitar) */}
-        <div className="flex min-w-0 shrink items-center gap-1 sm:gap-2 md:shrink-0">
+        <div className="flex min-w-0 shrink items-center gap-1 max-md:flex-1 sm:gap-2 md:shrink-0">
           <div className="flex shrink-0 items-center gap-3">
             <p className="cine-marca uppercase">
               <i aria-hidden="true" className="cine-marca-led" />
@@ -3758,13 +3758,13 @@ function ExploradorInterno({
                 aria-expanded={gestionProyectos}
                 aria-haspopup="dialog"
                 aria-label={t("Cambiar de proyecto")}
-                className={`boton boton-secundario w-full min-w-0 max-w-[130px] justify-start gap-2 px-2.5 text-left lg:max-w-[175px] 2xl:max-w-[220px] ${proyectoCabecera ? "border-[var(--ui-borde-fuerte)]" : ""}`}
+                className={`boton boton-secundario w-full min-w-0 max-w-[130px] justify-start gap-2 px-2.5 text-left max-md:max-w-none max-md:gap-1.5 lg:max-w-[175px] 2xl:max-w-[220px] ${proyectoCabecera ? "border-[var(--ui-borde-fuerte)]" : ""}`}
                 onClick={() => setGestionProyectos(true)}
                 title={t("Cambiar de proyecto")}
                 type="button"
               >
                 <FolderOpen className="shrink-0 text-[#14362B]" size={15} />
-                <span className="hidden min-w-0 truncate text-xs font-semibold text-[#111111] min-[430px]:inline">{proyectoCabecera?.nombre ?? t("Todos los proyectos")}</span>
+                <span className="hidden min-w-0 flex-1 truncate text-xs font-semibold text-[#111111] min-[375px]:inline">{proyectoCabecera?.nombre ?? t("Todos los proyectos")}</span>
                 {proyectoCabecera && (
                   <span className={`hidden shrink-0 rounded-sm px-1.5 py-px text-[10px] font-semibold min-[1800px]:inline ${claseEstadoGeneral(proyectoCabecera.estado)}`}>
                     {t(estadoGeneralProyectoLabel[proyectoCabecera.estado ?? ""] ?? "En Scouting")}
@@ -4456,7 +4456,7 @@ function ExploradorInterno({
                     ) : (
                       <>
                         <span className="@max-[46rem]:hidden">{`${t("Exportar Dossier PDF")} (${filtradas.length})`}</span>
-                        <span className="@min-[46rem]:hidden">{t("Dossier PDF")}<span className="max-md:hidden @max-[30rem]:hidden">{` (${filtradas.length})`}</span></span>
+                        <span className="@min-[46rem]:hidden"><span className="max-md:sr-only">{t("Dossier PDF")}</span><span aria-hidden="true" className="md:hidden">PDF</span><span className="max-md:hidden @max-[30rem]:hidden">{` (${filtradas.length})`}</span></span>
                       </>
                     )}
                   </button>

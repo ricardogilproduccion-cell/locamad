@@ -3865,7 +3865,52 @@ body {
   .catalogo-titulo {
     container-type: inline-size;
     align-items: center;
-    padding: 0.75rem 1rem 0.25rem;
+    row-gap: 0.125rem;
+    padding: 0.625rem 1rem 0.125rem;
+  }
+  /* Título y «PDF» en una fila; las métricas, en una línea baja debajo. */
+  .catalogo-rotulo {
+    display: contents;
+  }
+  .catalogo-rotulo > div {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+  .catalogo-rotulo > p {
+    order: 1;
+    flex-basis: 100%;
+    margin-top: 0;
+    flex-wrap: nowrap;
+    overflow: hidden;
+    font-size: 11.5px;
+    line-height: 1.25;
+    white-space: nowrap;
+  }
+  .catalogo-titulo .boton {
+    height: 2.5rem;
+  }
+  /* Cabecera: botones de 40 px, para dejar sitio al nombre del proyecto. */
+  header.cine-cabecera .boton {
+    min-width: 2.5rem;
+    height: 2.5rem;
+  }
+  header.cine-cabecera .boton-icono {
+    width: 2.5rem;
+  }
+  header.cine-cabecera .boton:not(.boton-icono, :has(.lucide-folder-open)) {
+    padding-inline: 0.7rem;
+  }
+  /* El sitio libre es para el nombre del proyecto: el centro (con «A caza de luz») no crece, el proyecto sí. El número de
+     localizaciones y la flecha de Herramientas solo se ven en escritorio. */
+  header.cine-cabecera > div:has(.lucide-sunset) {
+    flex: 0 0 auto;
+  }
+  header.cine-cabecera div:has(> .boton > .lucide-folder-open) {
+    flex: 1 1 0;
+  }
+  header.cine-cabecera .boton:has(> .lucide-folder-open) > .cifra,
+  header.cine-cabecera .boton:has(> .lucide-wrench) > .lucide-chevron-down {
+    display: none;
   }
   .catalogo-fijo {
     margin-top: 0;
