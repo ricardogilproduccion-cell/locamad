@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { cardinalDeAzimut } from '@/lib/solar';
 import { rumbo16 } from '@/lib/estudio-solar';
 import { TIPOS_PUNTO_CROQUIS, colorTipo, lineaPunto, type PuntoCroquis } from '@/lib/croquis-logistico';
@@ -231,6 +231,37 @@ export default function MapaLocalizaciones({
   // Una sola vista previa a la vez: mientras quien usa el mapa enseña la suya, la tarjeta flotante queda cerrada.
   if (!fichaFlotante && fichaAbierta !== null) setFichaAbierta(null);
   const itemFicha = fichaAbierta ? items.find((item) => item.id === fichaAbierta) ?? null : null;
+
+  // ---------- Inspector abierto en escritorio ----------
+  // Sin tarjeta flotante, quien usa el mapa tiene abierto su inspector, que tapa la parte derecha. Se mide cuánto tapa: el mapa
+  // centra y encuadra en lo que queda a la vista, y sus botones de la derecha (y los de la página sobre el mapa) se apartan.
+  const margenPanelRef = useRef(0);
+  useLayoutEffect(() => {
+    const medir = () => {
+      const contenedor = mapContainerRef.current;
+      // offsetLeft no cuenta la animación de entrada del inspector: da su sitio final.
+      const panel = !fichaFlotante && window.innerWidth >= 768 ? document.querySelector<HTMLElement>('.cine-inspector') : null;
+      const caja = contenedor?.getBoundingClientRect();
+      const valor = caja && panel ? Math.max(0, Math.round(caja.right - panel.offsetLeft + 12)) : 0;
+      margenPanelRef.current = valor;
+      const seccion = contenedor?.closest('section');
+      seccion?.style.setProperty('--margen-panel', `${valor}px`);
+      seccion?.style.setProperty('--ancho-visible', `${Math.round((caja?.width ?? 0) - valor)}px`);
+      seccion?.toggleAttribute('data-panel-abierto', valor > 0);
+      // Franja muy estrecha (pantallas de unos 1024 px): «Capas» se queda en su icono.
+      seccion?.toggleAttribute('data-mapa-estrecho', valor > 0 && (caja?.width ?? 0) - valor < 288);
+    };
+    medir();
+    if (fichaFlotante) return;
+    window.addEventListener('resize', medir);
+    return () => window.removeEventListener('resize', medir);
+  }, [fichaFlotante]);
+  /** Punto que hay que poner en el centro del mapa para que `punto` quede en el centro de la parte que se ve. */
+  const centroVisible = (map: L.Map, punto: L.LatLngTuple, zoom: number): L.LatLng => {
+    const margen = margenPanelRef.current;
+    if (!margen) return L.latLng(punto);
+    return map.unproject(map.project(punto, zoom).add([margen / 2, 0]), zoom);
+  };
 
   // ---------- Radios desde la base o un punto de referencia ----------
   const [radios, setRadios] = useState<readonly RadioKm[]>([]);
@@ -539,7 +570,7 @@ export default function MapaLocalizaciones({
     if (!itemEnfocado && !itemActivo && items.length > 0) {
       map.fitBounds(
         L.latLngBounds(items.map((item) => [item.latitud, item.longitud])),
-        { padding: [40, 40], maxZoom: 12 },
+        { paddingTopLeft: [40, 40], paddingBottomRight: [40 + margenPanelRef.current, 40], maxZoom: 12 },
       );
     }
 
@@ -559,9 +590,9 @@ export default function MapaLocalizaciones({
       try {
         const centro = map.getCenter();
         if (!centro || !Number.isFinite(centro.lat) || !Number.isFinite(centro.lng)) {
-          map.setView([latNum, lngNum], zoom, { animate: false });
+          map.setView(centroVisible(map, [latNum, lngNum], zoom), zoom, { animate: false });
         } else {
-          map.flyTo([latNum, lngNum], zoom, { animate: true, duration: 0.7, easeLinearity: 0.2 });
+          map.flyTo(centroVisible(map, [latNum, lngNum], zoom), zoom, { animate: true, duration: 0.7, easeLinearity: 0.2 });
           // En pantallas estrechas la tarjeta flotante ocupa la parte baja: el pin queda un poco más arriba.
           if (window.innerWidth < 640) map.once('moveend', () => map.panBy([0, 110], { animate: true, duration: 0.3 }));
         }

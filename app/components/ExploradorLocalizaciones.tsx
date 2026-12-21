@@ -5747,7 +5747,7 @@ function ExploradorInterno({
         {/* Sección de Mapa: Visible en desktop o si en móvil se pulsa 'Mapa' */}
         <section aria-label={t("Mapa de localizaciones")} className={`${vistaMovil === "mapa" ? "flex" : "hidden"} ${vista === "galeria" || vista === "comparador" || vista === "jornada" || vista === "tablero" ? "md:hidden" : "md:flex"} relative h-[calc(100vh-64px-4rem-env(safe-area-inset-bottom,0px))] min-h-0 flex-col overflow-hidden bg-[#EDECE8] md:h-full`}>
           {/* Indicador superior del mapa */}
-          <div className="absolute left-4 top-4 z-[400] flex items-center gap-2 border border-[#dfe2db] bg-white/95 px-3 py-1.5 shadow-sm backdrop-blur-sm sm:left-6 sm:top-6">
+          <div className="mapa-indicador absolute left-4 top-4 z-[400] flex items-center gap-2 border border-[#dfe2db] bg-white/95 px-3 py-1.5 shadow-sm backdrop-blur-sm sm:left-6 sm:top-6">
             <span className="size-2 rounded-full bg-[#4b8c68]" />
             <span className="text-xs font-semibold">{filtradas.length} localizaciones</span>
             <span className="mx-1 h-3 border-l border-[#dfe2db]" />
@@ -5760,7 +5760,7 @@ function ExploradorInterno({
           </div>
 
           {/* Botones flotantes de campo sobre el mapa (GPS y cámara rápida) */}
-          <div className="absolute right-4 bottom-6 md:bottom-auto md:top-6 z-[400] flex flex-col gap-2.5">
+          <div className="mapa-flotantes-derecha absolute right-4 bottom-6 md:bottom-auto md:top-6 z-[400] flex flex-col gap-2.5">
             <button
               aria-label={t("Ubicar mi posición actual con GPS")}
               className="grid size-12 place-items-center rounded-full border border-[#dfe2db] bg-white text-[#183d32] shadow-lg transition-transform active:scale-95 hover:bg-[#f0f4ef]"

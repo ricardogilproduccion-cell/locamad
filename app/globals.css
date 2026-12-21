@@ -1632,6 +1632,60 @@ body {
   .mapa-capas {
     right: 5rem;
   }
+  /* Con el inspector abierto, los botones de la derecha del mapa se apartan a su izquierda (--margen-panel lo mide el mapa). */
+  .mapa-capas,
+  .mapa-flotantes-derecha {
+    translate: calc(-1 * var(--margen-panel, 0px)) 0;
+    transition: translate 300ms ease;
+  }
+  .mapa-capas {
+    width: auto;
+  }
+  /* Con el inspector abierto: arriba, el indicador (a la izquierda) y el GPS (a la derecha); «Capas», en la fila de abajo. */
+  [data-panel-abierto] .mapa-capas {
+    top: 4.25rem;
+    right: 0.75rem;
+    max-width: calc(var(--ancho-visible) - 4.5rem);
+  }
+  [data-panel-abierto] .mapa-indicador {
+    max-width: calc(var(--ancho-visible) - 4.75rem);
+    overflow: hidden;
+  }
+  [data-panel-abierto] .mapa-indicador > span:nth-child(2) {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  [data-panel-abierto] .mapa-indicador > span:nth-child(n + 3) {
+    display: none;
+  }
+  [data-mapa-estrecho] .mapa-capas:not(:has(.mapa-capas-cuerpo)) .mapa-capas-boton > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  /* Desplegado en la franja estrecha, el panel de capas toma su ancho normal por encima del inspector, como un menú. */
+  [data-mapa-estrecho] .mapa-capas:has(.mapa-capas-cuerpo) {
+    right: auto;
+    left: 0.75rem;
+    z-index: 970;
+    width: 17.5rem;
+    max-width: none;
+    translate: none;
+  }
+  .mapa-regiones {
+    max-width: max(7rem, calc(100% - 1.5rem - var(--margen-panel, 0px)));
+  }
+}
+@media (min-width: 768px) and (prefers-reduced-motion: reduce) {
+  .mapa-capas,
+  .mapa-flotantes-derecha {
+    transition: none;
+  }
 }
 /* Salto rápido entre regiones (y entre islas de Canarias): un solo desplegable bajo el control de zoom del mapa, solo para
    el equipo de gestión. */
