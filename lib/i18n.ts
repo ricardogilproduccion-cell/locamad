@@ -970,6 +970,8 @@ export const DICCIONARIO_EN: Record<string, string> = {
   "Herramientas de la fotografía": "Photo tools",
   "Visor de cámara": "Camera viewfinder",
   "Añadir nota sobre la foto": "Add note on photo",
+  "Visor": "Viewfinder",
+  "Añadir nota": "Add note",
   "Máximo de notas por localización": "Maximum notes per location",
   "Ajustes del visor": "Viewfinder settings",
   "Tercios": "Thirds",

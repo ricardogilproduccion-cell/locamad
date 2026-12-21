@@ -289,7 +289,11 @@ export default function EstudioFotografico({
 
         <div aria-label={t("Herramientas de la fotografía")} className="es-barra" role="toolbar">
           <button aria-pressed={visor} onClick={() => setVisor((v) => !v)} type="button">
-            <ScanLine aria-hidden="true" size={14} /> {t("Visor de cámara")}
+            {/* En el móvil la barra va en una sola fila: se ve el rótulo corto y el largo queda para los lectores de pantalla. */}
+            <ScanLine aria-hidden="true" size={14} /> <span className="es-largo">{t("Visor de cámara")}</span>
+            <span aria-hidden="true" className="es-corto">
+              {t("Visor")}
+            </span>
           </button>
           {(notas.length > 0 || onAnotar) && (
             // Sin notas no hay nada que enseñar u ocultar: el botón no se marca como activo hasta que haya alguna.
@@ -308,7 +312,10 @@ export default function EstudioFotografico({
               title={lleno ? `${t("Máximo de notas por localización")}: ${MAX_ANOTACIONES}` : undefined}
               type="button"
             >
-              <MapPinPlus aria-hidden="true" size={14} /> {t("Añadir nota sobre la foto")}
+              <MapPinPlus aria-hidden="true" size={14} /> <span className="es-largo">{t("Añadir nota sobre la foto")}</span>
+              <span aria-hidden="true" className="es-corto">
+                {t("Añadir nota")}
+              </span>
             </button>
           )}
           {acciones}

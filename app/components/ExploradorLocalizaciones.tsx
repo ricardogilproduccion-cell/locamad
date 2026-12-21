@@ -5893,7 +5893,10 @@ function ExploradorInterno({
                   puedeGestionar && fotosDeFicha.length > 0 ? (
                     <button disabled={subiendoFotoId === localizacionActiva.id} onClick={() => abrirSubidaFoto(localizacionActiva.id)} type="button">
                       {subiendoFotoId === localizacionActiva.id ? <LoaderCircle className="animate-spin" size={13} /> : <ImagePlus size={13} />}
-                      {t("Cambiar portada")}
+                      <span className="es-largo">{t("Cambiar portada")}</span>
+                      <span aria-hidden="true" className="es-corto">
+                        {t("Portada")}
+                      </span>
                     </button>
                   ) : null
                 }

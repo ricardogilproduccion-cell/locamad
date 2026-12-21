@@ -3845,6 +3845,50 @@ body {
   }
 }
 
+/* Rótulo corto de las herramientas de la foto: solo en la ficha del móvil (ver más abajo). */
+.es-corto {
+  display: none;
+}
+
+/* Ficha en el móvil: las herramientas de la foto en una sola fila y sin miniaturas (las fotos se pasan con las flechas),
+   para que las pestañas se vean nada más abrirla. */
+@media screen and (max-width: 767px) {
+  .ficha-interna .es-tira {
+    display: none;
+  }
+  .ficha-interna .es-bajo {
+    gap: 8px;
+    padding-block: 10px;
+  }
+  .ficha-interna .es-bajo > .es-barra:not(.es-barra-visor) {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .ficha-interna .es-barra:not(.es-barra-visor) button {
+    flex: none;
+    gap: 5px;
+    padding-inline: 9px;
+  }
+  .ficha-interna .es-corto {
+    display: inline;
+  }
+  /* En los teléfonos más estrechos, sin iconos: así los cuatro botones siguen cabiendo en la fila. */
+  @media (max-width: 389px) {
+    .ficha-interna .es-bajo > .es-barra:not(.es-barra-visor) button > svg {
+      display: none;
+    }
+  }
+  .ficha-interna .es-largo {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
 @media screen and (max-width: 639px) {
   .ficha-acciones {
     display: grid;
