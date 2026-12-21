@@ -859,10 +859,14 @@ body {
   }
 }
 
-/* Tooltips de las capas de rodaje del mapa */
-.locamad-capa-tooltip {
-  max-width: 260px;
+/* Tooltips de las capas de rodaje del mapa. Con las dos clases, para ganar a la hoja de Leaflet (que se carga después y no
+   deja partir líneas). Nunca más anchos que media pantalla: Leaflet los pone a un lado del dedo o del puntero según la
+   mitad del mapa en que esté, y así no se salen por el borde en el teléfono. */
+.leaflet-tooltip.locamad-capa-tooltip {
+  width: max-content;
+  max-width: min(260px, calc(50vw - 1.5rem));
   white-space: normal;
+  overflow-wrap: break-word;
   font-size: 11px;
   line-height: 1.35;
 }
