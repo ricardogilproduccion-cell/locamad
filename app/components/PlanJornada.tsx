@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type DragEvent, type FormEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { ArrowDown, ArrowUp, Building2, Clapperboard, Copy, CornerDownRight, GripVertical, Map as MapIcon, Navigation, Plus, Printer, RotateCcw, Trash2, TriangleAlert, X } from "lucide-react";
 import { formatearKm, urlGoogleMaps } from "@/lib/direccion";
@@ -309,7 +309,12 @@ export default function PlanJornada({
   onAbrirFicha,
   onVerEnMapa,
   jornadaInicialId = null,
+  bajarAParadas = false,
+  onBajado,
 }: {
+  /** Al abrir, baja hasta la primera parada (botón «Hoy» del móvil). Se pide una vez: `onBajado` avisa de que ya está. */
+  bajarAParadas?: boolean;
+  onBajado?: () => void;
   /** Jornada que se abre primero (por ejemplo, la que acaba de recibir una localización). */
   jornadaInicialId?: string | null;
   proyecto: string;
@@ -339,6 +344,17 @@ export default function PlanJornada({
   const jornada = plan.jornadas.find((j) => j.id === elegida) ?? plan.jornadas.find((j) => j.fecha >= hoy) ?? plan.jornadas[plan.jornadas.length - 1] ?? null;
 
   const paradas = jornada ? calcularRuta(jornada, catalogo) : [];
+  const listaParadas = useRef<HTMLOListElement>(null);
+  const hayParadas = paradas.length > 0;
+  useEffect(() => {
+    if (!bajarAParadas) return;
+    // Un cuadro después: para entonces la pantalla ya tiene su altura definitiva.
+    const cuadro = requestAnimationFrame(() => {
+      if (hayParadas) listaParadas.current?.scrollIntoView({ block: "start" });
+      onBajado?.();
+    });
+    return () => cancelAnimationFrame(cuadro);
+  }, [bajarAParadas, hayParadas, onBajado]);
   const puntos = paradas.map((p) => p.loc).filter(tieneCoordenadas);
   const tramos = tramosRuta(puntos, PUNTOS_POR_ENLACE).map(urlRutaGoogle);
   const tramosMovil = puntos.length > PUNTOS_POR_ENLACE_MOVIL ? tramosRuta(puntos, PUNTOS_POR_ENLACE_MOVIL).map(urlRutaGoogle) : [];
@@ -624,7 +640,7 @@ export default function PlanJornada({
           )}
 
           {/* Paradas en orden */}
-          <ol aria-label="Paradas de la jornada" className="mt-6">
+          <ol aria-label="Paradas de la jornada" className="mt-6" data-paradas-jornada="" ref={listaParadas}>
             {paradas.map((p, indice) => {
               const nombre = p.loc?.nombre ?? "Localización no disponible";
               const llamada = p.loc ? enlaceLlamada(p.loc.telefono) : null;

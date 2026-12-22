@@ -3937,6 +3937,10 @@ body {
   .catalogo-titulo .boton {
     height: 2.5rem;
   }
+  /* «Hoy» baja hasta la primera parada y la deja arriba, con un poco de aire (en la jornada no queda ninguna barra fija). */
+  [data-paradas-jornada] {
+    scroll-margin-top: calc(1rem + env(safe-area-inset-top, 0px));
+  }
   /* Cabecera: botones de 40 px, para dejar sitio al nombre del proyecto. */
   header.cine-cabecera .boton {
     min-width: 2.5rem;

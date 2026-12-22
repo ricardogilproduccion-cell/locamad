@@ -649,7 +649,8 @@ function ExploradorInterno({
   const [modalIA, setModalIA] = useState(false);
   // Enviar localizaciones a una jornada (ids) y jornada que se abre al terminar.
   const [envioJornada, setEnvioJornada] = useState<string[] | null>(null);
-  const [jornadaFoco, setJornadaFoco] = useState<{ id: string; clave: number } | null>(null);
+  const [jornadaFoco, setJornadaFoco] = useState<{ id: string; clave: number; bajar?: boolean } | null>(null);
+  const jornadaBajada = useCallback(() => setJornadaFoco((foco) => foco && { ...foco, bajar: false }), []);
   const [pestanaFormulario, setPestanaFormulario] = useState<"A" | "B" | "C">("A");
   const [cerrandoSesion, setCerrandoSesion] = useState(false);
   usePrecarga(PRECARGA_FRECUENTE);
@@ -2392,7 +2393,7 @@ function ExploradorInterno({
     const destino = planActual.jornadas.find((jornada) => jornada.fecha >= hoy);
     setVistaMovil("lista");
     setLocalizacionActivaId(null);
-    setJornadaFoco({ id: destino?.id ?? "", clave: Date.now() });
+    setJornadaFoco({ id: destino?.id ?? "", clave: Date.now(), bajar: Boolean(destino) });
     fijarVista("jornada");
     if (!destino) setNotificacion(t("No hay ninguna jornada próxima en este proyecto."));
     else if (destino.fecha !== hoy) setNotificacion(`${t("Hoy no hay jornada. Se muestra la próxima")}: ${fechaLargaJornada(destino.fecha, locale)}.`);
@@ -5039,6 +5040,8 @@ function ExploradorInterno({
                 idsProyecto={idsProyectoJornada}
                 idsSeleccion={localizacionesSeleccionadas}
                 jornadaInicialId={jornadaFoco?.id ?? null}
+                bajarAParadas={jornadaFoco?.bajar}
+                onBajado={jornadaBajada}
                 key={`${proyectoActivoId}-${jornadaFoco?.clave ?? 0}`}
                 onAbrirFicha={seleccionarLocalizacion}
                 onVerEnMapa={ocultarInterno ? undefined : verJornadaEnMapa}
