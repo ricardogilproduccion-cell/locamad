@@ -3960,6 +3960,20 @@ body {
   header.cine-cabecera .boton:has(> .lucide-wrench) > .lucide-chevron-down {
     display: none;
   }
+  /* El nombre del proyecto, en dos líneas y con el sitio del icono de carpeta. Por debajo de 375 px no hay nombre y el icono se queda. */
+  @media (min-width: 375px) {
+    header.cine-cabecera .boton > .lucide-folder-open {
+      display: none;
+    }
+    header.cine-cabecera .boton:has(> .lucide-folder-open) > span.truncate {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      line-height: 1.15;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+  }
   .catalogo-fijo {
     margin-top: 0;
     padding: max(0.5rem, env(safe-area-inset-top, 0px)) 1rem 0.5rem;
