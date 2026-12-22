@@ -3971,7 +3971,8 @@ body {
       -webkit-line-clamp: 2;
       line-height: 1.15;
       white-space: normal;
-      overflow-wrap: anywhere;
+      /* Una palabra que no cabe termina en «…»: nunca se parte por la mitad. Sin guiones: no todos los navegadores saben ponerlos. */
+      overflow-wrap: normal;
     }
   }
   .catalogo-fijo {

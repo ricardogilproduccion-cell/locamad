@@ -2391,8 +2391,11 @@ function ExploradorInterno({
     const gestion = gestionLocal[localizacion.id];
     const hoyIso = fechaMadridIso();
     const conLocalizacion = planActual.jornadas.filter((jornada) => jornada.paradas.some((parada) => parada.id === localizacion.id));
-    const jornada = conLocalizacion.find((candidata) => candidata.fecha >= hoyIso) ?? conLocalizacion[conLocalizacion.length - 1];
+    const proxima = conLocalizacion.find((candidata) => candidata.fecha >= hoyIso);
+    // De una jornada pasada solo se aprovecha la logística (acceso, carga, base): nunca su fecha ni su convocatoria.
+    const jornada = proxima ?? conLocalizacion[conLocalizacion.length - 1];
     const parada = jornada?.paradas.find((candidata) => candidata.id === localizacion.id);
+    const fechaFicha = gestion?.fechaRodaje && gestion.fechaRodaje >= hoyIso ? gestion.fechaRodaje : undefined;
     const sinUbicar = estaSinUbicar(gestion);
     const contacto = gestion?.contacto || localizacion.contactos[0]?.nombre || "";
     const telefono = telefonoPrincipal(gestion ?? {}) || localizacion.contactos[0]?.telefono || "";
@@ -2409,8 +2412,8 @@ function ExploradorInterno({
         parquePatrimonio: gestion?.parquePatrimonio,
       },
       proyecto: proyectoActivoId === "todos" ? undefined : proyectos.find((proyecto) => proyecto.id === proyectoActivoId)?.nombre,
-      fecha: jornada?.fecha ?? (gestion?.fechaRodaje || undefined),
-      convocatoria: parada?.convocatoria ?? null,
+      fecha: proxima?.fecha ?? fechaFicha,
+      convocatoria: proxima ? (parada?.convocatoria ?? null) : null,
       galiboM: localizacion.galiboCamionesM,
       potenciaKw: localizacion.potenciaElectricaKw,
       puntos: leerCroquis(gestion?.croquis).puntos,

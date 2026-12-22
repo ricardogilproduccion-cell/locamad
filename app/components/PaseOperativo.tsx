@@ -31,9 +31,14 @@ export default function PaseOperativo({
   const { t } = useIdioma();
   const [interno, setInterno] = useState(false);
   const abierto = onCerrar ? abiertoFuera : interno;
-  const cerrarDialogo = () => (onCerrar ? onCerrar() : setInterno(false));
   const [incluirContacto, setIncluirContacto] = useState(false);
   const [hora, setHora] = useState<string | null>(null);
+  // El contacto se pide cada vez: al cerrar las opciones se desmarca, para que «Copiar» a un toque nunca lo lleve.
+  const cerrarDialogo = () => {
+    setIncluirContacto(false);
+    if (onCerrar) onCerrar();
+    else setInterno(false);
+  };
   const horaActual = hora ?? datos.convocatoria ?? "";
   const hayContacto = Boolean(datos.contacto && (datos.contacto.nombre.trim() || datos.contacto.telefono.trim()));
   const texto = textoPaseOperativo({ ...datos, convocatoria: horaActual || null }, { incluirContacto: incluirContacto && hayContacto });
@@ -42,6 +47,7 @@ export default function PaseOperativo({
     if (!abierto) return;
     const cerrar = (evento: KeyboardEvent) => {
       if (evento.key !== "Escape") return;
+      setIncluirContacto(false);
       setInterno(false);
       onCerrar?.();
     };
