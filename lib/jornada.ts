@@ -573,7 +573,7 @@ export const fechaLargaJornada = (fecha: string, locale = "es-ES") => {
   return Number.isNaN(d.getTime()) ? fecha : d.toLocaleDateString(locale, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 };
 
-/** Hoja de ruta en texto para WhatsApp o correo del equipo. */
+/** Hoja de ruta en texto para WhatsApp o correo del equipo. Nunca lleva el contacto ni el teléfono de las paradas. */
 export function textoJornada(proyecto: string, jornada: Jornada, paradas: readonly ParadaCalculada[], opciones: { interno?: boolean } = {}): string {
   const interno = opciones.interno ?? true;
   const lineas = [`HOJA DE RUTA · ${jornada.titulo}`, `${proyecto} · ${fechaLargaJornada(jornada.fecha)}`, ""];
@@ -582,8 +582,6 @@ export function textoJornada(proyecto: string, jornada: Jornada, paradas: readon
     lineas.push(`${i + 1}. ${hhmm(p.llegada)}–${hhmm(p.fin)} · ${p.loc?.nombre ?? "Localización no disponible"}`);
     if (p.loc) {
       lineas.push(`   ${p.loc.direccion}${p.loc.distrito ? ` (${p.loc.distrito})` : ""}`);
-      const contacto = interno ? [p.loc.contacto, p.loc.telefono].filter(Boolean).join(" · ") : "";
-      if (contacto) lineas.push(`   Contacto: ${contacto}`);
     }
     if (interno) {
       if (p.parada.convocatoria) lineas.push(`   Convocatoria: ${p.parada.convocatoria}`);
