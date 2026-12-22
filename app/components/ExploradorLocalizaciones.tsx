@@ -221,7 +221,7 @@ import { useAsistenteIA } from "./useAsistenteIA";
 import { decodificarTexto, descargarArchivo, generarCsv, nombreDeArchivo } from "@/lib/csv";
 import { recortarAlmacen } from "@/lib/respaldo";
 import { tablaDeLocalizaciones } from "@/lib/tabla-localizaciones";
-import { quitarLocalizacionDePlan, documentoDePlan, fusionarPlanes, leerPlan, leerPlanes, mismoPlan, planDesdeHojaAntigua, planVacio, tieneCoordenadas, type LocalizacionJornada, type PlanProyecto } from "@/lib/jornada";
+import { quitarLocalizacionDePlan, documentoDePlan, fusionarPlanes, leerPlan, leerPlanes, mismoPlan, fechaLargaJornada, planDesdeHojaAntigua, planVacio, tieneCoordenadas, type LocalizacionJornada, type PlanProyecto } from "@/lib/jornada";
 import { ORIENTACIONES, orientacionEstimada, type Orientacion } from "@/lib/luz-solar";
 import type { PestanaGenerador } from "./GeneradorDocumentosRodaje";
 import type { DatosProyectoEditables } from "./GestionProyectos";
@@ -2385,6 +2385,18 @@ function ExploradorInterno({
     [localizacionesCatalogo, proyectoActivoId],
   );
   const planActual = rutas[proyectoActivoId] ?? planVacio();
+  // «Hoy» (barra del móvil, solo equipo de gestión): abre la jornada del día del proyecto activo; si no hay, la próxima, y lo dice.
+  const verHoy = puedeGestionar && !ocultarInterno;
+  const abrirHoy = () => {
+    const hoy = fechaMadridIso();
+    const destino = planActual.jornadas.find((jornada) => jornada.fecha >= hoy);
+    setVistaMovil("lista");
+    setLocalizacionActivaId(null);
+    setJornadaFoco({ id: destino?.id ?? "", clave: Date.now() });
+    fijarVista("jornada");
+    if (!destino) setNotificacion(t("No hay ninguna jornada próxima en este proyecto."));
+    else if (destino.fecha !== hoy) setNotificacion(`${t("Hoy no hay jornada. Se muestra la próxima")}: ${fechaLargaJornada(destino.fecha, locale)}.`);
+  };
   // Pase operativo de la ficha (INTERNO): sin tarifas ni datos de la propiedad. La convocatoria sale de la próxima hoja de jornada
   // del proyecto activo que incluya la localización.
   const datosPaseDe = (localizacion: Localizacion): DatosPase => {
@@ -6930,21 +6942,34 @@ function ExploradorInterno({
       <nav
         aria-label={t("Navegación móvil")}
         className={`cine-nav-movil fixed bottom-0 left-0 right-0 z-50 grid items-end px-2 md:hidden ${
-          puedeGestionar ? "grid-cols-[1fr_auto_1fr]" : "grid-cols-2"
+          verHoy ? "grid-cols-[1fr_1fr_auto_1fr]" : puedeGestionar ? "grid-cols-[1fr_auto_1fr]" : "grid-cols-2"
         }`}
       >
         <button
-          aria-pressed={vistaMovil === "lista"}
+          aria-pressed={vistaMovil === "lista" && !(verHoy && vista === "jornada")}
           className="flex min-h-16 flex-col items-center justify-center gap-1 py-1 text-xs font-medium transition-transform duration-200 active:scale-95"
           onClick={() => {
             setVistaMovil("lista");
             setLocalizacionActivaId(null);
+            if (vista === "jornada") fijarVista("dividida");
           }}
           type="button"
         >
           <ListIcon size={24} />
           <span>{t("Catálogo")}</span>
         </button>
+
+        {verHoy && (
+          <button
+            aria-pressed={vistaMovil === "lista" && vista === "jornada"}
+            className="nav-movil-hoy flex min-h-16 flex-col items-center justify-center gap-1 py-1 text-xs font-medium transition-transform duration-200 active:scale-95"
+            onClick={abrirHoy}
+            type="button"
+          >
+            <CalendarClock size={24} />
+            <span>{t("Hoy")}</span>
+          </button>
+        )}
 
         {puedeGestionar && (
           <button
